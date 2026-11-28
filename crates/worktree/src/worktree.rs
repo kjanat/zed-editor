@@ -3131,7 +3131,7 @@ impl Snapshot {
     /// 1. If the path starts with `~`, it is expanded to the user's home directory.
     /// 2. If the path is relative and contains more than one component,
     ///    it is joined to the worktree root path.
-    /// 3. If the path is relative and exists in the worktree
+    /// 3. If the path is relative and names a file in the worktree
     ///    (even if falls under an exclusion filter),
     ///    it is joined to the worktree root path.
     /// 4. Otherwise the path is returned unmodified.
@@ -3148,7 +3148,8 @@ impl Snapshot {
         }
 
         if let Ok(rel_path) = RelPath::new(&path, self.path_style)
-            && (path.components().count() > 1 || self.entry_for_path(&rel_path).is_some())
+            && (path.components().count() > 1
+                || self.entry_for_path(&rel_path).is_some_and(Entry::is_file))
         {
             self.abs_path().join(path)
         } else {

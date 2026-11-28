@@ -34,6 +34,53 @@ use util::{
 };
 
 #[gpui::test]
+async fn test_resolve_relative_path_skips_directories(cx: &mut TestAppContext) {
+    init_test(cx);
+    let fs = FakeFs::new(cx.background_executor.clone());
+    fs.insert_tree(
+        "/root",
+        json!({
+            "mise": { "conf.d": { "cli.toml": "" } },
+            "tool": "",
+        }),
+    )
+    .await;
+
+    let tree = Worktree::local(
+        Path::new("/root"),
+        true,
+        fs,
+        Default::default(),
+        true,
+        WorktreeId::from_proto(0),
+        &mut cx.to_async(),
+    )
+    .await
+    .unwrap();
+    cx.read(|cx| tree.read(cx).as_local().unwrap().scan_complete())
+        .await;
+
+    tree.read_with(cx, |tree, _| {
+        assert_eq!(
+            tree.resolve_relative_path(PathBuf::from("mise")),
+            PathBuf::from("mise")
+        );
+        assert_eq!(
+            tree.resolve_relative_path(PathBuf::from("tool")),
+            PathBuf::from("/root/tool")
+        );
+        assert_eq!(
+            tree.resolve_relative_path(PathBuf::from("missing")),
+            PathBuf::from("missing")
+        );
+        assert_eq!(
+            tree.resolve_relative_path(PathBuf::from("bin/tool")),
+            PathBuf::from("/root/bin/tool")
+        );
+    });
+}
+
+#[gpui::test]
 async fn test_traversal(cx: &mut TestAppContext) {
     init_test(cx);
     let fs = FakeFs::new(cx.background_executor.clone());
