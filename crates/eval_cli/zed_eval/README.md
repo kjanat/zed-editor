@@ -243,9 +243,9 @@ zed-eval suite fetch <suite-id>
 redo the agent's work or modify the parent run.
 
 ```sh
-zed-eval rejudge <parent-run-id> --judge deepseek-v4-pro
-zed-eval rejudge <parent-run-id> --judge kimi-k2.7-code --dry-run
-zed-eval report <derived-run-id> --fetch
+zed-eval rejudge deepseek-v4-pro <parent-run-id >--judge
+zed-eval rejudge kimi-k2.7-code --dry-run <parent-run-id >--judge
+zed-eval report <derived-run-id >--fetch
 ```
 
 If the parent run is not in your local run index, pass `--experiment-name` and
@@ -257,7 +257,7 @@ Baseline commands record and inspect baseline-of-record results for completed
 clean-commit runs:
 
 ```sh
-zed-eval baseline record <run-id> --experiment-name swe-atlas-rf
+zed-eval baseline record swe-atlas-rf <run-id >--experiment-name
 zed-eval baseline list
 zed-eval baseline show swe-atlas-rf --model anthropic/claude-sonnet-4-6
 ```

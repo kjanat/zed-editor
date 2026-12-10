@@ -9,6 +9,11 @@ publish.workspace = true
 [package.metadata.cargo-shear]
 ignored = ["rust-embed"]
 
+[features]
+default      = []
+debug-embed  = ["dep:rust-embed", "util/debug-embed"]
+test-support = ["fs/test-support"]
+
 [lib]
 doctest = false
 path    = "src/server.rs"
@@ -108,11 +113,6 @@ libc.workspace = true
 
 [target."cfg(windows)".dependencies]
 gpui = { workspace = true, features = ["windows-manifest"] }
-
-[features]
-default      = []
-debug-embed  = ["dep:rust-embed", "util/debug-embed"]
-test-support = ["fs/test-support"]
 
 [lints]
 workspace = true

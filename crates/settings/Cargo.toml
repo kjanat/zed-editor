@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = ["fs/test-support", "gpui/test-support"]
+
 [lib]
 doctest = false
 path    = "src/settings.rs"
@@ -39,9 +42,6 @@ zlog.workspace = true
 indoc.workspace             = true
 pretty_assertions.workspace = true
 unindent.workspace          = true
-
-[features]
-test-support = ["fs/test-support", "gpui/test-support"]
 
 [lints]
 workspace = true

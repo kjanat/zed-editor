@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "Apache-2.0"
 publish.workspace = true
 
+[features]
+test-support = []
+
 [lib]
 doctest = false
 path    = "src/reqwest_client.rs"
@@ -22,9 +25,6 @@ tokio                 = { workspace = true, features = ["rt-multi-thread"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 http_client_tls.workspace = true
-
-[features]
-test-support = []
 
 [lints]
 workspace = true

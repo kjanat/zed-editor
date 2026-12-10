@@ -5,6 +5,12 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default = ["nightly"]
+nightly = []
+preview = []
+stable  = []
+
 [lib]
 crate-type = ["cdylib"]
 doctest    = false
@@ -15,12 +21,6 @@ test       = false
 windows                    = { workspace = true, features = ["Win32_Globalization", "Win32_System_SystemServices"] }
 windows-core.workspace     = true
 windows-registry.workspace = true
-
-[features]
-default = ["nightly"]
-nightly = []
-preview = []
-stable  = []
 
 [lints]
 workspace = true

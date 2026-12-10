@@ -5,6 +5,17 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default      = []
+test-support = [
+  "collections/test-support",
+  "gpui/test-support",
+  "language/test-support",
+  "lsp/test-support",
+  "settings/test-support",
+  "util/test-support",
+]
+
 [lib]
 doctest = false
 path    = "src/copilot.rs"
@@ -51,17 +62,6 @@ theme                       = { workspace = true, features = ["test-support"] }
 theme_settings.workspace    = true
 util                        = { workspace = true, features = ["test-support"] }
 zlog.workspace              = true
-
-[features]
-default      = []
-test-support = [
-  "collections/test-support",
-  "gpui/test-support",
-  "language/test-support",
-  "lsp/test-support",
-  "settings/test-support",
-  "util/test-support",
-]
 
 [lints]
 workspace = true

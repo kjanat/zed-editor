@@ -9,6 +9,10 @@ autoexamples      = false
 [package.metadata.cargo-shear]
 ignored = ["scheduler"]
 
+[features]
+default       = ["multithreaded"]
+multithreaded = ["dep:wasm_thread", "scheduler/wasm-threads"]
+
 [lib]
 doctest = false
 path    = "src/gpui_web.rs"
@@ -105,10 +109,6 @@ features  = [
   "Window",
   "console",
 ]
-
-[features]
-default       = ["multithreaded"]
-multithreaded = ["dep:wasm_thread", "scheduler/wasm-threads"]
 
 [lints]
 workspace = true

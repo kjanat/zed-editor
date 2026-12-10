@@ -6,6 +6,9 @@ description       = "Macros used by gpui"
 license           = "Apache-2.0"
 publish           = false
 
+[features]
+inspector = []
+
 [lib]
 doctest    = true
 path       = "src/gpui_macros.rs"
@@ -20,9 +23,6 @@ syn                   = { workspace = true, default-features = true, features = 
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["inspector"] }
-
-[features]
-inspector = []
 
 [lints]
 workspace = true

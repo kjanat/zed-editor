@@ -5,7 +5,7 @@ description: How Zed detects and uses environment variables. Shell integration, 
 
 # Environment Variables
 
-_**Note**: The following only applies to Zed 0.152.0 and later._
+***Note**: The following only applies to Zed 0.152.0 and later.*
 
 Multiple features in Zed are affected by environment variables:
 

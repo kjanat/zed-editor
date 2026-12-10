@@ -8,6 +8,11 @@ publish.workspace = true
 [package.metadata.cargo-shear]
 ignored = ["editor"]
 
+[features]
+e2e          = []
+test-support = ["db/test-support"]
+unit-eval    = []
+
 [lib]
 doctest = false
 path    = "src/agent.rs"
@@ -111,11 +116,6 @@ zlog.workspace = true
 # sandbox helper can fetch a matching Linux `zed`.
 [target.'cfg(target_os = "windows")'.dependencies]
 release_channel.workspace = true
-
-[features]
-e2e          = []
-test-support = ["db/test-support"]
-unit-eval    = []
 
 [lints]
 workspace = true

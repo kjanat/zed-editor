@@ -241,13 +241,13 @@ the available kernels.
 ```sh
 $ jupyter kernelspec list
 Available kernels:
-  ark                   /Users/z/Library/Jupyter/kernels/ark
-  conda-base            /Users/z/Library/Jupyter/kernels/conda-base
-  deno                  /Users/z/Library/Jupyter/kernels/deno
-  python-chatlab-dev    /Users/z/Library/Jupyter/kernels/python-chatlab-dev
-  python3               /Users/z/Library/Jupyter/kernels/python3
-  ruby                  /Users/z/Library/Jupyter/kernels/ruby
-  rust                  /Users/z/Library/Jupyter/kernels/rust
+ark /Users/z/Library/Jupyter/kernels/ark
+conda-base /Users/z/Library/Jupyter/kernels/conda-base
+deno /Users/z/Library/Jupyter/kernels/deno
+python-chatlab-dev /Users/z/Library/Jupyter/kernels/python-chatlab-dev
+python3 /Users/z/Library/Jupyter/kernels/python3
+ruby /Users/z/Library/Jupyter/kernels/ruby
+rust /Users/z/Library/Jupyter/kernels/rust
 ```
 
 > Note: Zed makes best effort usage of `sys.prefix` and `CONDA_PREFIX` to find

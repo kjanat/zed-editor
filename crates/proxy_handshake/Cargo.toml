@@ -6,6 +6,11 @@ description       = "Sans-IO client handshakes for HTTP CONNECT and SOCKS proxie
 license           = "Apache-2.0"
 publish.workspace = true
 
+[features]
+default    = []
+futures-io = ["dep:futures"]
+tokio      = ["dep:tokio"]
+
 [lib]
 doctest = true
 path    = "src/proxy_handshake.rs"
@@ -24,11 +29,6 @@ futures.workspace  = true
 piper.workspace    = true
 proptest.workspace = true
 tokio              = { workspace = true, features = ["io-util", "macros", "rt"] }
-
-[features]
-default    = []
-futures-io = ["dep:futures"]
-tokio      = ["dep:tokio"]
 
 [lints]
 workspace = true

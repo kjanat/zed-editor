@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default = []
+
 [lib]
 doctest    = false
 path       = "src/settings_macros.rs"
@@ -14,9 +17,6 @@ test       = false
 [dependencies]
 quote.workspace = true
 syn             = { workspace = true, features = ["derive", "full", "parsing", "printing"] }
-
-[features]
-default = []
 
 [lints]
 workspace = true

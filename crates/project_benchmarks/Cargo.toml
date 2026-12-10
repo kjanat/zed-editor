@@ -4,6 +4,9 @@ version           = "0.1.0"
 edition.workspace = true
 publish.workspace = true
 
+[features]
+test-support = ["http_client/test-support"]
+
 [[bin]]
 name              = "project_benchmarks"
 path              = "src/main.rs"
@@ -27,9 +30,6 @@ rpassword                 = "7.4"
 semver.workspace          = true
 settings.workspace        = true
 watch.workspace           = true
-
-[features]
-test-support = ["http_client/test-support"]
 
 [lints]
 workspace = true

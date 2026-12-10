@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = ["dep:parking_lot"]
+
 [lib]
 doctest = false
 path    = "src/clock.rs"
@@ -13,9 +16,6 @@ path    = "src/clock.rs"
 parking_lot        = { workspace = true, optional = true }
 serde              = { workspace = true, features = ["derive"] }
 smallvec.workspace = true
-
-[features]
-test-support = ["dep:parking_lot"]
 
 [lints]
 workspace = true

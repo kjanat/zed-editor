@@ -5,6 +5,10 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default  = []
+schemars = ["dep:schemars"]
+
 [lib]
 doctest = false
 path    = "src/mistral.rs"
@@ -18,10 +22,6 @@ schemars              = { workspace = true, features = ["derive"], optional = tr
 serde.workspace       = true
 serde_json.workspace  = true
 strum.workspace       = true
-
-[features]
-default  = []
-schemars = ["dep:schemars"]
 
 [lints]
 workspace = true

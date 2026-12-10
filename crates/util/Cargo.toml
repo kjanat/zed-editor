@@ -6,6 +6,11 @@ description       = "A collection of utility structs and functions used by Zed a
 license           = "Apache-2.0"
 publish           = false
 
+[features]
+# Embed `fs_embed!` assets at compile time even in debug builds.
+debug-embed  = ["rust-embed/debug-embed"]
+test-support = ["dep:tempfile", "path/test-support", "rand", "util_macros"]
+
 [lib]
 doctest = true
 path    = "src/util.rs"
@@ -66,11 +71,6 @@ which.workspace = true
 
 [target."cfg(windows)".dependencies]
 windows = { workspace = true, features = ["Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects"] }
-
-[features]
-# Embed `fs_embed!` assets at compile time even in debug builds.
-debug-embed  = ["rust-embed/debug-embed"]
-test-support = ["dep:tempfile", "path/test-support", "rand", "util_macros"]
 
 [lints]
 workspace = true

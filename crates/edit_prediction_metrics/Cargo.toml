@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+tree-sitter = ["dep:tree-sitter"]
+
 [lib]
 doctest = false
 path    = "src/edit_prediction_metrics.rs"
@@ -19,9 +22,6 @@ zeta_prompt.workspace = true
 
 [dev-dependencies]
 indoc.workspace = true
-
-[features]
-tree-sitter = ["dep:tree-sitter"]
 
 [lints]
 workspace = true

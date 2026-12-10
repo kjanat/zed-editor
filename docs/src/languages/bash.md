@@ -20,13 +20,13 @@ depends on it to provide diagnostics.
 ### Install `shellcheck`:
 
 ```sh
-brew install shellcheck             # macOS (HomeBrew)
-apt-get install shellcheck          # Ubuntu/Debian
-pacman -S shellcheck                # ArchLinux
-dnf install shellcheck              # Fedora
-yum install shellcheck              # CentOS/RHEL
-zypper install shellcheck           # openSUSE
-choco install shellcheck            # Windows (Chocolatey)
+brew install shellcheck    # macOS (HomeBrew)
+apt-get install shellcheck # Ubuntu/Debian
+pacman -S shellcheck       # ArchLinux
+dnf install shellcheck     # Fedora
+yum install shellcheck     # CentOS/RHEL
+zypper install shellcheck  # openSUSE
+choco install shellcheck   # Windows (Chocolatey)
 ```
 
 And verify it is available from your path:

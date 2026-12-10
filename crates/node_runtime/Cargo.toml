@@ -8,6 +8,9 @@ publish.workspace = true
 [package.metadata.cargo-shear]
 ignored = ["async-std"]
 
+[features]
+test-support = []
+
 [lib]
 doctest = false
 path    = "src/node_runtime.rs"
@@ -36,9 +39,6 @@ tempfile.workspace = true
 
 [target."cfg(windows)".dependencies]
 async-std.workspace = true
-
-[features]
-test-support = []
 
 [lints]
 workspace = true

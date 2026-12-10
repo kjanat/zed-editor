@@ -5,6 +5,12 @@ edition.workspace = true
 license           = "Apache-2.0"
 publish.workspace = true
 
+[features]
+default       = []
+bench-support = ["dep:image", "gpui/bench-support"]
+font-kit      = ["dep:font-kit"]
+test-support  = ["dep:image", "gpui/test-support"]
+
 [lib]
 doctest = false
 path    = "src/gpui_wgpu.rs"
@@ -52,12 +58,6 @@ wgpu = { workspace = true, default-features = true }
 [target.'cfg(target_family = "wasm")'.dependencies]
 web-sys = { workspace = true, features = ["HtmlCanvasElement"] }
 wgpu    = { workspace = true, features = ["webgl"] }
-
-[features]
-default       = []
-bench-support = ["dep:image", "gpui/bench-support"]
-font-kit      = ["dep:font-kit"]
-test-support  = ["dep:image", "gpui/test-support"]
 
 [lints]
 workspace = true

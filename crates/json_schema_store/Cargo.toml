@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default = []
+
 [lib]
 doctest = false
 path    = "src/json_schema_store.rs"
@@ -34,9 +37,6 @@ gpui     = { workspace = true, features = ["test-support"] }
 language = { workspace = true, features = ["test-support"] }
 project  = { workspace = true, features = ["test-support"] }
 settings = { workspace = true, features = ["test-support"] }
-
-[features]
-default = []
 
 [lints]
 workspace = true

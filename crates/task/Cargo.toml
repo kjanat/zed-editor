@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = ["gpui/test-support", "util/test-support"]
+
 [lib]
 doctest = false
 path    = "src/task.rs"
@@ -30,9 +33,6 @@ zed_actions.workspace        = true
 [dev-dependencies]
 gpui                        = { workspace = true, features = ["test-support"] }
 pretty_assertions.workspace = true
-
-[features]
-test-support = ["gpui/test-support", "util/test-support"]
 
 [lints]
 workspace = true

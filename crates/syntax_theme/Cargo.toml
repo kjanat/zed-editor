@@ -5,6 +5,11 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default        = []
+bundled-themes = ["dep:serde", "dep:serde_json"]
+test-support   = ["gpui/test-support"]
+
 [lib]
 doctest = false
 path    = "src/syntax_theme.rs"
@@ -16,11 +21,6 @@ serde_json     = { workspace = true, optional = true }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
-
-[features]
-default        = []
-bundled-themes = ["dep:serde", "dep:serde_json"]
-test-support   = ["gpui/test-support"]
 
 [lints]
 workspace = true

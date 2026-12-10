@@ -21,6 +21,37 @@ ignored       = [
 ]
 ignored-paths = ["src/_ownership_and_data_flow.rs", "benches/focus_cleanup.rs"]
 
+[features]
+default          = ["font-kit", "wayland", "windows-manifest", "x11"]
+# Preserve the published feature name while consumers migrate to `bench-support`.
+bench            = ["bench-support"]
+bench-support    = ["dep:bench_metrics", "dep:criterion", "profiler"]
+font-kit         = []
+inspector        = ["gpui_macros/inspector"]
+# Tracks every entity handle so tests can assert nothing leaked. Also enabled
+# by setting `GPUI_LEAK_DETECTION` when building; see `build.rs`.
+leak-detection   = []
+profiler         = ["dep:hdrhistogram"]
+screen-capture   = [
+  "scap",
+]
+stacker          = ["dep:stacksafe"]
+test-support     = [
+  "dep:futures-concurrency",
+  "dep:postage",
+  "dep:web-time",
+  "collections/test-support",
+  "http_client/test-support",
+  "proptest",
+  "wayland",
+  "x11",
+]
+wayland          = []
+windows-manifest = ["dep:embed-resource"]
+x11              = [
+  "scap?/x11",
+]
+
 [lib]
 path = "src/gpui.rs"
 
@@ -249,37 +280,6 @@ windows = { workspace = true, features = [
   "Win32_System_RemoteDesktop",
   "Win32_System_WindowsProgramming",
 ] }
-
-[features]
-default          = ["font-kit", "wayland", "windows-manifest", "x11"]
-# Preserve the published feature name while consumers migrate to `bench-support`.
-bench            = ["bench-support"]
-bench-support    = ["dep:bench_metrics", "dep:criterion", "profiler"]
-font-kit         = []
-inspector        = ["gpui_macros/inspector"]
-# Tracks every entity handle so tests can assert nothing leaked. Also enabled
-# by setting `GPUI_LEAK_DETECTION` when building; see `build.rs`.
-leak-detection   = []
-profiler         = ["dep:hdrhistogram"]
-screen-capture   = [
-  "scap",
-]
-stacker          = ["dep:stacksafe"]
-test-support     = [
-  "collections/test-support",
-  "dep:futures-concurrency",
-  "dep:postage",
-  "dep:web-time",
-  "http_client/test-support",
-  "proptest",
-  "wayland",
-  "x11",
-]
-wayland          = []
-windows-manifest = ["dep:embed-resource"]
-x11              = [
-  "scap?/x11",
-]
 
 [lints]
 workspace = true

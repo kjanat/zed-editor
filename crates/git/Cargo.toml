@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = ["gpui/test-support", "rand"]
+
 [lib]
 doctest = false
 path    = "src/git.rs"
@@ -47,9 +50,6 @@ rand.workspace              = true
 serde_json.workspace        = true
 tempfile.workspace          = true
 text                        = { workspace = true, features = ["test-support"] }
-
-[features]
-test-support = ["gpui/test-support", "rand"]
 
 [lints]
 workspace = true

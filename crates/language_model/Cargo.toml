@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = []
+
 [lib]
 doctest = false
 path    = "src/language_model.rs"
@@ -29,9 +32,6 @@ thiserror.workspace            = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
-
-[features]
-test-support = []
 
 [lints]
 workspace = true

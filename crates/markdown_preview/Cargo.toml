@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = []
+
 [lib]
 doctest = false
 path    = "src/markdown_preview.rs"
@@ -35,9 +38,6 @@ fs.workspace          = true
 gpui                  = { workspace = true, features = ["test-support"] }
 serde_json.workspace  = true
 workspace             = { workspace = true, features = ["test-support"] }
-
-[features]
-test-support = []
 
 [lints]
 workspace = true

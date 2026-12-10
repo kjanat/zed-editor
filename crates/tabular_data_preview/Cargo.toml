@@ -4,6 +4,9 @@ version           = "0.1.0"
 edition.workspace = true
 publish.workspace = true
 
+[features]
+dev-tools = []
+
 [lib]
 doctest = false
 path    = "src/tabular_data_preview.rs"
@@ -29,9 +32,6 @@ gpui               = { workspace = true, features = ["test-support"] }
 project            = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
 workspace          = { workspace = true, features = ["test-support"] }
-
-[features]
-dev-tools = []
 
 [lints]
 workspace = true

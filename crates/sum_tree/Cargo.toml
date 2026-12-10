@@ -9,6 +9,9 @@ publish           = false
 [package.metadata.cargo-shear]
 ignored = ["tracing"]
 
+[features]
+test-support = ["proptest"]
+
 [lib]
 doctest = false
 path    = "src/sum_tree.rs"
@@ -26,9 +29,6 @@ log.workspace      = true
 proptest.workspace = true
 rand.workspace     = true
 zlog.workspace     = true
-
-[features]
-test-support = ["proptest"]
 
 [lints]
 workspace = true

@@ -5,6 +5,10 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default      = []
+test-support = ["project/test-support", "remote_connection/test-support", "remote/test-support", "workspace/test-support"]
+
 [lib]
 doctest = false
 path    = "src/recent_projects.rs"
@@ -64,10 +68,6 @@ workspace                 = { workspace = true, features = ["test-support"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-registry.workspace = true
-
-[features]
-default      = []
-test-support = ["project/test-support", "remote_connection/test-support", "remote/test-support", "workspace/test-support"]
 
 [lints]
 workspace = true

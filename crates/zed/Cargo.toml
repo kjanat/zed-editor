@@ -47,6 +47,49 @@ osx_url_schemes            = ["zed"]
 [package.metadata.cargo-shear]
 ignored = ["profiling", "tracing"]
 
+[features]
+test-support       = [
+  "dep:image",
+  "editor/test-support",
+  "gpui_platform/screen-capture",
+  "gpui/test-support",
+  "image_viewer/test-support",
+  "project/test-support",
+  "recent_projects/test-support",
+  "repl/test-support",
+  "terminal_view/test-support",
+  "title_bar/test-support",
+  "workspace/test-support",
+]
+# LEAK_BACKTRACE=1 cargo run --features zed/track-project-leak --profile release-fast
+track-project-leak = ["gpui/leak-detection"]
+tracy              = ["ztracing/tracy"]
+visual-tests       = [
+  "dep:action_log",
+  "dep:agent_servers",
+  "dep:env_logger",
+  "dep:image",
+  "dep:tempfile",
+  "acp_thread/test-support",
+  "action_log/test-support",
+  "agent_ui/test-support",
+  "agent/test-support",
+  "clock/test-support",
+  "db/test-support",
+  "editor/test-support",
+  "fs/test-support",
+  "gpui_platform/screen-capture",
+  "gpui_platform/test-support",
+  "gpui/test-support",
+  "image_viewer/test-support",
+  "language_model/test-support",
+  "project/test-support",
+  "recent_projects/test-support",
+  "terminal_view/test-support",
+  "title_bar/test-support",
+  "workspace/test-support",
+]
+
 [[bin]]
 name = "zed"
 path = "src/main.rs"
@@ -274,49 +317,6 @@ windows               = { workspace = true, features = ["Win32_System_Console", 
 
 [target.'cfg(target_os = "windows")'.build-dependencies]
 windows_resources.workspace = true
-
-[features]
-test-support       = [
-  "dep:image",
-  "editor/test-support",
-  "gpui_platform/screen-capture",
-  "gpui/test-support",
-  "image_viewer/test-support",
-  "project/test-support",
-  "recent_projects/test-support",
-  "repl/test-support",
-  "terminal_view/test-support",
-  "title_bar/test-support",
-  "workspace/test-support",
-]
-# LEAK_BACKTRACE=1 cargo run --features zed/track-project-leak --profile release-fast
-track-project-leak = ["gpui/leak-detection"]
-tracy              = ["ztracing/tracy"]
-visual-tests       = [
-  "acp_thread/test-support",
-  "action_log/test-support",
-  "agent_ui/test-support",
-  "agent/test-support",
-  "clock/test-support",
-  "db/test-support",
-  "dep:action_log",
-  "dep:agent_servers",
-  "dep:env_logger",
-  "dep:image",
-  "dep:tempfile",
-  "editor/test-support",
-  "fs/test-support",
-  "gpui_platform/screen-capture",
-  "gpui_platform/test-support",
-  "gpui/test-support",
-  "image_viewer/test-support",
-  "language_model/test-support",
-  "project/test-support",
-  "recent_projects/test-support",
-  "terminal_view/test-support",
-  "title_bar/test-support",
-  "workspace/test-support",
-]
 
 [lints]
 workspace = true

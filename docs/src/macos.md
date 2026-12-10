@@ -59,9 +59,9 @@ This creates a `zed` command in `/usr/local/bin`. You can then open files and
 folders:
 
 ```sh
-zed .                    # Open current folder
-zed file.txt             # Open a file
-zed project/ file.txt    # Open a folder and a file
+zed .                 # Open current folder
+zed file.txt          # Open a file
+zed project/ file.txt # Open a folder and a file
 ```
 
 See the [CLI Reference](./reference/cli.md) for all available options.
@@ -141,8 +141,8 @@ Add the line that matches your install to your shell configuration file. Use
 After you restart your shell, you will be able to use `zed` from your terminal:
 
 ```sh
-zed .              # Open current folder
-zed file.txt       # Open a file
+zed .        # Open current folder
+zed file.txt # Open a file
 ```
 
 ### GPU or rendering issues

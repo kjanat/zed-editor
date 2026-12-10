@@ -49,8 +49,8 @@ zed file1.txt file2.txt ~/projects/myproject
 Open a file at a specific line and column:
 
 ```sh
-zed myfile.txt:42        # Open at line 42
-zed myfile.txt:42:10     # Open at line 42, column 10
+zed myfile.txt:42    # Open at line 42
+zed myfile.txt:42:10 # Open at line 42, column 10
 ```
 
 ## Options
@@ -65,7 +65,7 @@ until editing is complete (e.g., `git commit`):
 
 ```sh
 export EDITOR="zed --wait"
-git commit  # Opens Zed and waits for you to close the commit message file
+git commit # Opens Zed and waits for you to close the commit message file
 ```
 
 ### `-n`, `--new`

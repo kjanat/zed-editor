@@ -8,6 +8,14 @@ publish.workspace = true
 [package.metadata.cargo-shear]
 ignored = ["component"]
 
+[features]
+test-support = [
+  "channel/test-support",
+
+  "gpui/test-support",
+  "rpc/test-support",
+]
+
 [lib]
 doctest = false
 path    = "src/notifications.rs"
@@ -27,14 +35,6 @@ ui.workspace           = true
 util.workspace         = true
 workspace.workspace    = true
 zed_actions.workspace  = true
-
-[features]
-test-support = [
-  "channel/test-support",
-
-  "gpui/test-support",
-  "rpc/test-support",
-]
 
 [lints]
 workspace = true

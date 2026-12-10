@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = []
+
 [lib]
 doctest = false
 path    = "src/install_cli.rs"
@@ -21,9 +24,6 @@ util.workspace            = true
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 workspace.workspace = true
-
-[features]
-test-support = []
 
 [lints]
 workspace = true

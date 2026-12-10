@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = ["dep:util", "rand", "util/test-support"]
+
 [lib]
 doctest = false
 path    = "src/text.rs"
@@ -31,9 +34,6 @@ gpui           = { workspace = true, features = ["test-support"] }
 rand.workspace = true
 util           = { workspace = true, features = ["test-support"] }
 zlog.workspace = true
-
-[features]
-test-support = ["dep:util", "rand", "util/test-support"]
 
 [lints]
 workspace = true

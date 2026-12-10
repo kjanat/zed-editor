@@ -5,6 +5,17 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = [
+  "client/test-support",
+  "collections/test-support",
+  "gpui/test-support",
+  "livekit_client/test-support",
+  "project/test-support",
+  "util/test-support",
+  "workspace/test-support"
+]
+
 [lib]
 doctest = false
 path    = "src/call.rs"
@@ -42,17 +53,6 @@ util                 = { workspace = true, features = ["test-support"] }
 workspace            = { workspace = true, features = ["test-support"] }
 
 livekit_client = { workspace = true, features = ["test-support"] }
-
-[features]
-test-support = [
-  "client/test-support",
-  "collections/test-support",
-  "gpui/test-support",
-  "livekit_client/test-support",
-  "project/test-support",
-  "util/test-support",
-  "workspace/test-support"
-]
 
 [lints]
 workspace = true

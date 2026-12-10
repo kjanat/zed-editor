@@ -5,6 +5,10 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default = ["editing"]
+editing = ["dep:serde_json", "dep:tree-sitter", "dep:tree-sitter-json"]
+
 [lib]
 doctest = false
 path    = "src/settings_json.rs"
@@ -22,10 +26,6 @@ tree-sitter-json              = { workspace = true, optional = true }
 pretty_assertions.workspace = true
 serde_json.workspace        = true
 unindent.workspace          = true
-
-[features]
-default = ["editing"]
-editing = ["dep:serde_json", "dep:tree-sitter", "dep:tree-sitter-json"]
 
 [lints]
 workspace = true

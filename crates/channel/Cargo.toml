@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = ["collections/test-support", "gpui/test-support", "rpc/test-support"]
+
 [lib]
 doctest = false
 path    = "src/channel.rs"
@@ -34,9 +37,6 @@ rpc              = { workspace = true, features = ["test-support"] }
 semver.workspace = true
 settings         = { workspace = true, features = ["test-support"] }
 util             = { workspace = true, features = ["test-support"] }
-
-[features]
-test-support = ["collections/test-support", "gpui/test-support", "rpc/test-support"]
 
 [lints]
 workspace = true

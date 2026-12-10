@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "Apache-2.0"
 publish           = false
 
+[features]
+test-support = []
+
 [lib]
 doctest = false
 path    = "src/bench_metrics.rs"
@@ -18,9 +21,6 @@ perf-event.workspace = true
 
 [target."cfg(unix)".dependencies]
 libc.workspace = true
-
-[features]
-test-support = []
 
 [lints]
 workspace = true

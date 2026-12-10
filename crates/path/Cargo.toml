@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "Apache-2.0"
 publish.workspace = true
 
+[features]
+test-support = []
+
 [lib]
 doctest = false
 path    = "src/path.rs"
@@ -19,9 +22,6 @@ tempfile.workspace = true
 
 [target."cfg(windows)".dependencies]
 tendril.workspace = true
-
-[features]
-test-support = []
 
 [lints]
 workspace = true

@@ -6,6 +6,10 @@ description       = "Shared logic for communication between the Zed app and the 
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+gpui         = ["dep:gpui"]
+test-support = ["collections/test-support", "gpui/test-support", "proto/test-support"]
+
 [lib]
 doctest = false
 path    = "src/rpc.rs"
@@ -34,10 +38,6 @@ collections    = { workspace = true, features = ["test-support"] }
 gpui           = { workspace = true, features = ["test-support"] }
 proto          = { workspace = true, features = ["test-support"] }
 zlog.workspace = true
-
-[features]
-gpui         = ["dep:gpui"]
-test-support = ["collections/test-support", "gpui/test-support", "proto/test-support"]
 
 [lints]
 workspace = true

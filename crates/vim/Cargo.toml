@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+neovim = ["async-compat", "async-trait", "nvim-rs", "tokio"]
+
 [lib]
 doctest = false
 path    = "src/vim.rs"
@@ -71,9 +74,6 @@ settings_ui.workspace      = true
 util                       = { workspace = true, features = ["test-support"] }
 util_macros.workspace      = true
 workspace                  = { workspace = true, features = ["test-support"] }
-
-[features]
-neovim = ["async-compat", "async-trait", "nvim-rs", "tokio"]
 
 [lints]
 workspace = true

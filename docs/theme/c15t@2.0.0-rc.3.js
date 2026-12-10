@@ -1168,9 +1168,11 @@
 							n.CACHE.has(r)
 								? (this.populate(n.CACHE.get(r)), this.readyPromise = Promise.resolve())
 								: (i += n.versionedFilename.replace('[VERSION]', String(r)), this.readyPromise = this.fetchJson(i));
-						} else {n.CACHE.has(n.LATEST_CACHE_KEY)
+						} else {
+							n.CACHE.has(n.LATEST_CACHE_KEY)
 								? (this.populate(n.CACHE.get(n.LATEST_CACHE_KEY)), this.readyPromise = Promise.resolve())
-								: (this.isLatest = !0, this.readyPromise = this.fetchJson(i + n.latestFilename));}
+								: (this.isLatest = !0, this.readyPromise = this.fetchJson(i + n.latestFilename));
+						}
 					}
 				}
 				static emptyLanguageCache(e) {
@@ -5857,11 +5859,13 @@
 									console.warn('[c15t] Failed to sync consent to localStorage:', E);
 								}
 							}
-						} else {try {
+						} else {
+							try {
 								y(f, I, void 0, g), (0, C.YA)().log('Synced consent from localStorage to cookie');
 							} catch (E) {
 								console.warn('[c15t] Failed to sync consent to cookie:', E);
-							}}
+							}
+						}
 					}
 					return I && A(I)
 						? ((0, C.YA)().log('Detected legacy consent format (v1.x). Re-consent required for v2.0.'), X(void 0, g), null)
@@ -7130,11 +7134,13 @@
 		let c = ts(i, s), u = null;
 		if (t?.enabled) {
 			if (t.gvl) u = t.gvl;
-			else {try {
+			else {
+				try {
 					u = await (0, Rn.ix)(t.vendorIds);
 				} catch (d) {
 					console.warn('Failed to fetch GVL in offline mode:', d);
-				}}
+				}
+			}
 		}
 		let p = Un({
 			jurisdiction: c,

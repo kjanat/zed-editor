@@ -5,6 +5,10 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default  = []
+schemars = ["dep:schemars"]
+
 [lib]
 doctest = false
 path    = "src/x_ai.rs"
@@ -15,10 +19,6 @@ anyhow.workspace = true
 schemars         = { workspace = true, features = ["derive"], optional = true }
 serde            = { workspace = true, features = ["derive"] }
 strum.workspace  = true
-
-[features]
-default  = []
-schemars = ["dep:schemars"]
 
 [lints]
 workspace = true

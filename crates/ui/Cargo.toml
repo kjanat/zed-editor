@@ -8,6 +8,9 @@ publish.workspace = true
 [package.metadata.cargo-shear]
 ignored = ["log"]
 
+[features]
+default = []
+
 [lib]
 name = "ui"
 path = "src/ui.rs"
@@ -35,9 +38,6 @@ web-time.workspace    = true
 gpui                     = { workspace = true, features = ["test-support"] }
 settings                 = { workspace = true, features = ["test-support"] }
 theme_settings.workspace = true
-
-[features]
-default = []
 
 [lints]
 workspace = true

@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "Apache-2.0"
 publish.workspace = true
 
+[features]
+runtime_shaders = ["gpui_apple/runtime_shaders"]
+
 [lib]
 crate-type = ["rlib", "staticlib"]
 doctest    = false
@@ -43,9 +46,6 @@ objc2-ui-kit.workspace      = true
 parking_lot.workspace       = true
 raw-window-handle.workspace = true
 uuid                        = { workspace = true, features = ["v5"] }
-
-[features]
-runtime_shaders = ["gpui_apple/runtime_shaders"]
 
 [lints]
 workspace = true

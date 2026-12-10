@@ -8,6 +8,45 @@ publish.workspace = true
 [package.metadata.cargo-shear]
 ignored = ["scap"]
 
+[features]
+default        = ["wayland", "x11"]
+screen-capture = [
+  "gpui/screen-capture",
+  "scap",
+]
+test-support   = ["gpui/test-support"]
+wayland        = [
+  "dep:accesskit_unix",
+  "ashpd/wayland",
+  "gpui_wgpu",
+
+  "calloop-wayland-source",
+  "filedescriptor",
+  "gpui/wayland",
+  "open",
+  "uuid/v5",
+  "wayland-backend",
+  "wayland-client",
+  "wayland-cursor",
+  "wayland-protocols",
+  "wayland-protocols-plasma",
+  "wayland-protocols-wlr",
+  "xkbcommon/wayland",
+]
+x11            = [
+  "dep:accesskit_unix",
+  "ashpd",
+  "gpui_wgpu",
+
+  "as-raw-xcb-connection",
+  "filedescriptor",
+  "open",
+  "scap?/x11",
+  "x11rb",
+  "xim",
+  "xkbcommon/x11",
+]
+
 [lib]
 doctest = false
 path    = "src/gpui_linux.rs"
@@ -91,45 +130,6 @@ xim                   = { package = "zed-xim", git = "https://github.com/zed-ind
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
-
-[features]
-default        = ["wayland", "x11"]
-screen-capture = [
-  "gpui/screen-capture",
-  "scap",
-]
-test-support   = ["gpui/test-support"]
-wayland        = [
-  "ashpd/wayland",
-  "dep:accesskit_unix",
-  "gpui_wgpu",
-
-  "calloop-wayland-source",
-  "filedescriptor",
-  "gpui/wayland",
-  "open",
-  "uuid/v5",
-  "wayland-backend",
-  "wayland-client",
-  "wayland-cursor",
-  "wayland-protocols",
-  "wayland-protocols-plasma",
-  "wayland-protocols-wlr",
-  "xkbcommon/wayland",
-]
-x11            = [
-  "ashpd",
-  "dep:accesskit_unix",
-  "gpui_wgpu",
-
-  "as-raw-xcb-connection",
-  "filedescriptor",
-  "open",
-  "scap?/x11",
-  "x11rb",
-  "xim",
-  "xkbcommon/x11",
-]
 
 [lints]
 workspace = true
