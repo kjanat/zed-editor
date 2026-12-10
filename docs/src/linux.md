@@ -132,7 +132,7 @@ way is to unpack the tarball and create a symlink:
 ```sh
 mkdir -p ~/.local
 # extract zed to ~/.local/zed.app/
-tar -xvf -C ~/.local <path/to/download >.tar.gz
+tar -xvf '<path/to/download>.tar.gz' -C ~/.local
 # link the zed binary to ~/.local/bin (or another directory in your $PATH)
 ln -sf ~/.local/zed.app/bin/zed ~/.local/bin/zed
 ```
