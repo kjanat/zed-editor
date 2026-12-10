@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = ["editor/test-support", "gpui/test-support"]
+
 [lib]
 doctest = false
 path    = "src/terminal_view.rs"
@@ -52,9 +55,6 @@ rpc                         = { workspace = true, features = ["test-support"] }
 semver.workspace            = true
 terminal                    = { workspace = true, features = ["test-support"] }
 workspace                   = { workspace = true, features = ["test-support"] }
-
-[features]
-test-support = ["editor/test-support", "gpui/test-support"]
 
 [lints]
 workspace = true

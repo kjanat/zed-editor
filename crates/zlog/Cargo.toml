@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "Apache-2.0"
 publish.workspace = true
 
+[features]
+default = []
+
 [lib]
 doctest = false
 path    = "src/zlog.rs"
@@ -17,9 +20,6 @@ log                   = { workspace = true, features = ["kv_unstable_std"] }
 
 [dev-dependencies]
 tempfile.workspace = true
-
-[features]
-default = []
 
 [lints]
 workspace = true

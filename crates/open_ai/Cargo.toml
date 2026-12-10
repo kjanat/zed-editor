@@ -5,6 +5,10 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default  = []
+schemars = ["dep:schemars"]
+
 [lib]
 doctest = false
 path    = "src/open_ai.rs"
@@ -26,10 +30,6 @@ thiserror.workspace           = true
 [dev-dependencies]
 http_client                 = { workspace = true, features = ["test-support"] }
 pretty_assertions.workspace = true
-
-[features]
-default  = []
-schemars = ["dep:schemars"]
 
 [lints]
 workspace = true

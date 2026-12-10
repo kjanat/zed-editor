@@ -9,6 +9,9 @@ publish.workspace = true
 [package.metadata.cargo-shear]
 ignored = ["serde_json"]
 
+[features]
+test-support = ["dep:nanoid", "dep:postage", "collections/test-support", "gpui/test-support", "livekit_api/test-support"]
+
 [lib]
 doctest = false
 path    = "src/lib.rs"
@@ -79,9 +82,6 @@ objc2-core-video      = { workspace = true, features = [
   "CVPixelBufferPool",
   "CVReturn"
 ] }
-
-[features]
-test-support = ["collections/test-support", "dep:nanoid", "dep:postage", "gpui/test-support", "livekit_api/test-support"]
 
 [lints]
 workspace = true

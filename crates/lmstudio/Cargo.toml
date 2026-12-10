@@ -5,6 +5,10 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default  = []
+schemars = ["dep:schemars"]
+
 [lib]
 doctest = false
 path    = "src/lmstudio.rs"
@@ -17,10 +21,6 @@ language_model_core.workspace = true
 schemars                      = { workspace = true, optional = true }
 serde.workspace               = true
 serde_json.workspace          = true
-
-[features]
-default  = []
-schemars = ["dep:schemars"]
 
 [lints]
 workspace = true

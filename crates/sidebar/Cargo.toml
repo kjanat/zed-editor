@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default = []
+
 [lib]
 doctest = false
 path    = "src/sidebar.rs"
@@ -75,9 +78,6 @@ semver.workspace            = true
 serde_json.workspace        = true
 settings                    = { workspace = true, features = ["test-support"] }
 workspace                   = { workspace = true, features = ["test-support"] }
-
-[features]
-default = []
 
 [lints]
 workspace = true

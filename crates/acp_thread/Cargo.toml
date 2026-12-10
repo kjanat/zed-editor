@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = ["dep:parking_lot", "gpui/test-support", "project/test-support"]
+
 [lib]
 doctest = false
 path    = "src/acp_thread.rs"
@@ -62,9 +65,6 @@ rand.workspace        = true
 settings.workspace    = true
 tempfile.workspace    = true
 util.workspace        = true
-
-[features]
-test-support = ["dep:parking_lot", "gpui/test-support", "project/test-support"]
 
 [lints]
 workspace = true

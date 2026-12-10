@@ -5,6 +5,11 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = [
+  "db/test-support",
+]
+
 [lib]
 doctest = false
 path    = "src/session.rs"
@@ -15,11 +20,6 @@ gpui.workspace       = true
 serde_json.workspace = true
 util.workspace       = true
 uuid.workspace       = true
-
-[features]
-test-support = [
-  "db/test-support",
-]
 
 [lints]
 workspace = true

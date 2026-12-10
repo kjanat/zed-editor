@@ -5,6 +5,13 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = [
+  "editor/test-support",
+  "gpui/test-support",
+  "workspace/test-support",
+]
+
 [lib]
 doctest = false
 path    = "src/search.rs"
@@ -52,13 +59,6 @@ proto.workspace             = true
 unindent.workspace          = true
 util_macros.workspace       = true
 workspace                   = { workspace = true, features = ["test-support"] }
-
-[features]
-test-support = [
-  "editor/test-support",
-  "gpui/test-support",
-  "workspace/test-support",
-]
 
 [lints]
 workspace = true

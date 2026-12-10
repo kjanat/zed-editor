@@ -5,6 +5,18 @@ edition.workspace = true
 license           = "Apache-2.0"
 publish.workspace = true
 
+[features]
+tracing-tracy = ["dep:tracing-subscriber", "dep:tracing-tracy", "dep:zlog"]
+tracy         = ["tracing-tracy", "tracy-client"]
+web           = [
+  "dep:async-channel",
+  "dep:js-sys",
+  "dep:tracing-subscriber",
+  "dep:wasm-bindgen",
+  "dep:web-sys",
+  "dep:zlog",
+]
+
 [lib]
 doctest = false
 
@@ -25,18 +37,6 @@ async-channel = { workspace = true, features = ["std"], optional = true }
 js-sys        = { workspace = true, optional = true }
 wasm-bindgen  = { workspace = true, optional = true }
 web-sys       = { workspace = true, features = ["Performance", "console"], optional = true }
-
-[features]
-tracing-tracy = ["dep:tracing-subscriber", "dep:tracing-tracy", "dep:zlog"]
-tracy         = ["tracing-tracy", "tracy-client"]
-web           = [
-  "dep:async-channel",
-  "dep:js-sys",
-  "dep:tracing-subscriber",
-  "dep:wasm-bindgen",
-  "dep:web-sys",
-  "dep:zlog",
-]
 
 [lints]
 workspace = true

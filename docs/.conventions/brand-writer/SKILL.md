@@ -15,9 +15,9 @@ around principles rather than persuasion.
 ## Invocation
 
 ```bash
-/brand-writer                           # Start a writing session
-/brand-writer "homepage hero copy"      # Specify what you're writing
-/brand-writer --review "paste copy"     # Review existing copy for brand fit
+/brand-writer                       # Start a writing session
+/brand-writer "homepage hero copy"  # Specify what you're writing
+/brand-writer --review "paste copy" # Review existing copy for brand fit
 ```
 
 ## Core Voice

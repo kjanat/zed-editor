@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = ["async-pipe"]
+
 [lib]
 doctest = false
 path    = "src/lsp.rs"
@@ -36,9 +39,6 @@ gpui_util.workspace  = true
 semver.workspace     = true
 util                 = { workspace = true, features = ["test-support"] }
 zlog.workspace       = true
-
-[features]
-test-support = ["async-pipe"]
 
 [lints]
 workspace = true

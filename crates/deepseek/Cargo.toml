@@ -5,6 +5,10 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default  = []
+schemars = ["dep:schemars"]
+
 [lib]
 doctest = false
 path    = "src/deepseek.rs"
@@ -17,10 +21,6 @@ http_client.workspace = true
 schemars              = { workspace = true, features = ["derive"], optional = true }
 serde.workspace       = true
 serde_json.workspace  = true
-
-[features]
-default  = []
-schemars = ["dep:schemars"]
 
 [lints]
 workspace = true

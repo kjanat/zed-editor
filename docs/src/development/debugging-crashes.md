@@ -22,7 +22,7 @@ and an unstripped binary (or separate symbols file) for your Zed release, then
 running:
 
 ```sh
-zstd -d ~/.local/share/zed/<uuid>.dmp -o minidump.dmp
+zstd -d "$HOME/.local/share/zed/<uuid>.dmp" -o minidump.dmp
 minidump-stackwalk minidump.dmp
 ```
 

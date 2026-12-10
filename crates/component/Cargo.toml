@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default = []
+
 [lib]
 path = "src/component.rs"
 test = false
@@ -19,9 +22,6 @@ theme.workspace       = true
 
 [dev-dependencies]
 documented.workspace = true
-
-[features]
-default = []
 
 [lints]
 workspace = true

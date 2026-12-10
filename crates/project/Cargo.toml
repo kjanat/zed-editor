@@ -8,6 +8,21 @@ publish.workspace = true
 [package.metadata.cargo-shear]
 ignored = ["tracing"]
 
+[features]
+test-support = [
+  "buffer_diff/test-support",
+  "client/test-support",
+  "dap/test-support",
+  "gpui/test-support",
+  "language/test-support",
+  "prettier/test-support",
+  "remote/test-support",
+  "settings/test-support",
+  "snippet_provider/test-support",
+  "text/test-support",
+  "worktree/test-support",
+]
+
 [lib]
 doctest = false
 path    = "src/project.rs"
@@ -113,21 +128,6 @@ snippet_provider            = { workspace = true, features = ["test-support"] }
 unindent.workspace          = true
 util                        = { workspace = true, features = ["test-support"] }
 worktree                    = { workspace = true, features = ["test-support"] }
-
-[features]
-test-support = [
-  "buffer_diff/test-support",
-  "client/test-support",
-  "dap/test-support",
-  "gpui/test-support",
-  "language/test-support",
-  "prettier/test-support",
-  "remote/test-support",
-  "settings/test-support",
-  "snippet_provider/test-support",
-  "text/test-support",
-  "worktree/test-support",
-]
 
 [lints]
 workspace = true

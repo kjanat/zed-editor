@@ -6,6 +6,9 @@ description       = "Shared protocol for communication between the Zed app and t
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = []
+
 [lib]
 doctest = false
 path    = "src/proto.rs"
@@ -20,9 +23,6 @@ serde            = { workspace = true, features = ["derive"] }
 [build-dependencies]
 prost-build.workspace = true
 protox.workspace      = true
-
-[features]
-test-support = []
 
 [lints]
 workspace = true

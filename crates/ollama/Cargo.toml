@@ -5,6 +5,10 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default  = []
+schemars = ["dep:schemars"]
+
 [lib]
 doctest = false
 path    = "src/ollama.rs"
@@ -17,10 +21,6 @@ schemars                   = { workspace = true, optional = true }
 serde.workspace            = true
 serde_json.workspace       = true
 settings_content.workspace = true
-
-[features]
-default  = []
-schemars = ["dep:schemars"]
 
 [lints]
 workspace = true

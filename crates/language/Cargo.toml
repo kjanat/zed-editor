@@ -8,6 +8,22 @@ publish.workspace = true
 [package.metadata.cargo-shear]
 ignored = ["tracing"]
 
+[features]
+test-support = [
+  "collections/test-support",
+  "grammars",
+  "lsp/test-support",
+  "rand",
+  "settings/test-support",
+  "text/test-support",
+  "tree-sitter-json",
+  "tree-sitter-md",
+  "tree-sitter-python",
+  "tree-sitter-rust",
+  "tree-sitter-typescript",
+  "util/test-support",
+]
+
 [lib]
 doctest = false
 path    = "src/language.rs"
@@ -97,22 +113,6 @@ tree-sitter-typescript.workspace        = true
 unindent.workspace                      = true
 util                                    = { workspace = true, features = ["test-support"] }
 zlog.workspace                          = true
-
-[features]
-test-support = [
-  "collections/test-support",
-  "grammars",
-  "lsp/test-support",
-  "rand",
-  "settings/test-support",
-  "text/test-support",
-  "tree-sitter-json",
-  "tree-sitter-md",
-  "tree-sitter-python",
-  "tree-sitter-rust",
-  "tree-sitter-typescript",
-  "util/test-support",
-]
 
 [lints]
 workspace = true

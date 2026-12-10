@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+octo-client = ["dep:jsonwebtoken", "dep:octocrab", "dep:serde_json", "dep:tokio"]
+
 [lib]
 doctest = false
 
@@ -34,9 +37,6 @@ tokio                 = { workspace = true, optional = true }
 indoc.workspace      = true
 serde_json.workspace = true
 tokio                = { workspace = true, features = ["macros", "rt"] }
-
-[features]
-octo-client = ["dep:jsonwebtoken", "dep:octocrab", "dep:serde_json", "dep:tokio"]
 
 [lints]
 workspace = true

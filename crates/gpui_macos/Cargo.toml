@@ -5,6 +5,14 @@ edition.workspace = true
 license           = "Apache-2.0"
 publish.workspace = true
 
+[features]
+default         = ["gpui/default"]
+bench-support   = ["gpui_apple/bench-support", "gpui/bench-support"]
+font-kit        = ["gpui_apple/font-kit"]
+runtime_shaders = ["gpui_apple/runtime_shaders"]
+screen-capture  = ["dep:objc2-core-graphics", "dep:objc2-core-media", "dep:objc2-screen-capture-kit", "gpui/screen-capture"]
+test-support    = ["gpui_apple/test-support", "gpui/test-support"]
+
 [lib]
 doctest = false
 path    = "src/gpui_macos.rs"
@@ -54,14 +62,6 @@ uuid.workspace                     = true
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui       = { workspace = true, features = ["test-support"] }
 gpui_apple = { workspace = true, features = ["test-support"] }
-
-[features]
-default         = ["gpui/default"]
-bench-support   = ["gpui_apple/bench-support", "gpui/bench-support"]
-font-kit        = ["gpui_apple/font-kit"]
-runtime_shaders = ["gpui_apple/runtime_shaders"]
-screen-capture  = ["dep:objc2-core-graphics", "dep:objc2-core-media", "dep:objc2-screen-capture-kit", "gpui/screen-capture"]
-test-support    = ["gpui_apple/test-support", "gpui/test-support"]
 
 [lints]
 workspace = true

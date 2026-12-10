@@ -11,7 +11,7 @@ jobs:
     name: kprint fmt
     if: github.event.pull_request.stack == null
     runs-on: ubuntu-latest
-    timeout-minutes: 1
+    timeout-minutes: 5
     cancel-timeout-minutes: 1
     steps:
       - uses: actions/checkout@v7

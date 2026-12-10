@@ -5,6 +5,22 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default      = []
+test-support = [
+  "call/test-support",
+  "client/test-support",
+  "collections/test-support",
+  "editor/test-support",
+  "gpui/test-support",
+  "project/test-support",
+  "settings/test-support",
+  "util/test-support",
+  "workspace/test-support",
+
+  "title_bar/test-support",
+]
+
 [lib]
 doctest = false
 path    = "src/collab_ui.rs"
@@ -40,22 +56,6 @@ ui.workspace              = true
 util.workspace            = true
 workspace.workspace       = true
 zed_actions.workspace     = true
-
-[features]
-default      = []
-test-support = [
-  "call/test-support",
-  "client/test-support",
-  "collections/test-support",
-  "editor/test-support",
-  "gpui/test-support",
-  "project/test-support",
-  "settings/test-support",
-  "util/test-support",
-  "workspace/test-support",
-
-  "title_bar/test-support",
-]
 
 [lints]
 workspace = true

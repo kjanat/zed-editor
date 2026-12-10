@@ -8,6 +8,9 @@ publish.workspace = true
 [package.metadata.cargo-shear]
 ignored = ["component"]
 
+[features]
+test-support = []
+
 [lib]
 doctest = false
 path    = "src/language_models.rs"
@@ -78,9 +81,6 @@ http_client                = { workspace = true, features = ["test-support"] }
 language_model             = { workspace = true, features = ["test-support"] }
 parking_lot.workspace      = true
 settings                   = { workspace = true, features = ["test-support"] }
-
-[features]
-test-support = []
 
 [lints]
 workspace = true

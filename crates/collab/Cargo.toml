@@ -10,6 +10,10 @@ default-run       = "collab"
 [package.metadata.cargo-shear]
 ignored = ["sea-orm-macros"]
 
+[features]
+sqlite       = ["sea-orm/sqlx-sqlite", "sqlx/sqlite"]
+test-support = ["sqlite"]
+
 [lib]
 doctest = false
 test    = false
@@ -143,10 +147,6 @@ workspace             = { workspace = true, features = ["test-support"] }
 worktree              = { workspace = true, features = ["test-support"] }
 zed_actions.workspace = true
 zlog.workspace        = true
-
-[features]
-sqlite       = ["sea-orm/sqlx-sqlite", "sqlx/sqlite"]
-test-support = ["sqlite"]
 
 [lints]
 workspace = true

@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+cli-support = []
+
 [lib]
 doctest = false
 path    = "src/edit_prediction.rs"
@@ -95,9 +98,6 @@ settings                    = { workspace = true, features = ["test-support"] }
 workspace                   = { workspace = true, features = ["test-support"] }
 
 zlog.workspace = true
-
-[features]
-cli-support = []
 
 [lints]
 workspace = true

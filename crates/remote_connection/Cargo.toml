@@ -5,6 +5,10 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default      = []
+test-support = ["remote/test-support"]
+
 [lib]
 doctest = false
 path    = "src/remote_connection.rs"
@@ -32,10 +36,6 @@ editor.workspace = true
 gpui             = { workspace = true, features = ["test-support"] }
 settings         = { workspace = true, features = ["test-support"] }
 theme.workspace  = true
-
-[features]
-default      = []
-test-support = ["remote/test-support"]
 
 [lints]
 workspace = true

@@ -6,6 +6,9 @@ description       = "Standard collection types used by Zed and GPUI"
 license           = "Apache-2.0"
 publish           = false
 
+[features]
+test-support = []
+
 [lib]
 doctest = false
 path    = "src/collections.rs"
@@ -14,9 +17,6 @@ path    = "src/collections.rs"
 gpui_util.workspace  = true
 indexmap.workspace   = true
 rustc-hash.workspace = true
-
-[features]
-test-support = []
 
 [lints]
 workspace = true

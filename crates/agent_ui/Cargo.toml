@@ -5,6 +5,19 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+audio        = ["dep:audio"]
+test-support = [
+  "acp_thread/test-support",
+  "agent/test-support",
+  "eval_utils",
+  "gpui/test-support",
+  "language/test-support",
+  "reqwest_client",
+  "workspace/test-support",
+]
+unit-eval    = []
+
 [lib]
 doctest = false
 path    = "src/agent_ui.rs"
@@ -130,19 +143,6 @@ shlex.workspace          = true
 tempfile.workspace       = true
 terminal                 = { workspace = true, features = ["test-support"] }
 vim.workspace            = true
-
-[features]
-audio        = ["dep:audio"]
-test-support = [
-  "acp_thread/test-support",
-  "agent/test-support",
-  "eval_utils",
-  "gpui/test-support",
-  "language/test-support",
-  "reqwest_client",
-  "workspace/test-support",
-]
-unit-eval    = []
 
 [lints]
 workspace = true

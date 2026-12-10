@@ -5,6 +5,13 @@ edition.workspace = true
 license           = "Apache-2.0"
 publish.workspace = true
 
+[features]
+default         = []
+bench-support   = ["gpui/bench-support"]
+font-kit        = ["dep:core-text", "dep:font-kit", "dep:objc2-core-text", "dep:pathfinder_geometry"]
+runtime_shaders = []
+test-support    = ["gpui/test-support"]
+
 [lib]
 doctest = false
 path    = "src/gpui_apple.rs"
@@ -60,13 +67,6 @@ cbindgen.workspace = true
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dev-dependencies]
 gpui             = { workspace = true, features = ["test-support"] }
 objc2-core-video = { workspace = true, features = ["CVBase"] }
-
-[features]
-default         = []
-bench-support   = ["gpui/bench-support"]
-font-kit        = ["dep:core-text", "dep:font-kit", "dep:objc2-core-text", "dep:pathfinder_geometry"]
-runtime_shaders = []
-test-support    = ["gpui/test-support"]
 
 [lints]
 workspace = true

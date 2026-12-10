@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default = []
+
 [lib]
 doctest = false
 path    = "src/system_specs.rs"
@@ -21,9 +24,6 @@ sysinfo.workspace         = true
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 pciid-parser.workspace = true
-
-[features]
-default = []
 
 [lints]
 workspace = true

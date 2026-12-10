@@ -5,6 +5,22 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default = []
+
+test-support = [
+  "call/test-support",
+  "client/test-support",
+
+  "gpui/test-support",
+
+  "project/test-support",
+  "recent_projects/test-support",
+  "remote/test-support",
+  "util/test-support",
+  "workspace/test-support",
+]
+
 [lib]
 doctest = false
 path    = "src/title_bar.rs"
@@ -58,22 +74,6 @@ settings                 = { workspace = true, features = ["test-support"] }
 theme_settings.workspace = true
 util                     = { workspace = true, features = ["test-support"] }
 workspace                = { workspace = true, features = ["test-support"] }
-
-[features]
-default = []
-
-test-support = [
-  "call/test-support",
-  "client/test-support",
-
-  "gpui/test-support",
-
-  "project/test-support",
-  "recent_projects/test-support",
-  "remote/test-support",
-  "util/test-support",
-  "workspace/test-support",
-]
 
 [lints]
 workspace = true

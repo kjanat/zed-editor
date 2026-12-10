@@ -18,8 +18,8 @@ widest variety of cases."
 ## Invocation
 
 ```bash
-/humanizer                    # Review text for AI patterns
-/humanizer "paste text here"  # Humanize specific text
+/humanizer                   # Review text for AI patterns
+/humanizer "paste text here" # Humanize specific text
 ```
 
 ## Your Task

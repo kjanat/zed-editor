@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default = []
+
 [lib]
 doctest = false
 path    = "src/zed_env_vars.rs"
@@ -12,9 +15,6 @@ test    = false
 
 [dependencies]
 env_var.workspace = true
-
-[features]
-default = []
 
 [lints]
 workspace = true

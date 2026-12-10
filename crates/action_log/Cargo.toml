@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = []
+
 [lib]
 doctest = false
 path    = "src/action_log.rs"
@@ -43,9 +46,6 @@ settings                    = { workspace = true, features = ["test-support"] }
 text                        = { workspace = true, features = ["test-support"] }
 util                        = { workspace = true, features = ["test-support"] }
 zlog.workspace              = true
-
-[features]
-test-support = []
 
 [lints]
 workspace = true

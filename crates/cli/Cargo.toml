@@ -5,6 +5,32 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default              = ["cli"]
+cli                  = [
+  "dep:askpass",
+  "dep:clap",
+  "dep:clap_complete",
+  "dep:clap_complete_nushell",
+  "dep:console",
+  "dep:core-foundation",
+  "dep:core-services",
+  "dep:dialoguer",
+  "dep:exec",
+  "dep:fork",
+  "dep:parking_lot",
+  "dep:paths",
+  "dep:plist",
+  "dep:rayon",
+  "dep:release_channel",
+  "dep:tempfile",
+  "dep:util",
+  "dep:walkdir",
+  "dep:windows",
+  "dep:windows_resources",
+]
+no-bundled-uninstall = ["cli"]
+
 [lib]
 doctest = false
 path    = "src/cli.rs"
@@ -51,32 +77,6 @@ windows = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "windows")'.build-dependencies]
 windows_resources = { workspace = true, optional = true }
-
-[features]
-default              = ["cli"]
-cli                  = [
-  "dep:askpass",
-  "dep:clap",
-  "dep:clap_complete",
-  "dep:clap_complete_nushell",
-  "dep:console",
-  "dep:core-foundation",
-  "dep:core-services",
-  "dep:dialoguer",
-  "dep:exec",
-  "dep:fork",
-  "dep:parking_lot",
-  "dep:paths",
-  "dep:plist",
-  "dep:rayon",
-  "dep:release_channel",
-  "dep:tempfile",
-  "dep:util",
-  "dep:walkdir",
-  "dep:windows",
-  "dep:windows_resources",
-]
-no-bundled-uninstall = ["cli"]
 
 [lints]
 workspace = true

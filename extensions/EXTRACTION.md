@@ -51,17 +51,17 @@ extension: ==>
 chore: ==>
 zed_extension_api: ==>
 "'regex:(?<![\[a-zA-Z0-9])(#[0-9]{3,5})==>zed-industries/zed\1' \
-  > ~/projects/${LANGNAME}.txt
+  >~/projects/${LANGNAME}.txt
 
 # This removes the LICENSE symlink
 git filter-repo --invert-paths --path extensions/$LANGNAME/LICENSE-APACHE
 
 # This does the work
 git filter-repo \
-    --use-mailmap \
-    --subdirectory-filter extensions/$LANGNAME/ \
-    --path LICENSE-APACHE \
-    --replace-message ~/projects/${LANGNAME}.txt
+  --use-mailmap \
+  --subdirectory-filter extensions/$LANGNAME/ \
+  --path LICENSE-APACHE \
+  --replace-message ~/projects/${LANGNAME}.txt
 ```
 
 3. Review the commits.
@@ -133,7 +133,7 @@ test -f Cargo.toml && cargo check
 # add a .gitignore
 echo "target/
 grammars/
-*.wasm" > .gitignore
+*.wasm" >.gitignore
 
 # commit and push
 git add -u

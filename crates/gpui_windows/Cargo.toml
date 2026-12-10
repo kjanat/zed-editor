@@ -8,6 +8,11 @@ publish.workspace = true
 [package.metadata.cargo-shear]
 ignored = ["scap"]
 
+[features]
+default        = ["gpui/default"]
+screen-capture = ["gpui/screen-capture", "scap"]
+test-support   = ["gpui/test-support"]
+
 [lib]
 doctest = false
 path    = "src/gpui_windows.rs"
@@ -71,11 +76,6 @@ optional  = true
 
 [target.'cfg(target_os = "windows")'.build-dependencies]
 windows-registry.workspace = true
-
-[features]
-default        = ["gpui/default"]
-screen-capture = ["gpui/screen-capture", "scap"]
-test-support   = ["gpui/test-support"]
 
 [lints]
 workspace = true

@@ -8,6 +8,10 @@ publish.workspace = true
 [package.metadata.cargo-shear]
 ignored = ["component", "remote_connection", "tracing"]
 
+[features]
+call         = ["dep:call"]
+test-support = ["multi_buffer/test-support", "remote_connection/test-support"]
+
 [lib]
 doctest = false
 name    = "git_ui"
@@ -91,10 +95,6 @@ tree-sitter-md.workspace    = true
 unindent.workspace          = true
 workspace                   = { workspace = true, features = ["test-support"] }
 zlog.workspace              = true
-
-[features]
-call         = ["dep:call"]
-test-support = ["multi_buffer/test-support", "remote_connection/test-support"]
 
 [lints]
 workspace = true

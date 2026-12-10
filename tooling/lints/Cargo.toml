@@ -8,10 +8,6 @@ publish     = false
 [package.metadata.rust-analyzer]
 rustc_private = true
 
-# Keep this crate out of the zed workspace. It pins its own nightly toolchain
-# (see `rust-toolchain.toml`) to match `clippy_utils`.
-[workspace]
-
 [lib]
 crate-type = ["cdylib"]
 
@@ -27,3 +23,7 @@ dylint_testing = { version = "6.0", features = ["deny_warnings"] }
 [lints.rust.unexpected_cfgs]
 level     = "warn"
 check-cfg = ["cfg(dylint_lib, values(any()))"]
+
+# Keep this crate out of the zed workspace. It pins its own nightly toolchain
+# (see `rust-toolchain.toml`) to match `clippy_utils`.
+[workspace]

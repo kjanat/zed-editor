@@ -5,6 +5,20 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+e2e          = []
+test-support = [
+  "dep:env_logger",
+  "dep:gpui_tokio",
+  "dep:indoc",
+  "dep:tempfile",
+  "acp_thread/test-support",
+  "client/test-support",
+  "gpui/test-support",
+  "project/test-support",
+  "reqwest_client/test-support",
+]
+
 [lib]
 doctest = false
 path    = "src/agent_servers.rs"
@@ -58,20 +72,6 @@ project              = { workspace = true, features = ["test-support"] }
 reqwest_client       = { workspace = true, features = ["test-support"] }
 settings             = { workspace = true, features = ["test-support"] }
 tempfile.workspace   = true
-
-[features]
-e2e          = []
-test-support = [
-  "acp_thread/test-support",
-  "client/test-support",
-  "dep:env_logger",
-  "dep:gpui_tokio",
-  "dep:indoc",
-  "dep:tempfile",
-  "gpui/test-support",
-  "project/test-support",
-  "reqwest_client/test-support",
-]
 
 [lints]
 workspace = true

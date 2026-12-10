@@ -8,6 +8,14 @@ publish.workspace = true
 [package.metadata.cargo-shear]
 ignored = ["wasmtime", "workspace"]
 
+# Wasmtime is included as a dependency in order to enable the same
+# features that are enabled in Zed.
+#
+# If we don't enable these features we get crashes when creating
+# a Tree-sitter WasmStore.
+[features]
+dynamic_prompts = []
+
 [lib]
 path = "src/lib.rs"
 
@@ -82,14 +90,6 @@ workspace                   = { workspace = true, features = ["test-support"] }
 
 [build-dependencies]
 toml.workspace = true
-
-# Wasmtime is included as a dependency in order to enable the same
-# features that are enabled in Zed.
-#
-# If we don't enable these features we get crashes when creating
-# a Tree-sitter WasmStore.
-[features]
-dynamic_prompts = []
 
 [lints]
 workspace = true

@@ -5,6 +5,19 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = [
+  "client/test-support",
+  "db/test-support",
+  "fs/test-support",
+  "gpui/test-support",
+  "http_client/test-support",
+  "project/test-support",
+  "remote/test-support",
+  "session/test-support",
+  "settings/test-support",
+]
+
 [lib]
 doctest = false
 path    = "src/workspace.rs"
@@ -72,19 +85,6 @@ session                     = { workspace = true, features = ["test-support"] }
 settings                    = { workspace = true, features = ["test-support"] }
 tempfile.workspace          = true
 zlog.workspace              = true
-
-[features]
-test-support = [
-  "client/test-support",
-  "db/test-support",
-  "fs/test-support",
-  "gpui/test-support",
-  "http_client/test-support",
-  "project/test-support",
-  "remote/test-support",
-  "session/test-support",
-  "settings/test-support",
-]
 
 [lints]
 workspace = true

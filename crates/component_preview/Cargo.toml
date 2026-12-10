@@ -5,6 +5,10 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+default      = []
+test-support = ["db/test-support"]
+
 [lib]
 doctest = false
 path    = "src/component_preview.rs"
@@ -43,10 +47,6 @@ settings.workspace        = true
 theme.workspace           = true
 theme_settings.workspace  = true
 uuid.workspace            = true
-
-[features]
-default      = []
-test-support = ["db/test-support"]
 
 [lints]
 workspace = true
