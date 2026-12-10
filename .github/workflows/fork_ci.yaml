@@ -123,7 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, ref: "${{ inputs.source_ref || github.sha }}" }
-      - run: docker run --rm -qv "${PWD}:/w" ghcr.io/kjanat/actionlint:nightly
+      - run: docker run --rm -qv "${PWD}:/w" -w /w ghcr.io/kjanat/actionlint:nightly
 
   style:
     name: kjanat/dprint-check
@@ -136,7 +136,7 @@ jobs:
         with: { persist-credentials: false, ref: "${{ inputs.source_ref || github.sha }}" }
       - uses: kjanat/setup-tombi@fa7a237e9661f88c78309b5214f4eb7cf0c7c5f6 # master
       - run: rustup toolchain install
-      - uses: kjanat/dprint-check@29c42153a7346f4d7315883ff7722cfe22cd510c # v3.1.0
+      - uses: kjanat/dprint-check@b6a885d3403db5e40ed59f2c27917d758381f577 # v3.2.0
 
   clippy:
     name: Clippy (${{ matrix.os }})
@@ -158,6 +158,9 @@ jobs:
       - uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
         if: *NoScope
         with: { bootstrap: true, bootstrap_skip: compose, cache_save: "${{ github.ref == 'refs/heads/master' }}" }
+      - name: Install Linux build dependencies
+        if: env.SCOPE != 'none' && runner.os == 'Linux'
+        run: ./script/linux
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         if: *NoScope
         with: { shared-key: fork-ci-clippy, save-if: "${{ github.ref == 'refs/heads/master' }}", cache-on-failure: false }
@@ -211,6 +214,9 @@ jobs:
           bootstrap: true
           bootstrap_skip: ${{ matrix.suite != 'affected' && 'compose' || '' }}
           cache_save: ${{ github.ref == 'refs/heads/master' }}
+      - name: Install Linux build dependencies
+        if: steps.suite.outputs.run == 'true' && runner.os == 'Linux'
+        run: ./script/linux
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         if: steps.suite.outputs.run == 'true'
         with: { shared-key: fork-ci-tests, save-if: "${{ github.ref == 'refs/heads/master' && matrix.suite == 'affected' }}", cache-on-failure: false }
