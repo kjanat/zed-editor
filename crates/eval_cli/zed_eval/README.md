@@ -50,9 +50,9 @@ zed-eval run rf --from local --n-tasks 2
 Monitor and report:
 
 ```sh
-zed-eval runs                   # recent runs launched from this machine
-zed-eval status                 # status for the most recent run
-zed-eval logs '<run-id>'        # controller log
+zed-eval runs            # recent runs launched from this machine
+zed-eval status          # status for the most recent run
+zed-eval logs '<run-id>' # controller log
 zed-eval report '<run-id>' --fetch
 ```
 
@@ -202,8 +202,8 @@ The sandbox secret must include `BASETEN_API_KEY`.
 Useful commands:
 
 ```sh
-zed-eval runs                         # local, fast recent-run list
-zed-eval list --details               # query runs on the Modal volume
+zed-eval runs           # local, fast recent-run list
+zed-eval list --details # query runs on the Modal volume
 zed-eval list -e swe-atlas-rf --details
 zed-eval status '<run-id>'
 zed-eval logs '<run-id>'
