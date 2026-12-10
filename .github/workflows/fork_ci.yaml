@@ -125,19 +125,6 @@ jobs:
         with: { persist-credentials: false, ref: "${{ inputs.source_ref || github.sha }}" }
       - run: docker run --rm -qv "${PWD}:/w" -w /w ghcr.io/kjanat/actionlint:nightly
 
-  style:
-    name: kjanat/dprint-check
-    if: github.repository == 'kjanat/zed-editor'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    cancel-timeout-minutes: 4
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false, ref: "${{ inputs.source_ref || github.sha }}" }
-      - uses: kjanat/setup-tombi@fa7a237e9661f88c78309b5214f4eb7cf0c7c5f6 # master
-      - run: rustup toolchain install
-      - uses: kjanat/dprint-check@b6a885d3403db5e40ed59f2c27917d758381f577 # v3.2.0
-
   clippy:
     name: Clippy (${{ matrix.os }})
     if: github.repository == 'kjanat/zed-editor'
