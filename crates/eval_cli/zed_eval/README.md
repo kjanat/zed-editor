@@ -50,10 +50,10 @@ zed-eval run rf --from local --n-tasks 2
 Monitor and report:
 
 ```sh
-zed-eval runs                 # recent runs launched from this machine
-zed-eval status               # status for the most recent run
-zed-eval logs <run-id>        # controller log
-zed-eval report <run-id> --fetch
+zed-eval runs                   # recent runs launched from this machine
+zed-eval status                 # status for the most recent run
+zed-eval logs '<run-id>'        # controller log
+zed-eval report '<run-id>' --fetch
 ```
 
 After a launch, the local run index remembers the run's namespace and benchmark,
@@ -205,10 +205,10 @@ Useful commands:
 zed-eval runs                         # local, fast recent-run list
 zed-eval list --details               # query runs on the Modal volume
 zed-eval list -e swe-atlas-rf --details
-zed-eval status <run-id>
-zed-eval logs <run-id>
-zed-eval fetch <run-id>
-zed-eval report <run-id> --fetch
+zed-eval status '<run-id>'
+zed-eval logs '<run-id>'
+zed-eval fetch '<run-id>'
+zed-eval report '<run-id>' --fetch
 ```
 
 `fetch` downloads the run archive and extracts it to:
@@ -232,9 +232,9 @@ zed-eval run qna rf terminal-bench-2.1 --from local --n-tasks 2 --yes
 Suite commands operate on all runs in that group:
 
 ```sh
-zed-eval suite status <suite-id>
-zed-eval suite logs <suite-id>
-zed-eval suite fetch <suite-id>
+zed-eval suite status '<suite-id>'
+zed-eval suite logs '<suite-id>'
+zed-eval suite fetch '<suite-id>'
 ```
 
 ## Rejudge a finished run
@@ -243,9 +243,9 @@ zed-eval suite fetch <suite-id>
 redo the agent's work or modify the parent run.
 
 ```sh
-zed-eval rejudge deepseek-v4-pro <parent-run-id >--judge
-zed-eval rejudge kimi-k2.7-code --dry-run <parent-run-id >--judge
-zed-eval report <derived-run-id >--fetch
+zed-eval rejudge '<parent-run-id>' --judge deepseek-v4-pro
+zed-eval rejudge '<parent-run-id>' --judge kimi-k2.7-code --dry-run
+zed-eval report '<derived-run-id>' --fetch
 ```
 
 If the parent run is not in your local run index, pass `--experiment-name` and
@@ -257,7 +257,7 @@ Baseline commands record and inspect baseline-of-record results for completed
 clean-commit runs:
 
 ```sh
-zed-eval baseline record swe-atlas-rf <run-id >--experiment-name
+zed-eval baseline record '<run-id>' --experiment-name swe-atlas-rf
 zed-eval baseline list
 zed-eval baseline show swe-atlas-rf --model anthropic/claude-sonnet-4-6
 ```
