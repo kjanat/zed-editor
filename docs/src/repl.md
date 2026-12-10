@@ -238,16 +238,16 @@ the kernels you can run, use the {#action repl::RefreshKernelspecs} command.
 If you have `jupyter` installed, you can run `jupyter kernelspec list` to see
 the available kernels.
 
-```sh
+```console kprint-ignore
 $ jupyter kernelspec list
 Available kernels:
-ark /Users/z/Library/Jupyter/kernels/ark
-conda-base /Users/z/Library/Jupyter/kernels/conda-base
-deno /Users/z/Library/Jupyter/kernels/deno
-python-chatlab-dev /Users/z/Library/Jupyter/kernels/python-chatlab-dev
-python3 /Users/z/Library/Jupyter/kernels/python3
-ruby /Users/z/Library/Jupyter/kernels/ruby
-rust /Users/z/Library/Jupyter/kernels/rust
+  ark                    /Users/z/Library/Jupyter/kernels/ark
+  conda-base             /Users/z/Library/Jupyter/kernels/conda-base
+  deno                   /Users/z/Library/Jupyter/kernels/deno
+  python-chatlab-dev     /Users/z/Library/Jupyter/kernels/python-chatlab-dev
+  python3                /Users/z/Library/Jupyter/kernels/python3
+  ruby                   /Users/z/Library/Jupyter/kernels/ruby
+  rust                   /Users/z/Library/Jupyter/kernels/rust
 ```
 
 > Note: Zed makes best effort usage of `sys.prefix` and `CONDA_PREFIX` to find
