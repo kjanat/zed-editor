@@ -15,5 +15,6 @@ jobs:
     cancel-timeout-minutes: 1
     steps:
       - uses: actions/checkout@v7
+      - run: rustup install
       - uses: kjanat/actions@fmt
       - uses: autofix-ci/action@v1
