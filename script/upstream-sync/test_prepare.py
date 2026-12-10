@@ -161,12 +161,12 @@ class MergeFormattingTests(unittest.TestCase):
                     image,
                 ]
                 script = "/repository/script/upstream-sync/prepare.sh"
-                configuration = "/repository/dprint.toml"
+                configuration = "/repository/kprint.toml"
             else:
                 command = []
                 script = str(repository / "script/upstream-sync/prepare.sh")
-                configuration = str(repository / "dprint.toml")
-            _ = (directory / "dprint.toml").write_text(
+                configuration = str(repository / "kprint.toml")
+            _ = (directory / "kprint.toml").write_text(
                 f"extends = {json.dumps(configuration)}\n"
             )
 
