@@ -20,6 +20,7 @@ jobs:
         timeout-minutes: 3
         with:
           version: nightly
+          wasm-engine: auto
           extraArgs: >-
             --log-level debug
             --diff-format unified
