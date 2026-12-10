@@ -1,6 +1,6 @@
 *
 !.cargo/config.toml
-!dprint.toml
+!kprint.toml
 !.mise.toml
 !rust-toolchain.toml
 !rustfmt.toml
