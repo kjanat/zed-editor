@@ -5,14 +5,14 @@ on:
   push: { branches: [master] }
   schedule: [{ cron: "43 8 * * 4" }]
 permissions: { contents: read }
-concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: false, queue: single }
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     if: github.repository == 'kjanat/zed-editor'
     runs-on: ubuntu-26.04
     timeout-minutes: 180
-    cancel-timeout-minutes: 1
+    cancel-timeout-minutes: 20
     permissions: { contents: read, security-events: write }
     strategy:
       fail-fast: false
