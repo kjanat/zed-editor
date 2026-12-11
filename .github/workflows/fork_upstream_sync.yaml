@@ -74,7 +74,7 @@ jobs:
           --mount "type=bind,src=${GITHUB_WORKSPACE},dst=/source,readonly"
           --mount "type=bind,src=${sync_output},dst=/output"
           upstream-sync-tools bash /source/script/upstream-sync/prepare.sh
-      - uses: kjanat/actions-shells@697bb547ef1ce427e202b4cbcdb19886aa587da7 # v0.1.0
+      - uses: kjanat/actions-shells@c76f860357b0960cb5643c5165725935f4d2b241 # v0.3.0
       - &export
         name: Export bounded output
         shell: "actions-shell perl {0}"
@@ -158,10 +158,10 @@ jobs:
             /script/upstream-sync/
             /script/clippy
       - &mise
-        uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with: { bootstrap: true, bootstrap_skip: compose }
       - &rust-cache
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { shared-key: upstream-sync, cache-on-failure: true }
       - name: Run the export once before Claude starts
         run: &export-resolution bash .sync-scripts/script/upstream-sync/resolve.sh export
@@ -171,7 +171,7 @@ jobs:
       - name: Resolve the conflicts with Claude
         continue-on-error: true
         timeout-minutes: 200
-        uses: &claude anthropics/claude-code-action/base-action@a26b07d8c778b0c43f64618e5fd29fd0f8af72e8 # v1.0.250
+        uses: &claude anthropics/claude-code-action/base-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         env: &claude-env { DISABLE_AUTOUPDATER: "1" }
         with:
           prompt_file: ${{ github.workspace }}/script/upstream-sync/resolve-prompt.md
@@ -247,7 +247,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 30
-      - uses: kjanat/actions-shells@697bb547ef1ce427e202b4cbcdb19886aa587da7 # v0.1.0
+      - uses: kjanat/actions-shells@c76f860357b0960cb5643c5165725935f4d2b241 # v0.3.0
       - *export
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
