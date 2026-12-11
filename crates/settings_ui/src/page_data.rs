@@ -1434,7 +1434,7 @@ fn appearance_page() -> SettingsPage {
             }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Display P3",
-                description: "(macOS only) render windows using the Display P3 color space.",
+                description: "Render macOS windows using the Display P3 color space. Reopen existing windows to apply changes.",
                 field: Box::new(SettingField {
                     organization_override: None,
                     json_path: Some("use_display_p3"),
