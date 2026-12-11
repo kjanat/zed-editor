@@ -224,7 +224,7 @@ jobs:
           if [[ -n "${TEST_FILTER}" ]]; then
             filter_args=(-E "${TEST_FILTER}")
           fi
-          cargo nextest run --archive-file "${RUNNER_TEMP}/tests.tar.zst" --workspace-remap . \
+          cargo nextest run --archive-file "${RUNNER_TEMP}/tests.tar.zst" --workspace-remap . --extract-to "${GITHUB_WORKSPACE}" \
             --partition "count:${SHARD}" --no-fail-fast --no-tests=warn "${filter_args[@]}"
 
   linux_test_result:
