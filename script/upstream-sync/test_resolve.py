@@ -38,10 +38,11 @@ LISTS = (
 JSON_PLUGIN = "https://plugins.dprint.dev/json-0.25.1.wasm@2d4317b0ce943652edf00e1daea31aa1cc493c4e166816f70e4069dfb5a34695"
 MISE_CONFIG = """\
 [tools]
-dprint = "0.58.0"
+kprint = "0.66.0"
 nextest = { version = "0.9.146", version_prefix = "cargo-nextest-" }
 
 [tool_alias]
+kprint = "github:kjanat/kprint"
 nextest = "github:nextest-rs/nextest"
 """
 ALPHA_BASE = """\
