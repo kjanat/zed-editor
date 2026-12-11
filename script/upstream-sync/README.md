@@ -46,7 +46,7 @@ Upstream changes that merge cleanly are retained.
 5. `Cargo.lock` keeps the fork's version, and `cargo metadata` reconciles it.
 6. mergiraf 0.20.0 merges the remaining files by syntax tree.
    `script/upstream-sync/Dockerfile` pins it by checksum. A file counts as resolved only when mergiraf exits 0 and
-   `dprint` formats and checks it; every step is chained, so a failure leaves
+   `kprint` formats and checks it; every step is chained, so a failure leaves
    the file conflicted.
 
 When nothing conflicts afterwards, the result is `clean` or `resolved` and goes
@@ -84,7 +84,7 @@ names no conflicts. Claude runs the steps itself:
   the merge looks the same as an interrupted `git merge`.
 - `resolve.sh check` runs the validation in place and prints it as it runs: no
   unmerged paths, no conflict markers, `.github`, `script/upstream-sync` and
-  `script/clippy` unchanged, `git diff --cached --check`, `dprint check`,
+  `script/clippy` unchanged, `git diff --cached --check`, `kprint check`,
   `cargo check --locked --workspace --all-targets --keep-going`, the schema
   regeneration from `prepare.sh` with its output staged, then
   `script/clippy --no-deps` and `cargo nextest run` for the crates of the
@@ -160,9 +160,9 @@ own layer so formatter configuration changes do not reinstall it.
 
 The exec plugin runs setup commands once per process. The root Tombi setup
 checks that the executable works before installing it; rustup already reuses an
-installed rustfmt component. Repeated dprint invocations reuse those tools.
+installed rustfmt component. Repeated kprint invocations reuse those tools.
 
-`DPRINT_CACHE_DIR=/opt/dprint-cache` and the installed tools are writable by the
+`KPRINT_CACHE_DIR=/opt/kprint-cache` and the installed tools are writable by the
 runner's numeric user inside the container. Buildx caches the image layers;
 runtime writes disappear with the container and are never exported to a host
 cache. Formatting uses the candidate checkout's root configuration, so changed

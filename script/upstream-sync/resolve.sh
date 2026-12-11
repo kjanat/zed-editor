@@ -145,7 +145,7 @@ check() {
 		run_check "automation unchanged" "git diff --cached --quiet ${fork} -- .github script/upstream-sync script/clippy || { git diff --cached --stat ${fork} -- .github script/upstream-sync script/clippy; exit 1; }" || return 1
 	fi
 	run_check "whitespace" 'git diff --cached --check' || return 1
-	run_check "formatting" 'dprint check' || return 1
+	run_check "formatting" 'kprint check' || return 1
 	run_check "workspace compile" 'cargo check --locked --workspace --all-targets --keep-going' || return 1
 	run_check "extension schemas" "bash $(printf '%q' "${here}/prepare.sh") --regenerate-extension-schemas && git add crates/extension_api/schemas" || return 1
 

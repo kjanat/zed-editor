@@ -422,6 +422,7 @@ pub fn build_window_options(display_uuid: Option<Uuid>, cx: &mut App) -> WindowO
         } else {
             None
         },
+        use_display_p3: WorkspaceSettings::get_global(cx).use_display_p3,
         ..Default::default()
     }
 }
@@ -1729,6 +1730,7 @@ fn open_about_window(cx: &mut App) {
 
     cx.open_window(
         WindowOptions {
+            use_display_p3: WorkspaceSettings::get_global(cx).use_display_p3,
             titlebar: Some(TitlebarOptions {
                 title: Some("About Zed".into()),
                 appears_transparent: true,

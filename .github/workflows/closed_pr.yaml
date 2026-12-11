@@ -1,0 +1,73 @@
+name: Clean up closed pull requests
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  actions: write
+  pull-requests: read
+
+jobs:
+  cancel:
+    if: github.event.pull_request.head.repo != null
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Cancel unfinished pull request runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.id }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          OPENED: ${{ github.event.pull_request.created_at }}
+          CLOSED: ${{ github.event.pull_request.closed_at }}
+        run: |
+          repo="repos/${GITHUB_REPOSITORY}"
+          runs="$(gh api --method GET --paginate --slurp "${repo}/actions/runs" \
+            -f event=pull_request -f branch="${HEAD_BRANCH}" -f created="${OPENED}..${CLOSED}" -f per_page=100)"
+          pulls="$(gh api --method GET --paginate --slurp "${repo}/pulls" \
+            -f state=all -f head="${HEAD_OWNER}:${HEAD_BRANCH}" -f per_page=100 |
+            jq -c 'flatten | map({number, state, created_at, closed_at})')"
+
+          ids="$(jq -r --argjson pr "${PR}" --argjson head "${HEAD_REPO}" --arg ref "${HEAD_BRANCH}" \
+            --arg opened "${OPENED}" --arg closed "${CLOSED}" --argjson base "${GITHUB_REPOSITORY_ID}" --argjson pulls "${pulls}" '
+            $pulls as $prs
+            | select(any($prs[]; .number == $pr and .state == "closed" and .closed_at == $closed))
+            | .[].workflow_runs[]
+            | select(.event == "pull_request" and .status != "completed"
+                and .head_repository.id == $head and .head_branch == $ref
+                and .created_at >= $opened and .created_at <= $closed)
+            | .created_at as $created
+            # GitHub can clear pull_requests when the PR closes; never guess across overlapping PRs.
+            | select(if (.pull_requests // [] | length) > 0 then
+                all(.pull_requests[]; .number == $pr and .base.repo.id == $base)
+              else
+                ([$prs[] | select(.created_at <= $created and (.closed_at == null or .closed_at >= $created))
+                  | .number] | unique) == [$pr]
+              end)
+            | .id
+          ' <<< "${runs}")"
+          [[ -n "${ids}" ]] || exit 0
+
+          failed=0
+          while IFS= read -r id; do
+            run="${repo}/actions/runs/${id}"
+            echo "Cancelling PR #${PR} run ${id}"
+            if ! gh api --silent --method POST "${run}/cancel"; then
+              [[ "$(gh api "${run}" --jq .status)" == completed ]] || failed=1
+            fi
+          done <<< "${ids}"
+          exit "${failed}"
+
+  cleanup_cache:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - name: Delete caches for the closed PR merge ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh cache delete --all --ref "refs/pull/${PR_NUMBER}/merge" --succeed-on-no-caches --repo "${GITHUB_REPOSITORY}"

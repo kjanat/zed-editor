@@ -17,14 +17,14 @@ format_merge_input() (
 		# The fork wraps upstream's markdown at 80 columns, and the normal formatter maintains wrapping.
 		*.md) overrides='"markdown":{"textWrap":"always"}' ;;
 		*)
-			dprint fmt --stdin "$1"
+			kprint fmt --stdin "$1"
 			return
 			;;
 	esac
 	configuration=$(mktemp .sync-merge-format.XXXXXX.json)
 	trap 'rm -f "$configuration"' EXIT
 	printf '{"extends":"./kprint.toml",%s}\n' "$overrides" >"$configuration"
-	dprint fmt --config "$configuration" --stdin "$1"
+	kprint fmt --config "$configuration" --stdin "$1"
 )
 # Callers test the result, which disables errexit inside, so every step is chained.
 structured_merge() (
@@ -35,8 +35,8 @@ structured_merge() (
 		&& git show ":3:$1" >"$theirs" \
 		&& mergiraf merge --timeout 0 --path-name "$1" "$base" "$ours" "$theirs" --output "$merged" \
 		&& cp "$merged" "$1" \
-		&& dprint fmt "$1" \
-		&& dprint check "$1"
+		&& kprint fmt "$1" \
+		&& kprint check "$1"
 )
 regenerate_extension_schemas() {
 	cargo run --locked --verbose --package schema_generator -- extension \
@@ -181,7 +181,7 @@ attempt_merge() {
 			&& git show "master:${FILE}" >"${MASTER_FILE}"; then
 			# Taking upstream's markdown as is would drop the fork's wrapping.
 			if [[ "${FILE}" != *.md ]] && cmp -s "${BASE_FORMATTED}" "${MASTER_FILE}"; then
-				if git checkout --theirs -- "${FILE}" && dprint fmt "${FILE}" && dprint check "${FILE}"; then
+				if git checkout --theirs -- "${FILE}" && kprint fmt "${FILE}" && kprint check "${FILE}"; then
 					git add "${FILE}"
 					printf '%s\n' "${FILE}" >>/tmp/formatting-only.txt
 				else
@@ -192,7 +192,7 @@ attempt_merge() {
 				&& git show "upstream/main:${FILE}" | format_merge_input "${FILE}" >"${UPSTREAM_FORMATTED}" \
 				&& git merge-file -p "${MASTER_FORMATTED}" "${BASE_FORMATTED}" "${UPSTREAM_FORMATTED}" >"${MERGED_FILE}"; then
 				cp "${MERGED_FILE}" "${FILE}"
-				if dprint fmt "${FILE}" && dprint check "${FILE}"; then
+				if kprint fmt "${FILE}" && kprint check "${FILE}"; then
 					git add "${FILE}"
 					printf '%s\n' "${FILE}" >>/tmp/formatted-three-way.txt
 				else
@@ -245,7 +245,7 @@ attempt_merge() {
 		CHECK_FILES+=("${THREE_WAY_FILES[@]}")
 	fi
 	if [[ "${#CHECK_FILES[@]}" -gt 0 ]]; then
-		dprint check "${CHECK_FILES[@]}"
+		kprint check "${CHECK_FILES[@]}"
 	fi
 	write_merge_message() {
 		printf '%s\n\n' "$1"
@@ -375,7 +375,7 @@ case "$result" in
 			mapfile -t HUMAN_FILES </tmp/human.txt
 			FORMAT_EXCLUDES=(--excludes "${HUMAN_FILES[@]}")
 		fi
-		dprint fmt --allow-no-files "${FORMAT_EXCLUDES[@]}"
+		kprint fmt --allow-no-files "${FORMAT_EXCLUDES[@]}"
 		# Formatter configuration merged from upstream must not reformat the
 		# fork's automation either.
 		if git cat-file -e HEAD:.github 2>/dev/null; then

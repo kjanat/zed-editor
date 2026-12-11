@@ -934,6 +934,7 @@ fn open_settings_editor_with(
 
         cx.open_window(
             WindowOptions {
+                use_display_p3: WorkspaceSettings::get_global(cx).use_display_p3,
                 titlebar: Some(TitlebarOptions {
                     title: Some("Zed — Settings".into()),
                     appears_transparent: true,
