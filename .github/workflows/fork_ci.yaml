@@ -4,8 +4,8 @@
 # Distilled from upstream's run_tests.yml, which runs on Zed's namespace-*
 # and self-hosted runners that do not exist on this fork. The plan job selects
 # the workspace packages a change can affect: the packages whose files changed
-# and every package that depends on them. Clippy and the affected test suite
-# build only those packages.
+# and every package that depends on them. Clippy and native test jobs use this
+# selection. On Linux, PRs and pushes run every workspace test in eight shards.
 #
 # Guards every push and PR on master, including the PRs the upstream-sync
 # workflow opens.
@@ -161,6 +161,85 @@ jobs:
         shell: bash
         run: df -h /
 
+  linux_archive:
+    name: Build Linux test archive
+    if: github.repository == 'kjanat/zed-editor'
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    outputs:
+      revision: ${{ steps.checkout.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        with: { persist-credentials: false, ref: "${{ inputs.source_ref || github.sha }}" }
+      - uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+        with: { bootstrap: true, bootstrap_skip: compose, cache_save: "${{ github.ref == 'refs/heads/master' }}" }
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with: { shared-key: fork-ci-tests, save-if: "${{ github.ref == 'refs/heads/master' }}", cache-on-failure: false }
+      - name: Build the nextest archive
+        env:
+          PACKAGE_ARGS: ${{ github.event_name == 'workflow_dispatch' && needs.plan.outputs.package_args || '--workspace' }}
+        run: |
+          read -ra packages <<< "${PACKAGE_ARGS}"
+          cargo nextest archive --locked "${packages[@]}" --archive-file "${RUNNER_TEMP}/tests.tar.zst"
+      - name: Test GPUI hot reload
+        if: needs.plan.outputs.scope == 'all' || contains(format(' {0} ', needs.plan.outputs.packages), ' gpui ')
+        run: cargo nextest run --locked -p gpui --features hot-reload --lib -E 'test(hot_reload::tests::)'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-nextest
+          path: ${{ runner.temp }}/tests.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  linux_tests:
+    name: Linux workspace tests (shard ${{ matrix.shard }})
+    needs: [plan, linux_archive]
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["1/1"]' || '["1/8","2/8","3/8","4/8","5/8","6/8","7/8","8/8"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, ref: "${{ needs.linux_archive.outputs.revision }}" }
+      # The Linux bootstrap provisions PostgreSQL, software Vulkan, and the pinned Rust toolchain.
+      - uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+        with: { bootstrap: true, cache_save: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: linux-nextest, path: "${{ runner.temp }}" }
+      - name: Build the test extension
+        if: github.event_name != 'workflow_dispatch' || contains(format(' {0} ', needs.plan.outputs.packages), ' extension_host ')
+        run: mise run build-test-extension
+      - name: Run the partition
+        env:
+          SHARD: ${{ matrix.shard }}
+          TEST_FILTER: ${{ inputs.test_filter }}
+        run: |
+          filter_args=()
+          if [[ -n "${TEST_FILTER}" ]]; then
+            filter_args=(-E "${TEST_FILTER}")
+          fi
+          cargo nextest run --archive-file "${RUNNER_TEMP}/tests.tar.zst" --workspace-remap . \
+            --partition "count:${SHARD}" --no-fail-fast --no-tests=warn "${filter_args[@]}"
+
+  linux_test_result:
+    # Branch protection requires this check name. A skipped matrix must also fail the gate.
+    name: Test suites (ubuntu-latest, affected)
+    if: ${{ !cancelled() && github.repository == 'kjanat/zed-editor' }}
+    needs: [linux_archive, linux_tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          ARCHIVE: ${{ needs.linux_archive.result }}
+          TESTS: ${{ needs.linux_tests.result }}
+        run: '[[ "${ARCHIVE}" == success && "${TESTS}" == success ]]'
+
   test_suites:
     name: Test suites (${{ matrix.os }}, ${{ matrix.suite }}${{ case(matrix.package != null, format(', {0}', matrix.package), '') }})
     if: github.repository == 'kjanat/zed-editor'
@@ -170,6 +249,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-2025-vs2026, macos-latest]
         suite: [remote-save, affected, editor-backup]
+        exclude: [{ os: ubuntu-latest, suite: affected }]
         include:
           - { suite: remote-save, package: collab }
           - { suite: editor-backup, package: editor }

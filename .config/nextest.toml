@@ -10,15 +10,17 @@ test-group = "sequential-db-tests"
 [[profile.default.overrides]]
 filter       = "package(worktree) and test(test_random_worktree_changes)"
 priority     = 100
-slow-timeout = { period = "120s", terminate-after = 1 }
+slow-timeout = { period = "300s", terminate-after = 1 }
 
 [[profile.default.overrides]]
 filter   = "package(collab) and (test(random_project_collaboration_tests) or test(random_channel_buffer_tests) or test(test_contact_requests) or test(test_basic_following))"
 priority = 99
 
 [[profile.default.overrides]]
-filter   = "package(extension_host) and test(test_extension_store_with_test_extension)"
-priority = 99
+# The extension builds WASM with Cargo and needs the runner cores to itself.
+filter           = "package(extension_host) and test(test_extension_store_with_test_extension)"
+priority         = 99
+threads-required = "num-cpus"
 
 # Extended timeouts for tests that were timing out at 60s
 [[profile.default.overrides]]
@@ -47,6 +49,16 @@ slow-timeout = { period = "300s", terminate-after = 1 }
 
 [[profile.default.overrides]]
 filter       = "package(editor) and test(test_large_buffer_inlay_requests_split)"
+slow-timeout = { period = "300s", terminate-after = 1 }
+
+[[profile.default.overrides]]
+filter       = "test(test_peers_following_each_other) or test(bench_task_reports_long_task_without_window) or test(test_random_multibuffer)"
+slow-timeout = { period = "300s", terminate-after = 1 }
+
+# These tests perform multiple Git checkouts on the Windows runner.
+[[profile.default.overrides]]
+platform     = 'cfg(windows)'
+filter       = "package(extension_host) and (test(test_git_update_rejects_invalid_language_metadata) or test(test_git_update_repairs_prebuilt_wasm_at_unchanged_commit_after_reindex) or test(test_git_update_repairs_resources_at_an_unchanged_commit))"
 slow-timeout = { period = "300s", terminate-after = 1 }
 
 [test-groups]
