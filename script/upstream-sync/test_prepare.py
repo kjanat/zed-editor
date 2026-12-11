@@ -87,8 +87,8 @@ class ForkRulesTests(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    shutil.which("dprint") or os.environ.get("SYNC_TEST_IMAGE"),
-    "Requires dprint or SYNC_TEST_IMAGE",
+    shutil.which("kprint") or os.environ.get("SYNC_TEST_IMAGE"),
+    "Requires kprint or SYNC_TEST_IMAGE",
 )
 class MergeFormattingTests(unittest.TestCase):
     def test_independent_settings_change_survives_array_layout_changes(self):

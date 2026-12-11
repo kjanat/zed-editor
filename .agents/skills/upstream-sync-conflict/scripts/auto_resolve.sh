@@ -66,7 +66,7 @@ for file in "${conflicts[@]}"; do
 
 	if git show ":2:${file}" | cmp -s "${work}/base" -; then
 		git show ":3:${file}" >"${file}"
-		if dprint fmt "${file}" && dprint check "${file}"; then
+		if kprint fmt "${file}" && kprint check "${file}"; then
 			git add -- "${file}"
 			printf '%s\n' "${file}" >>"${work}/formatting-only"
 		else
@@ -80,7 +80,7 @@ for file in "${conflicts[@]}"; do
 		&& formatted ":3:${file}" "${file}" >"${work}/theirs" \
 		&& git merge-file -p "${work}/ours" "${work}/base" "${work}/theirs" >"${work}/merged"; then
 		cp -- "${work}/merged" "${file}"
-		if dprint fmt "${file}" && dprint check "${file}"; then
+		if kprint fmt "${file}" && kprint check "${file}"; then
 			git add -- "${file}"
 			printf '%s\n' "${file}" >>"${work}/three-way"
 			continue

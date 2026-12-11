@@ -66,12 +66,12 @@ mkdir -p /tmp/work/.cargo
 cd /tmp/work
 cp /source/kprint.toml /source/tombi.toml /source/rustfmt.toml /source/rust-toolchain.toml .
 cp /source/.cargo/config.toml .cargo/
-test "$DPRINT_CACHE_DIR" = /opt/dprint-cache
-test -w "$DPRINT_CACHE_DIR"
-dprint output-resolved-config >/dev/null
-printf '{"value":1}\n' | dprint fmt --stdin probe.json >/dev/null
-printf 'value=1\n' | dprint fmt --stdin probe.toml >/dev/null
-printf 'fn main(){}\n' | dprint fmt --stdin probe.rs >/dev/null
+test "$KPRINT_CACHE_DIR" = /opt/kprint-cache
+test -w "$KPRINT_CACHE_DIR"
+kprint output-resolved-config >/dev/null
+printf '{"value":1}\n' | kprint fmt --stdin probe.json >/dev/null
+printf 'value=1\n' | kprint fmt --stdin probe.toml >/dev/null
+printf 'fn main(){}\n' | kprint fmt --stdin probe.rs >/dev/null
 tombi --version
 rustfmt --version
 """,

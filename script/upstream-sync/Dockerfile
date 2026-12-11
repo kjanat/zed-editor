@@ -26,11 +26,11 @@ WORKDIR /opt/sync-tools
 COPY .mise.toml ./
 RUN --mount=type=secret,id=GITHUB_TOKEN if [[ -s /run/secrets/GITHUB_TOKEN ]]; then export GITHUB_TOKEN="$(</run/secrets/GITHUB_TOKEN)"; fi \
     && mise trust .mise.toml \
-    && mise install dprint node tombi \
-    && ln -s "$(mise which dprint)" "$(mise which node)" "$(mise which tombi)" /usr/local/bin/
+    && mise install kprint node tombi \
+    && ln -s "$(mise which kprint)" "$(mise which node)" "$(mise which tombi)" /usr/local/bin/
 ENV PATH="/opt/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
     HOME=/tmp \
-    DPRINT_CACHE_DIR=/opt/dprint-cache
+    KPRINT_CACHE_DIR=/opt/kprint-cache
 
 # Match prepare.sh so configDir and cacheKeyFiles resolve against the checkout.
 WORKDIR /tmp/work
@@ -39,10 +39,10 @@ RUN rustup toolchain install \
     && chmod -R a+rwX /opt/cargo /opt/rustup
 COPY kprint.toml tombi.toml rustfmt.toml ./
 COPY .cargo/config.toml .cargo/config.toml
-RUN dprint output-resolved-config >/dev/null \
-    && printf 'value = 1\n' | dprint fmt --stdin warmup.toml >/dev/null \
-    && printf 'fn main() {}\n' | dprint fmt --stdin warmup.rs >/dev/null \
+RUN kprint output-resolved-config >/dev/null \
+    && printf 'value = 1\n' | kprint fmt --stdin warmup.toml >/dev/null \
+    && printf 'fn main() {}\n' | kprint fmt --stdin warmup.rs >/dev/null \
     && mkdir -p /tmp/.cache \
-    && chmod -R a+rwX /opt/dprint-cache /tmp/.cache
+    && chmod -R a+rwX /opt/kprint-cache /tmp/.cache
 WORKDIR /
 RUN rm -rf /tmp/work

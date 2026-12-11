@@ -126,7 +126,7 @@ Run each check as its own command and read the complete output.
 git diff --name-only --diff-filter=U
 git grep -n -e '^<<<<<<< ' -e '^>>>>>>> '
 git diff --cached --check
-dprint check
+kprint check
 ```
 
 Compile the whole workspace, tests included. Upstream renames and moves break fork-only code in files that merged without a conflict, such as a fork test calling a function upstream moved to another crate:
@@ -172,7 +172,7 @@ Closes #<N>.
 
 Examples of earlier subjects: `Merge upstream and preserve watcher recovery`, `Merge upstream while preserving fork IDE settings`, `Merge upstream and resolve sync conflicts`.
 
-Files that upstream added arrive in upstream's formatting. When `dprint check` reports them after the merge commit, run `dprint fmt` on those files and commit them separately as `Apply this fork's formatting to the upstream merge`, as the sync automation does.
+Files that upstream added arrive in upstream's formatting. When `kprint check` reports them after the merge commit, run `kprint fmt` on those files and commit them separately as `Apply this fork's formatting to the upstream merge`, as the sync automation does.
 
 Then regenerate the extension schemas. Commit any change separately as `Regenerate the extension schemas`:
 

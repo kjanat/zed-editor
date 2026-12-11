@@ -15,7 +15,7 @@ cargo-about    = { prefix = "0.9" }
 uv             = { version = "latest", lazy = true }
 python         = { version = "latest", lazy = true }
 tombi          = { prefix = "1.8" }
-dprint         = { version = "latest", depends = ["tombi"] }
+kprint         = { version = "latest", depends = ["tombi"] }
 rshellcheck    = { version = "latest", rename_exe = "shellcheck" }
 
 [tools.nextest]
@@ -33,7 +33,7 @@ filter_bins    = ["wasm32-wasip2-clang", "wasm32-wasip2-clang++"]
 actionlint   = "go:actionlint.kjanat.dev/cmd/actionlint@master"
 cargo-about  = "github:EmbarkStudios/cargo-about"
 cargo-bundle = "cargo:https://github.com/zed-industries/cargo-bundle"
-dprint       = "github:kjanat/kprint[rename_exe=dprint]"
+kprint       = "github:kjanat/kprint"
 llvm         = "github:llvm/llvm-project[version_prefix=llvmorg-,matching=LLVM-]"
 nextest      = "github:nextest-rs/nextest"
 rshellcheck  = "github:kjanat/shellcheck-rs"
