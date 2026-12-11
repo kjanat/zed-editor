@@ -57,7 +57,7 @@ slow-timeout = { period = "300s", terminate-after = 1 }
 
 # These tests perform multiple Git checkouts on the Windows runner.
 [[profile.default.overrides]]
-platform     = 'cfg(windows)'
+platform     = "cfg(windows)"
 filter       = "package(extension_host) and (test(test_git_update_rejects_invalid_language_metadata) or test(test_git_update_repairs_prebuilt_wasm_at_unchanged_commit_after_reindex) or test(test_git_update_repairs_resources_at_an_unchanged_commit))"
 slow-timeout = { period = "300s", terminate-after = 1 }
 
