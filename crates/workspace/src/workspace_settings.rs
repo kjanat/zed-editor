@@ -136,7 +136,7 @@ impl Settings for WorkspaceSettings {
             on_new_window: workspace.on_new_window.unwrap(),
             on_last_window_closed: workspace.on_last_window_closed.unwrap(),
             text_rendering_mode: workspace.text_rendering_mode.unwrap(),
-            use_display_p3: workspace.use_display_p3.unwrap(),
+            use_display_p3: workspace.use_display_p3.unwrap_or(false),
             resize_all_panels_in_dock: workspace
                 .resize_all_panels_in_dock
                 .clone()

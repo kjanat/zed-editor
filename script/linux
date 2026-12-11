@@ -79,8 +79,13 @@ if [[ -n $apt ]]; then
     deps+=( clang-18 lld-18 libstdc++-11-dev )
   fi
 
-  $maysudo "$apt" update
-  $maysudo "$apt" install -y "${deps[@]}"
+  apt_sources=()
+  # Hosted Ubuntu runners also configure vendor feeds unrelated to these packages.
+  if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted && -f /etc/apt/sources.list.d/ubuntu.sources ]]; then
+    apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+  fi
+  $maysudo "$apt" "${apt_sources[@]}" update
+  $maysudo "$apt" "${apt_sources[@]}" install -y "${deps[@]}"
 
   finalize
   exit 0

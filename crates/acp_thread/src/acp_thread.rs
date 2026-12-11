@@ -1554,17 +1554,34 @@ impl ToolCall {
                 }
             }
             ToolMetadataPatch::Protocol(meta) => {
-                let cleared = matches!(&meta, MaybeUndefined::Null);
-                let meta_changed = MetadataUpdate::V2(meta).apply(&mut self.meta) || cleared;
-                if meta_changed {
+                let deletes = |key| match &meta {
+                    MaybeUndefined::Value(patch) => {
+                        patch.get(key).is_some_and(serde_json::Value::is_null)
+                    }
+                    MaybeUndefined::Null => true,
+                    MaybeUndefined::Undefined => false,
+                };
+                let delete_name = deletes(TOOL_NAME_META_KEY);
+                let delete_subagent = deletes(SUBAGENT_SESSION_INFO_META_KEY);
+                let delete_auth = deletes(SANDBOX_AUTHORIZATION_META_KEY);
+                let delete_fallback = deletes(SANDBOX_FALLBACK_AUTHORIZATION_META_KEY);
+                let delete_not_applied = deletes(SANDBOX_NOT_APPLIED_META_KEY);
+                let meta_changed = MetadataUpdate::V2(meta).apply(&mut self.meta);
+                if meta_changed || delete_subagent {
                     self.subagent_session_info = subagent_session_info_from_meta(&self.meta);
+                }
+                if meta_changed || delete_auth {
                     self.sandbox_authorization_details =
                         sandbox_authorization_details_from_meta(&self.meta);
+                }
+                if meta_changed || delete_fallback {
                     self.sandbox_fallback_authorization_details =
                         sandbox_fallback_authorization_details_from_meta(&self.meta);
+                }
+                if meta_changed || delete_not_applied {
                     self.sandbox_not_applied = sandbox_not_applied_from_meta(&self.meta);
                 }
-                if name_changed || meta_changed {
+                if name_changed || meta_changed || delete_name {
                     self.tool_name = self
                         .name
                         .clone()
@@ -15898,6 +15915,18 @@ mod tests {
             let (_, call) = thread.tool_call(&id).expect("tool");
             assert_eq!(call.meta.as_ref(), Some(&newer_meta));
             assert_eq!(call.tool_name.as_deref(), Some("legacy_name"));
+            assert!(call.subagent_session_info.is_some());
+            thread
+                .upsert_wire_tool_call(
+                    acp_v2::ToolCallUpdate::new("metadata").meta(acp_v2::Meta::from_iter([(
+                        TOOL_NAME_META_KEY.into(),
+                        json!(null),
+                    )])),
+                    cx,
+                )
+                .expect("explicit name deletion");
+            let (_, call) = thread.tool_call(&id).expect("tool");
+            assert!(call.tool_name.is_none());
             assert!(call.subagent_session_info.is_some());
             thread
                 .upsert_wire_tool_call(

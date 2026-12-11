@@ -149,6 +149,16 @@ fn patch_for_process(message: DevserverMsg, build_id: u64, process_id: u32) -> O
         {
             message.jump_table
         }
+        DevserverMsg::HotReload(message)
+            if message.for_build_id == Some(build_id)
+                && message.for_pid.is_none()
+                && message.jump_table.is_some() =>
+        {
+            log::warn!(
+                "dx replayed a patch without a target process; restart the application to pick up missed changes"
+            );
+            None
+        }
         DevserverMsg::FullReloadCommand => {
             log::warn!("GPUI hot reload requires a full application restart");
             None
@@ -347,6 +357,10 @@ mod tests {
 
     #[gpui::test]
     fn refresh_renders_cached_views_without_recreating_state(cx: &mut TestAppContext) {
+        check_cached_views(cx).expect("render and refresh cached windows");
+    }
+
+    fn check_cached_views(cx: &mut TestAppContext) -> Result<()> {
         for erased in [false, true] {
             let renders = Rc::new(Cell::new(0));
             let component_renders = Rc::new(Cell::new(0));
@@ -359,19 +373,18 @@ mod tests {
                 erased,
                 component_renders: component_renders.clone(),
             });
-            cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
-                .unwrap();
+            cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))?;
             let initial_renders = renders.get();
             let initial_component_renders = component_renders.get();
             assert!(initial_renders > 0);
             assert!(initial_component_renders > 0);
 
             cx.update(|cx| cx.refresh_windows());
-            cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
-                .unwrap();
+            cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))?;
             assert!(renders.get() > initial_renders);
             assert!(component_renders.get() > initial_component_renders);
             assert_eq!(child.read_with(cx, |child, _| child.count), 7);
         }
+        Ok(())
     }
 }

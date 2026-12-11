@@ -195,15 +195,9 @@ impl MetalRenderer {
             // SAFETY: The constant is extern, from Core Graphics
             let display_p3_name = unsafe { kCGColorSpaceDisplayP3 };
             if let Some(display_p3_color_space) = CGColorSpace::create_with_name(display_p3_name) {
-                // SAFETY: `layer` is a CAMetalLayer and the color space remains valid for the call.
-                // 'metal-rs' does not expose CAMetalLayer's typed `colorspace` setter.
-                // Could be replaced with a native binding via objc2-* in future
-                unsafe {
-                    let _: () = objc2::msg_send![
-                        objc2_layer,
-                        setColorspace: display_p3_color_space.as_ptr().cast::<c_void>()
-                    ];
-                }
+                // Both bindings refer to the same live Core Graphics color space.
+                let colorspace = unsafe { &*display_p3_color_space.as_ptr().cast() };
+                objc2_layer.setColorspace(Some(colorspace));
             } else {
                 log::error!("unable to create the Display P3 color space");
             }
@@ -1734,6 +1728,14 @@ mod tests {
         CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
         CVPixelBufferUnlockBaseAddress, kCVPixelBufferIOSurfacePropertiesKey,
     };
+
+    #[test]
+    fn configures_display_p3_layer() {
+        let layer = metal::MetalLayer::new();
+        MetalRenderer::configure_layer(&layer, &MetalRenderer::create_device(), false, true);
+        let layer: &objc2_quartz_core::CAMetalLayer = unsafe { &*layer.as_ptr().cast() };
+        assert!(layer.colorspace().is_some());
+    }
 
     #[test]
     fn render_core_video_surface() {
