@@ -196,7 +196,7 @@ impl ProfilePreview {
                 .try_global::<ActiveSettingsProfileName>()
                 .is_some_and(|active| active.0 == profile_name);
             if !is_active {
-                cx.set_global(ActiveSettingsProfileName(profile_name.clone()));
+                cx.set_global(ActiveSettingsProfileName(profile_name));
             }
             return;
         }
