@@ -6,7 +6,6 @@ idiomatic_version_file_enable_tools = ["rust", "python", "node"]
 minimum_release_age                 = "0s"
 
 [tools]
-actionlint     = { version = "master", lazy = true, depends = ["rshellcheck", "ruff", "go"] }
 node           = { version = "latest" }
 go             = { prefix = "1.27", lazy = true }
 cargo-binstall = { version = "latest" }
@@ -30,7 +29,6 @@ version_prefix = "wasi-sdk-"
 filter_bins    = ["wasm32-wasip2-clang", "wasm32-wasip2-clang++"]
 
 [tool_alias]
-actionlint   = "go:actionlint.kjanat.dev/cmd/actionlint@master"
 cargo-about  = "github:EmbarkStudios/cargo-about"
 cargo-bundle = "cargo:https://github.com/zed-industries/cargo-bundle"
 kprint       = "github:kjanat/kprint"
@@ -39,6 +37,23 @@ nextest      = "github:nextest-rs/nextest"
 rshellcheck  = "github:kjanat/shellcheck-rs"
 tombi        = "github:tombi-toml/tombi"
 wasi-sdk     = "github:WebAssembly/wasi-sdk"
+
+[wrappers]  # tombi: format.rules.table-keys-order = "ascending"
+actionlint = {
+  command = "npx",
+  args    = [
+    "-y",
+    "--allow-remote=all",
+    "https://pkg.pr.new/@kjanat/actionlint@master",
+    "check",
+    "-v",
+    "-o",
+    "github",
+    "-o",
+    "pretty",
+    "--hyperlinks=never"
+  ]
+}
 
 [env]
 WASI_SDK_PATH = { value = "{% if 'wasi-sdk' in tools %}{{ tools['wasi-sdk'].path }}{% endif %}", tools = true }

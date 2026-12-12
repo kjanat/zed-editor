@@ -19,7 +19,6 @@ version        = "0.9.146"
 version_prefix = "cargo-nextest-"
 
 [tool_alias]
-actionlint   = "go:actionlint.kjanat.dev/cmd/actionlint@master"
 cargo-about  = "github:EmbarkStudios/cargo-about"
 cargo-bundle = "cargo:https://github.com/zed-industries/cargo-bundle"
 kprint       = "github:kjanat/kprint"
