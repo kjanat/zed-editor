@@ -2528,7 +2528,7 @@ async fn test_dynamic_save_registration(cx: &mut gpui::TestAppContext) {
         (json!([{"pattern": "["}]), false),
         (json!([{"language": "json"}, {"pattern": "**/*.rs"}]), true),
     ] {
-        server
+        let registration = server
             .request::<lsp::request::RegisterCapability>(
                 lsp::RegistrationParams {
                     registrations: vec![lsp::Registration {
@@ -2540,8 +2540,17 @@ async fn test_dynamic_save_registration(cx: &mut gpui::TestAppContext) {
                 DEFAULT_LSP_REQUEST_TIMEOUT,
             )
             .await
-            .into_response()
-            .unwrap();
+            .into_response();
+        if selector == json!([{"pattern": "["}]) {
+            assert!(
+                registration
+                    .unwrap_err()
+                    .to_string()
+                    .contains("invalid document filter pattern")
+            );
+        } else {
+            registration.unwrap();
+        }
         project
             .update(cx, |project, cx| project.save_buffer(buffer.clone(), cx))
             .await
@@ -5510,12 +5519,29 @@ async fn test_removing_worktree_notifies_settings_only_for_local_settings(
     cx.executor().run_until_parked();
     did_change_count.store(0, atomic::Ordering::Release);
 
+    assert!(cx.read(|cx| {
+        cx.global::<SettingsStore>()
+            .has_local_settings(worktree_with_settings_id, cx)
+    }));
+    let notifications = Arc::new(atomic::AtomicUsize::new(0));
+    let _subscription = cx.update(|cx| {
+        let notifications = notifications.clone();
+        cx.observe_global::<SettingsStore>(move |_| {
+            notifications.fetch_add(1, atomic::Ordering::Release);
+        })
+    });
     project.update(cx, |project, cx| {
         project.remove_worktree(worktree_with_settings_id, cx)
     });
     cx.executor().run_until_parked();
 
-    assert_eq!(did_change_count.load(atomic::Ordering::Acquire), 1);
+    assert!(!cx.read(|cx| {
+        cx.global::<SettingsStore>()
+            .has_local_settings(worktree_with_settings_id, cx)
+    }));
+    assert_eq!(notifications.load(atomic::Ordering::Acquire), 1);
+    // The local settings changed, but this server's configuration did not.
+    assert_eq!(did_change_count.load(atomic::Ordering::Acquire), 0);
 }
 
 #[gpui::test(iterations = 3)]

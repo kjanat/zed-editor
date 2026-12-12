@@ -369,14 +369,24 @@ impl Focusable for CallHierarchyView {
 impl EventEmitter<DismissEvent> for CallHierarchyView {}
 
 impl ModalView for CallHierarchyView {
-    fn on_dismissed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_before_dismiss(
+        &mut self,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> workspace::DismissDecision {
+        // The modal layer decides whether to stash this picker before on_dismissed.
         self.picker.update(cx, |picker, cx| {
-            picker.delegate.restore_editor(window, cx);
             if picker.delegate.state != FetchState::Loaded {
                 picker.delegate.fetch_task = None;
                 workspace::deregister_reopenable_picker(&picker.focus_handle(cx), cx);
             }
         });
+        workspace::DismissDecision::Dismiss(true)
+    }
+
+    fn on_dismissed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.picker
+            .update(cx, |picker, cx| picker.delegate.restore_editor(window, cx));
     }
 }
 

@@ -1969,6 +1969,7 @@ impl Buffer {
         self.has_unsaved_edits
             .set((self.saved_version.clone(), false));
         self.text.set_line_ending(line_ending);
+        self.was_changed();
         cx.emit(BufferEvent::Reloaded);
         cx.notify();
     }

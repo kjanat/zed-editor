@@ -1610,7 +1610,7 @@ mod tests {
                 .language_load_error("HTML-Jinja")
                 .context("load error should be exposed")?;
             assert!(error.contains("jinja"), "{error}");
-            assert!(error.contains("injection query"), "{error}");
+            assert!(error.contains("injections.scm"), "{error}");
             assert!(registry.language_names().contains(&"HTML-Jinja".into()));
             let version = registry.state.read().version;
             assert!(registry.language_for_name("HTML-Jinja").await.is_err());

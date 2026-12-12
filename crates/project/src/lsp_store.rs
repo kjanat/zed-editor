@@ -8797,7 +8797,8 @@ impl LspStore {
         let buffer = buffer.clone();
         let position = buffer.read(cx).anchor_before(position);
         self.when_ready(
-            ReadinessScope::every_server(&buffer, "textDocument/prepareCallHierarchy"),
+            // The hierarchy picker retries on buffer registration and server work completion.
+            ReadinessScope::Runtime,
             cx,
             move |store, cx| {
                 let position = position.to_point_utf16(buffer.read(cx));
@@ -9104,7 +9105,16 @@ impl LspStore {
         cx: &mut Context<Self>,
     ) -> Task<Result<Vec<CompletionResponse>>> {
         let responses = self.completion_responses(buffer, position, context, cx);
-        cx.spawn(async move |_, _| futures::TryStreamExt::try_collect(responses).await)
+        let buffer = buffer.clone();
+        let token = RequestedCompletionToken::new(position, &buffer.read(cx).snapshot());
+        cx.spawn(async move |_, cx| {
+            let mut replies: Vec<_> = futures::TryStreamExt::try_collect(responses).await?;
+            // Earlier replies may have become stale while the last server was responding.
+            buffer.read_with(cx, |buffer, _| {
+                token.retain_valid_completions(&mut replies, &buffer.snapshot());
+            });
+            Ok(replies)
+        })
     }
 
     pub(crate) fn completion_responses(
@@ -19611,7 +19621,8 @@ fn did_save_include_text_for_buffer(
         .get(&buffer.remote_id())
         .is_some_and(|servers| servers.contains(&server_id));
     let context = document_selector_context_for_buffer(buffer, adapter, cx);
-    // Later registrations take precedence over earlier ones. Registrations without a selector
+    // Send one notification with text if any matching registration needs it.
+    // Registrations without a selector
     // stand for the documents the client selects for the server, like the static options.
     let registered_save_options = local
         .language_server_dynamic_registrations
@@ -19624,7 +19635,15 @@ fn did_save_include_text_for_buffer(
             None => opened_in_server,
         })
         .filter_map(|registration| save_options(&registration.server_capabilities))
-        .next_back();
+        .max_by_key(|options| match options {
+            lsp::TextDocumentSyncSaveOptions::Supported(false) => 0,
+            lsp::TextDocumentSyncSaveOptions::SaveOptions(options)
+                if options.include_text == Some(true) =>
+            {
+                2
+            }
+            _ => 1,
+        });
     // Static options only cover the documents the server was opened with, while
     // registrations may select any document, like the manifests a server reloads on save.
     let save_options = match registered_save_options {

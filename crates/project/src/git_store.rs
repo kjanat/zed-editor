@@ -12978,7 +12978,8 @@ mod tests {
                     repository.load_committed_text(buffer_id, repo_path("a.txt"), cx),
                     repository.load_staged_text(buffer_id, repo_path("a.txt"), cx),
                 );
-                assert_eq!(repository.job_id, first_job_id + 1);
+                // Each request has a debug ID. The worker batches adjacent reads at dequeue.
+                assert_eq!(repository.job_id, first_job_id + 2);
                 let index_write = repository.spawn_set_index_text_job(
                     repo_path("a.txt"),
                     Some("new\n".into()),
@@ -12989,7 +12990,7 @@ mod tests {
                 );
                 let staged_after_write =
                     repository.load_staged_text(buffer_id, repo_path("a.txt"), cx);
-                assert_eq!(repository.job_id, first_job_id + 3);
+                assert_eq!(repository.job_id, first_job_id + 4);
                 (batched_loads, index_write, staged_after_write)
             });
         assert!(matches!(
