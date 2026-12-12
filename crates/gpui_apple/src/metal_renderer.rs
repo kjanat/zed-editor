@@ -1753,11 +1753,12 @@ mod tests {
     };
 
     #[test]
-    fn configures_display_p3_layer() {
-        let layer = metal::MetalLayer::new();
-        MetalRenderer::configure_layer(&layer, &MetalRenderer::create_device(), false, true);
-        let layer: &objc2_quartz_core::CAMetalLayer = unsafe { &*layer.as_ptr().cast() };
+    fn configures_display_p3_layer() -> Result<()> {
+        let layer = CAMetalLayer::new();
+        let device = MetalRenderer::create_device()?;
+        MetalRenderer::configure_layer(&layer, &device, false, true);
         assert!(layer.colorspace().is_some());
+        Ok(())
     }
 
     #[cfg(feature = "bench-support")]
