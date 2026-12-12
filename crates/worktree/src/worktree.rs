@@ -253,6 +253,7 @@ pub struct PathPrefixScanRequest {
 
 struct ScanRequest {
     relative_paths: Vec<Arc<RelPath>>,
+    rename_sources: HashMap<Arc<RelPath>, Arc<RelPath>>,
     done: SmallVec<[barrier::Sender; 1]>,
 }
 
@@ -2347,10 +2348,19 @@ impl LocalWorktree {
     }
 
     pub fn refresh_entries_for_paths(&self, paths: Vec<Arc<RelPath>>) -> barrier::Receiver {
+        self.request_scan(paths, HashMap::default())
+    }
+
+    fn request_scan(
+        &self,
+        paths: Vec<Arc<RelPath>>,
+        rename_sources: HashMap<Arc<RelPath>, Arc<RelPath>>,
+    ) -> barrier::Receiver {
         let (tx, rx) = barrier::channel();
         self.scan_requests_tx
             .try_send(ScanRequest {
                 relative_paths: paths,
+                rename_sources,
                 done: smallvec![tx],
             })
             .ok();
@@ -2401,7 +2411,11 @@ impl LocalWorktree {
             vec![path.clone()]
         };
         let t0 = Instant::now();
-        let mut refresh = self.refresh_entries_for_paths(paths);
+        let rename_sources = old_path
+            .into_iter()
+            .map(|old| (path.clone(), old))
+            .collect();
+        let mut refresh = self.request_scan(paths, rename_sources);
         // todo(lw): Hot foreground spawn
         cx.spawn(async move |this, cx| {
             refresh.recv().await;
@@ -5135,6 +5149,7 @@ impl BackgroundScanner {
             &root_canonical_path,
             &request.relative_paths,
             abs_paths,
+            request.rename_sources,
             None,
         )
         .await;
@@ -5640,6 +5655,7 @@ impl BackgroundScanner {
                 .into_iter()
                 .map(|event| event.path)
                 .collect::<Vec<_>>(),
+            HashMap::default(),
             Some(scan_job_tx.clone()),
         )
         .await;
@@ -6380,6 +6396,7 @@ impl BackgroundScanner {
         root_canonical_path: &SanitizedPath,
         relative_paths: &[Arc<RelPath>],
         abs_paths: Vec<PathBuf>,
+        rename_sources: HashMap<Arc<RelPath>, Arc<RelPath>>,
         scan_queue_tx: Option<Sender<ScanJob>>,
     ) {
         // grab metadata for all requested paths
@@ -6449,7 +6466,18 @@ impl BackgroundScanner {
                         .ignore_stack_for_abs_path(&abs_path, metadata.is_dir, self.fs.as_ref())
                         .await;
                     let is_external = !canonical_path.starts_with(&root_canonical_path);
-                    let entry_id = state.entry_id_for(self.next_entry_id.as_ref(), path, &metadata);
+                    // A scan of the new parent can give the destination a temporary ID
+                    // before the rename request arrives. Only a known rename with a
+                    // matching inode can supersede an existing entry this way.
+                    let entry_id = rename_sources
+                        .get(path)
+                        .and_then(|source| {
+                            state.removed_entries.take_by_path(source, metadata.inode)
+                        })
+                        .map(|source| source.id)
+                        .unwrap_or_else(|| {
+                            state.entry_id_for(self.next_entry_id.as_ref(), path, metadata)
+                        });
                     let mut fs_entry = Entry::new(
                         path.clone(),
                         &metadata,
@@ -7085,6 +7113,7 @@ impl BackgroundScanner {
         let mut request = self.scan_requests_rx.recv().await?;
         while let Ok(next_request) = self.scan_requests_rx.try_recv() {
             request.relative_paths.extend(next_request.relative_paths);
+            request.rename_sources.extend(next_request.rename_sources);
             request.done.extend(next_request.done);
         }
         Ok(request)
@@ -8678,6 +8707,7 @@ mod tests {
             scanner
                 .process_scan_request(
                     ScanRequest {
+                        rename_sources: HashMap::default(),
                         relative_paths: vec![rel_path(".gitignore").into_arc()],
                         done: SmallVec::new(),
                     },
@@ -8714,6 +8744,7 @@ mod tests {
             scanner
                 .process_scan_request(
                     ScanRequest {
+                        rename_sources: HashMap::default(),
                         relative_paths: [
                             "gone.txt",
                             "renamed.txt",

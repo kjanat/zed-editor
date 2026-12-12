@@ -790,11 +790,9 @@ impl WorktreeStore {
                                 );
                                 Task::ready(Ok(this.root_entry().cloned()))
                             } else {
-                                // First refresh the parent directory (in case it was newly created)
-                                if let Some(parent) = new_project_path.path.parent() {
-                                    let _ = local.refresh_entries_for_paths(vec![parent.into()]);
-                                }
-                                // Then refresh the new path
+                                // Scan both paths together so a newly discovered destination cannot
+                                // claim a fresh ID before the source is removed. The scanner adds
+                                // missing parent directories to the same request.
                                 local.refresh_entry(
                                     new_project_path.path.clone(),
                                     Some(old_entry.path),

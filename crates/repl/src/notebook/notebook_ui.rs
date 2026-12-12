@@ -3582,6 +3582,9 @@ mod tests {
             .contains("racing edit")
         );
 
+        // Pausing delivery does not stop scans already queued by the preceding saves.
+        // Drain them so this replacement is genuinely unobserved by the watcher.
+        cx.run_until_parked();
         fs.pause_events();
         cell_editor.update_in(cx, |editor, window, cx| {
             editor.set_text("print('keep my edit')", window, cx);
