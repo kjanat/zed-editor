@@ -5277,12 +5277,27 @@ mod tests {
             editor.edit([(end..end, "dirty\n")], cx);
         });
         cx.update(|cx| set_auto_preview_enabled(cx, true));
+        let (target_pane, other_pane) = multi_workspace
+            .update(cx, |_, window, cx| {
+                workspace.update(cx, |workspace, cx| {
+                    let target_pane = workspace.active_pane().clone();
+                    let other_pane = workspace.split_pane(
+                        target_pane.clone(),
+                        workspace::SplitDirection::Right,
+                        window,
+                        cx,
+                    );
+                    (target_pane, other_pane)
+                })
+            })
+            .unwrap();
         multi_workspace
             .update(cx, |_, window, cx| {
-                Workspace::add_item_to_active_pane(
-                    &workspace,
-                    Box::new(editor.clone()),
-                    None,
+                workspace::move_item(
+                    &target_pane,
+                    &other_pane,
+                    editor.entity_id(),
+                    1,
                     true,
                     window,
                     cx,

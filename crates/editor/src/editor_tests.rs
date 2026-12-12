@@ -44482,6 +44482,8 @@ async fn test_tab_in_leading_whitespace_auto_indents_for_bash(cx: &mut TestAppCo
         ˇ    done
         ˇ}
     "});
+    // Tab reads suggested indents synchronously from the current syntax tree.
+    cx.update_buffer(|buffer, _| buffer.parsing_idle()).await;
     cx.update_editor(|e, window, cx| e.tab(&Tab, window, cx));
     cx.wait_for_autoindent_applied().await;
     cx.assert_editor_state(indoc! {"
@@ -44500,6 +44502,7 @@ async fn test_tab_in_leading_whitespace_auto_indents_for_bash(cx: &mut TestAppCo
         ˇ}
     "});
     // test relative indent is preserved when tab
+    cx.update_buffer(|buffer, _| buffer.parsing_idle()).await;
     cx.update_editor(|e, window, cx| e.tab(&Tab, window, cx));
     cx.wait_for_autoindent_applied().await;
     cx.assert_editor_state(indoc! {"
@@ -44535,6 +44538,7 @@ async fn test_tab_in_leading_whitespace_auto_indents_for_bash(cx: &mut TestAppCo
         ˇ    esac
         ˇ}
     "});
+    cx.update_buffer(|buffer, _| buffer.parsing_idle()).await;
     cx.update_editor(|e, window, cx| e.tab(&Tab, window, cx));
     cx.wait_for_autoindent_applied().await;
     cx.assert_editor_state(indoc! {"
