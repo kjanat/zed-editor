@@ -16,12 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup install
-      - uses: kjanat/actions@fmt
+      - uses: kjanat/kprint@d6a1f98bc500aa4b23446f2bfbc1a04358e163e3 # action/fmt
         timeout-minutes: 3
         with:
-          version: nightly
-          wasm-engine: auto
-          extraArgs: >-
-            --log-level debug
-            --diff-format unified
+          args: '["--log-level", "debug", "--diff-format", "unified"]'
       - uses: autofix-ci/action@v1
