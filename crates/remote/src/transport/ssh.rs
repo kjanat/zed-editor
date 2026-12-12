@@ -2540,7 +2540,10 @@ mod tests {
                 "-o",
                 "LogLevel=ERROR",
                 "-t",
-                "user@host",
+                "-l",
+                "user",
+                "--",
+                "host",
                 expected_exec.as_str(),
             ]
         );

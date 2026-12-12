@@ -25,7 +25,7 @@ use fs::{FakeFs, Fs, RealFs, RemoveOptions};
 use futures::{AsyncReadExt, FutureExt, StreamExt, io::BufReader};
 use gpui::{
     AppContext as _, BackgroundExecutor, BorrowAppContext as _, Entity, EntityId, TaskExt,
-    TestAppContext,
+    TestAppContext, UpdateGlobal as _,
 };
 use http_client::{FakeHttpClient, HttpClientWithUrl, Response};
 use language::{
@@ -9344,6 +9344,28 @@ async fn test_wasm_preflight_allows_initializer_host_calls_without_running_them(
             .await
             .expect("WASM fixture manifest"),
     );
+    // The test runner may have a working Node installation on PATH.
+    cx.update(|cx| {
+        SettingsStore::update_global(cx, |store, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings.node = Some(settings::NodeBinarySettings {
+                    path: Some(
+                        extensions_dir
+                            .join("missing-node")
+                            .to_string_lossy()
+                            .into_owned(),
+                    ),
+                    npm_path: Some(
+                        extensions_dir
+                            .join("missing-npm")
+                            .to_string_lossy()
+                            .into_owned(),
+                    ),
+                    ..Default::default()
+                });
+            });
+        });
+    });
     let wasm = git_extension_wasm_with_initializer(WasmFixtureInitializer::NodeBinaryPath)
         .expect("component whose initializer calls node-binary-path");
     let live_work = extensions_dir.join("work/wasm-extension");

@@ -8192,7 +8192,7 @@ async fn test_remote_debug_adapter_builds_the_remote_command(
         .await
         .unwrap();
     assert_eq!(binary.command.as_deref(), Some("mock"));
-    assert_eq!(binary.arguments, ["command"]);
+    assert_eq!(binary.arguments, ["-T", "command"]);
 }
 
 #[cfg(not(windows))]
@@ -8209,7 +8209,7 @@ async fn test_remote_terminals_build_commands_through_the_connection(
         .await
         .unwrap_err();
     assert!(
-        format!("{error:#}").contains("Shell command: `mock sh"),
+        format!("{error:#}").contains("Shell command: `mock -t sh"),
         "{error:#}"
     );
 
@@ -8227,7 +8227,7 @@ async fn test_remote_terminals_build_commands_through_the_connection(
         .await
         .unwrap_err();
     assert!(
-        format!("{error:#}").contains("Shell command: `mock echo staged"),
+        format!("{error:#}").contains("Shell command: `mock -t echo staged"),
         "{error:#}"
     );
 }

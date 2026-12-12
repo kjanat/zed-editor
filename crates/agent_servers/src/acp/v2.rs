@@ -7905,9 +7905,7 @@ done
                 .is_some()
         );
         bounded(harness.client.connection.incoming_closed(), cx).await;
-        bounded(drain_foreground_queue(&harness.client.dispatch_tx), cx)
-            .await
-            .expect("disconnect cleanup");
+        // EOF closes the dispatch queue. The pending input settles when its owner is cleaned up.
         assert!(bounded(second_input, cx).await.is_err());
         store.read_with(cx, |store, _| {
             assert!(

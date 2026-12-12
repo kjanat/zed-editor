@@ -1020,6 +1020,11 @@ fn apply_v2_session_notification(
     sessions: &Rc<RefCell<HashMap<acp_v2::SessionId, AcpSession>>>,
     cx: &mut AsyncApp,
 ) -> Result<()> {
+    // Configuration updates mutate shared state before the final thread update.
+    // Ignore queued notifications whose owning thread was already released.
+    let Some(_owner) = thread.upgrade() else {
+        return Ok(());
+    };
     let (is_subagent, replaying) = {
         let sessions = sessions.borrow();
         let session = sessions

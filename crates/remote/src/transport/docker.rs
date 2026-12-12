@@ -1533,8 +1533,8 @@ mod tests {
                         "user",
                         "-w",
                         "/workspace",
-                        "-e",
-                        "PATH=/custom/bin",
+                        "--env-file",
+                        "<env-file>",
                         "-i",
                         "container_id",
                         "/tmp/zed/remote server",
@@ -1545,7 +1545,8 @@ mod tests {
                     if let Some(program) = program {
                         expected.extend(["--", program, "argument with spaces", "--flag"]);
                     }
-                    assert_eq!(template.args, expected);
+                    assert_eq!(env_file_contents(&template.args), "PATH=/custom/bin\n");
+                    assert_eq!(normalized(&template.args), expected);
                 }
             }
         }
