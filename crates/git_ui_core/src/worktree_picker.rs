@@ -5157,6 +5157,26 @@ mod tests {
                 .await;
         }
         assert_eq!(window_root_paths(&cx), vec![vec![source_path]]);
+
+        // The source window can appear while its real filesystem scan is still
+        // running. Let the scanner finish before the test scheduler drops its tasks.
+        let source_project = cx.read(|cx| {
+            let window = cx
+                .windows()
+                .into_iter()
+                .find_map(|window| window.downcast::<MultiWorkspace>())
+                .expect("source window");
+            window
+                .read(cx)
+                .unwrap()
+                .workspace()
+                .read(cx)
+                .project()
+                .clone()
+        });
+        source_project
+            .update(&mut cx, |project, cx| project.git_scans_complete(cx))
+            .await;
     }
 
     #[cfg(unix)]
