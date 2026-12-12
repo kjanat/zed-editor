@@ -5019,8 +5019,7 @@ fn prepare_replacement_metadata(
 
 #[cfg(target_os = "linux")]
 fn list_linux_extended_attributes(file: &std::fs::File) -> Result<Vec<std::ffi::CString>> {
-    let mut names = Vec::new();
-    let names_length = match rustix::fs::flistxattr(file, &mut names) {
+    let names_length = match rustix::fs::flistxattr_query(file) {
         Ok(length) => length,
         Err(error)
             if matches!(
@@ -5036,7 +5035,7 @@ fn list_linux_extended_attributes(file: &std::fs::File) -> Result<Vec<std::ffi::
         return Ok(Vec::new());
     }
 
-    names.resize(names_length, 0);
+    let mut names = vec![0; names_length];
     let names_length = rustix::fs::flistxattr(file, &mut names)?;
     names.truncate(names_length);
     names
@@ -5056,9 +5055,8 @@ fn read_linux_extended_attribute(
     file: &std::fs::File,
     name: &std::ffi::CStr,
 ) -> rustix::io::Result<Vec<u8>> {
-    let mut value = Vec::new();
-    let value_length = rustix::fs::fgetxattr(file, name, &mut value)?;
-    value.resize(value_length, 0);
+    let value_length = rustix::fs::fgetxattr_query(file, name)?;
+    let mut value = vec![0; value_length];
     let value_length = rustix::fs::fgetxattr(file, name, &mut value)?;
     value.truncate(value_length);
     Ok(value)

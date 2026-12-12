@@ -1569,6 +1569,14 @@ mod tests {
     use super::*;
     use futures::StreamExt as _;
 
+    // Bubblewrap re-executes the test binary as the launcher. Handle that
+    // invocation before libtest tries to parse the launcher's arguments.
+    #[cfg(target_os = "linux")]
+    #[ctor::ctor(unsafe)]
+    fn handle_sandbox_launcher() {
+        run_sandbox_launcher_if_invoked();
+    }
+
     #[test]
     fn restricted_fs_rejects_writable_paths_inside_protected_paths() {
         let temp_dir = tempfile::tempdir().expect("create temp dir");
@@ -1843,10 +1851,16 @@ mod tests {
 
             // The proxy denies the host before resolving it, so this needs no
             // network access.
-            run_sandboxed(
+            let output = run_sandboxed(
                 &mut sandbox,
                 "/usr/bin/curl",
-                &["--silent", "--max-time", "10", "https://denied.example/"],
+                &[
+                    "--silent",
+                    "--show-error",
+                    "--max-time",
+                    "10",
+                    "https://denied.example/",
+                ],
             );
             sandbox.drop_on_current_thread();
 
@@ -1864,7 +1878,7 @@ mod tests {
                     } if host == "denied.example"
                 )),
                 "expected a denied attempt for denied.example with \
-                 allow_system_network_services: {allow_system_network_services}, got {events:?}"
+                 allow_system_network_services: {allow_system_network_services}, got {events:?}, curl: {output:?}"
             );
         }
     }
