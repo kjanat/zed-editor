@@ -1657,6 +1657,11 @@ mod view_commit_tests {
         workspace
             .update(cx, |workspace, window, cx| {
                 show_ref_picker(workspace, &git::ViewCommit, window, cx);
+            })
+            .unwrap();
+        cx.run_until_parked();
+        workspace
+            .update(cx, |workspace, window, cx| {
                 assert!(workspace.active_modal::<RefPickerModal>(cx).is_some());
                 window.remove_window();
             })

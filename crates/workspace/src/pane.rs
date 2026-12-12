@@ -1261,6 +1261,8 @@ impl Pane {
             {
                 if already_open_view.is_none()
                     && existing_error_view.read(cx).error == invalid_buffer_view.read(cx).error
+                    && existing_error_view.read(cx).active_project_path(cx)
+                        == invalid_buffer_view.read(cx).active_project_path(cx)
                 {
                     already_open_view = Some(existing_error_view);
                 } else {
@@ -1472,7 +1474,12 @@ impl Pane {
             self.activate_item(insertion_index, activate_pane, focus_item, window, cx);
         }
         self.observe_active_item(cx);
-        cx.emit(Event::AddItem { item });
+        // Reordering a tab must not trigger first-open behavior.
+        if !existing_entry_ids.contains_key(&item.item_id())
+            && self.index_for_item_id(item.item_id()).is_some()
+        {
+            cx.emit(Event::AddItem { item });
+        }
     }
 
     pub fn add_item(
@@ -1831,7 +1838,7 @@ impl Pane {
             cx,
             save_intent,
             &move |item_id| close_pinned || !pinned_item_ids.contains(&item_id),
-            move |item, cx| item.project_path(cx).as_ref() == Some(&project_path),
+            move |item, cx| item.single_file_project_path(cx).as_ref() == Some(&project_path),
         )
     }
 

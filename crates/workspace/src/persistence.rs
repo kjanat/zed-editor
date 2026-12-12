@@ -1712,8 +1712,7 @@ impl WorkspaceDb {
                         bottom_dock_zoom = ?15,
                         session_id = ?16,
                         window_id = ?17,
-                        path_style = ?18,
-                        timestamp = CURRENT_TIMESTAMP
+                        path_style = ?18
                 );
                 let mut prepared_query = conn.exec_bound(query)?;
                 let args = (

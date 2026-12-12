@@ -3450,12 +3450,13 @@ impl Element for MarkdownElement {
                                         })
                                         .mb_2()
                                         .border(px(1.5))
-                                        .border_color(cx.theme().colors().border)
+                                        .border_color(colors.border)
                                         .rounded_sm()
                                         .restrict_scroll_to_axis()
                                         .custom_scrollbars(
                                             Scrollbars::new(ScrollAxes::Horizontal)
                                                 .id(("markdown-table-scrollbar", range.start))
+                                                .theme(theme.clone())
                                                 .notify_content(),
                                             window,
                                             cx,
@@ -3497,10 +3498,10 @@ impl Element for MarkdownElement {
                                         .px(self.style.table_cell_padding.x * 2.)
                                         .py(self.style.table_cell_padding.y * 2.)
                                         .border_1()
-                                        .border_color(cx.theme().colors().border)
+                                        .border_color(colors.border)
                                         .rounded_sm()
                                         .when(row_index % 2 == 1, |this| {
-                                            this.bg(cx.theme().colors().panel_background)
+                                            this.bg(colors.panel_background)
                                         }),
                                     range,
                                     markdown_end,
@@ -3524,7 +3525,7 @@ impl Element for MarkdownElement {
                                 builder.detached_text = true;
                                 builder.push_text_style(TextStyleRefinement {
                                     font_weight: Some(FontWeight::SEMIBOLD),
-                                    color: Some(cx.theme().colors().text_muted),
+                                    color: Some(colors.text_muted),
                                     ..Default::default()
                                 });
                                 if matches!(

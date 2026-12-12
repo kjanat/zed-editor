@@ -66,8 +66,8 @@ impl ModalView for SecurityModal {
     }
 
     fn on_before_dismiss(&mut self, _: &mut Window, _: &mut Context<Self>) -> DismissDecision {
-        // Block dismiss via escape or clicking outside; user must pick an action
-        DismissDecision::Dismiss(self.trusted.is_some())
+        // An inherited decision already leaves the linked worktree restricted.
+        DismissDecision::Dismiss(self.restriction_inherited || self.trusted.is_some())
     }
 
     fn on_dismissed(&mut self, _: &mut Window, cx: &mut Context<Self>) {

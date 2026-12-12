@@ -428,6 +428,7 @@ pub fn init(cx: &mut App) {
             div.on_action(cx.entity_listener(
                 |workspace: Entity<Workspace>, _: &SearchSubmit, window, cx| {
                     let Some(vim) = focused_vim_addon(&workspace, window, cx) else {
+                        cx.propagate();
                         return;
                     };
                     vim.entity.update(cx, |vim, cx| {
@@ -491,9 +492,7 @@ pub fn init(cx: &mut App) {
 }
 
 fn focused_vim_addon(workspace: &Entity<Workspace>, window: &Window, cx: &App) -> Option<VimAddon> {
-    workspace
-        .read(cx)
-        .focused_pane(window, cx)
+    Vim::pane_with_focus(workspace.read(cx), window, cx)?
         .read(cx)
         .active_item()
         .and_then(|item| item.act_as::<Editor>(cx))

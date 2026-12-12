@@ -1015,17 +1015,7 @@ impl ContextMenu {
             handler(context.as_ref(), window, cx);
         }
 
-        menu.update(cx, |menu, cx| {
-            if menu.main_menu.is_some() && !menu.keep_open_on_confirm {
-                menu.clicked = true;
-            }
-
-            if menu.keep_open_on_confirm {
-                menu.rebuild(window, cx);
-            } else {
-                cx.emit(DismissEvent);
-            }
-        });
+        menu.update(cx, |menu, cx| menu.finish_confirm(window, cx));
     }
 
     fn selected_confirm_handler(

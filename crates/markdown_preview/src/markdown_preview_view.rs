@@ -212,9 +212,9 @@ impl MarkdownPreviewView {
             return;
         };
         if cx
-            .global_mut::<SuppressedAutoPreviews>()
+            .global::<SuppressedAutoPreviews>()
             .0
-            .remove(&item.item_id())
+            .contains(&item.item_id())
         {
             return;
         }
@@ -1212,10 +1212,20 @@ impl MarkdownPreviewView {
                 workspace.activate_item(&editor, true, true, window, cx)
             });
             if !activated {
-                // Re-adding the source emits `ItemAdded`; suppress its automatic preview once.
-                cx.global_mut::<SuppressedAutoPreviews>()
+                // A tab move can re-add this editor to another pane.
+                let editor_id = editor.entity_id();
+                if cx
+                    .global_mut::<SuppressedAutoPreviews>()
                     .0
-                    .insert(editor.entity_id());
+                    .insert(editor_id)
+                {
+                    App::observe_release(cx, &editor, move |_, cx| {
+                        cx.global_mut::<SuppressedAutoPreviews>()
+                            .0
+                            .remove(&editor_id);
+                    })
+                    .detach();
+                }
                 Workspace::add_item(pane.clone(), Box::new(editor), None, true, true, window, cx);
             }
 

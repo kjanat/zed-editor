@@ -4840,7 +4840,7 @@ impl Workspace {
         let save_intent = action.save_intent.unwrap_or(SaveIntent::Close);
         let close_pinned = action.close_pinned;
 
-        if let Some(project_path) = active_item.project_path(cx) {
+        if let Some(project_path) = active_item.single_file_project_path(cx) {
             Self::close_items_with_project_path(
                 workspace,
                 &project_path,
@@ -6722,17 +6722,23 @@ impl Workspace {
                 serialize_workspace = false;
             }
             pane::Event::RemovedItem { item } => {
-                if item
-                    .project_path(cx)
-                    .is_some_and(|path| self.is_deleted_history_path(&path, cx))
-                    || item
-                        .downcast::<InvalidItemView>()
-                        .is_some_and(|view| view.read(cx).has_deleted_file(cx))
-                {
-                    pane.update(cx, |pane, _| {
-                        pane.nav_history_mut().remove_item(item.item_id())
-                    });
-                }
+                // Item hooks may read their workspace or pane.
+                let removed = item.boxed_clone();
+                let source = pane.clone();
+                let workspace = cx.entity();
+                window.defer(cx, move |_, cx| {
+                    if removed
+                        .project_path(cx)
+                        .is_some_and(|path| workspace.read(cx).is_deleted_history_path(&path, cx))
+                        || removed
+                            .downcast::<InvalidItemView>()
+                            .is_some_and(|view| view.read(cx).has_deleted_file(cx))
+                    {
+                        source.update(cx, |pane, _| {
+                            pane.nav_history_mut().remove_item(removed.item_id())
+                        });
+                    }
+                });
                 cx.emit(Event::ActiveItemChanged);
                 self.update_window_edited(window, cx);
                 if let hash_map::Entry::Occupied(entry) = self.panes_by_item.entry(item.item_id())
@@ -24714,7 +24720,9 @@ mod tests {
             item_a.entity_id()
         );
         project
-            .update(cx, |project, cx| project.save_buffer(buffer.clone(), cx))
+            .update(cx, |project, cx| {
+                project.save_buffer_with_overwrite(buffer.clone(), true, cx)
+            })
             .await
             .unwrap();
         item_a.update(cx, |_, cx| cx.emit(ItemEvent::UpdateBreadcrumbs));

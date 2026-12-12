@@ -485,7 +485,9 @@ impl TerminalPanel {
                     let pane = pane.clone();
                     window.defer(cx, move |window, cx| {
                         if pane.read(cx).index_for_item(item.as_ref()).is_some() {
-                            item.added_to_pane(&workspace, pane, window, cx)
+                            item.added_to_pane(&workspace, pane, window, cx);
+                            workspace
+                                .update(cx, |_, cx| cx.emit(workspace::Event::ItemAdded { item }));
                         }
                     });
                 }

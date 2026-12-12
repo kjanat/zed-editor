@@ -124,13 +124,7 @@ pub fn init(cx: &mut App) {
                     {
                         if action.reevaluate_context {
                             let action = action.clone();
-                            let mut original_task = last_scheduled_task.original_task().clone();
-                            if let Some(allow_concurrent_runs) = action.allow_concurrent_runs {
-                                original_task.allow_concurrent_runs = allow_concurrent_runs;
-                            }
-                            if let Some(use_new_terminal) = action.use_new_terminal {
-                                original_task.use_new_terminal = use_new_terminal;
-                            }
+                            let original_task = last_scheduled_task.original_task().clone();
                             cx.spawn_in(window, async move |workspace, cx| {
                                 let Some(task_contexts) = cx
                                     .update(|window, cx| {
