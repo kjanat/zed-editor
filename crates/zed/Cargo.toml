@@ -1,7 +1,6 @@
 [package]
 name              = "zed"
-version           = "1.26.0"
-authors           = ["Zed Team <hi@zed.dev>"]
+version           = "1.33.0"
 edition.workspace = true
 description       = "The fast, collaborative code editor."
 license           = "GPL-3.0-or-later"
@@ -13,7 +12,7 @@ icon                       = ["resources/app-icon-dev@2x.png", "resources/app-ic
 identifier                 = "dev.zed.Zed-Dev"
 name                       = "Zed Dev"
 category                   = "Developer Tool"
-osx_minimum_system_version = "10.15.7"
+osx_minimum_system_version = "12.0"
 osx_info_plist_exts        = ["resources/info/*"]
 osx_url_schemes            = ["zed"]
 
@@ -22,7 +21,7 @@ icon                       = ["resources/app-icon-nightly@2x.png", "resources/ap
 identifier                 = "dev.zed.Zed-Nightly"
 name                       = "Zed Nightly"
 category                   = "Developer Tool"
-osx_minimum_system_version = "10.15.7"
+osx_minimum_system_version = "12.0"
 osx_info_plist_exts        = ["resources/info/*"]
 osx_url_schemes            = ["zed"]
 
@@ -31,7 +30,7 @@ icon                       = ["resources/app-icon-preview@2x.png", "resources/ap
 identifier                 = "dev.zed.Zed-Preview"
 name                       = "Zed Preview"
 category                   = "Developer Tool"
-osx_minimum_system_version = "10.15.7"
+osx_minimum_system_version = "12.0"
 osx_info_plist_exts        = ["resources/info/*"]
 osx_url_schemes            = ["zed"]
 
@@ -40,7 +39,7 @@ icon                       = ["resources/app-icon@2x.png", "resources/app-icon.p
 identifier                 = "dev.zed.Zed"
 name                       = "Zed"
 category                   = "Developer Tool"
-osx_minimum_system_version = "10.15.7"
+osx_minimum_system_version = "12.0"
 osx_info_plist_exts        = ["resources/info/*"]
 osx_url_schemes            = ["zed"]
 
@@ -95,7 +94,7 @@ name = "zed"
 path = "src/main.rs"
 
 [[bin]]
-name              = "zed_visual_test_runner"
+name              = "zed-visual-test-runner"
 path              = "src/visual_test_runner.rs"
 required-features = ["visual-tests"]
 
@@ -196,13 +195,13 @@ line_ending_selector.workspace      = true
 log.workspace                       = true
 lsp_command_selector.workspace      = true
 lsp_locations.workspace             = true
+managed_resources.workspace         = true
 markdown.workspace                  = true
 markdown_preview.workspace          = true
 menu.workspace                      = true
 migrator.workspace                  = true
 mimalloc                            = { version = "0.1", optional = true }
 miniprofiler_ui.workspace           = true
-node_runtime.workspace              = true
 notifications.workspace             = true
 onboarding.workspace                = true
 outline.workspace                   = true
@@ -212,6 +211,7 @@ paths.workspace                     = true
 picker.workspace                    = true
 profiling.workspace                 = true
 project.workspace                   = true
+project_bookmarks.workspace         = true
 project_panel.workspace             = true
 project_symbols.workspace           = true
 prompt_store.workspace              = true
@@ -231,7 +231,6 @@ session.workspace                   = true
 settings.workspace                  = true
 settings_profile_selector.workspace = true
 settings_ui.workspace               = true
-shellexpand.workspace               = true
 sidebar.workspace                   = true
 smol.workspace                      = true
 snippet_provider.workspace          = true
@@ -260,7 +259,6 @@ util.workspace                      = true
 uuid.workspace                      = true
 vim.workspace                       = true
 vim_mode_setting.workspace          = true
-watch.workspace                     = true
 web_search.workspace                = true
 web_search_providers.workspace      = true
 which_key.workspace                 = true
@@ -303,6 +301,9 @@ image.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.build-dependencies]
 image.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+sandbox_linux.workspace = true
 
 [target.'cfg(target_os = "linux")'.build-dependencies]
 pkg-config = "0.3.22"

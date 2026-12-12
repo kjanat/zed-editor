@@ -19,9 +19,11 @@ doctest = false
 path    = "src/server.rs"
 
 [[bin]]
-name = "remote_server"
+name = "remote-server"
+path = "src/main.rs"
 
 [dependencies]
+agent_skills.workspace            = true
 anyhow.workspace                  = true
 askpass.workspace                 = true
 async-channel.workspace           = true
@@ -48,8 +50,8 @@ language_extension.workspace      = true
 languages.workspace               = true
 log.workspace                     = true
 lsp.workspace                     = true
+managed_resources.workspace       = true
 net.workspace                     = true
-node_runtime.workspace            = true
 paths.workspace                   = true
 project.workspace                 = true
 proto.workspace                   = true
@@ -71,7 +73,6 @@ terminal.workspace                = true
 thiserror.workspace               = true
 util.workspace                    = true
 uuid                              = { workspace = true, features = ["v4"] }
-watch.workspace                   = true
 worktree.workspace                = true
 
 [dev-dependencies]
@@ -89,8 +90,8 @@ gpui                            = { workspace = true, features = ["test-support"
 http_client                     = { workspace = true, features = ["test-support"] }
 language                        = { workspace = true, features = ["test-support"] }
 language_model                  = { workspace = true, features = ["test-support"] }
+languages                       = { workspace = true, features = ["test-support"] }
 lsp                             = { workspace = true, features = ["test-support"] }
-node_runtime                    = { workspace = true, features = ["test-support"] }
 pretty_assertions.workspace     = true
 project                         = { workspace = true, features = ["test-support"] }
 remote                          = { workspace = true, features = ["test-support"] }

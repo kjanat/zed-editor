@@ -23,9 +23,10 @@ unicode-script.workspace       = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]
-anyhow.workspace   = true
-gpui.workspace     = true
-smallvec.workspace = true
+anyhow.workspace    = true
+gpui.workspace      = true
+gpui_util.workspace = true
+smallvec.workspace  = true
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 anyhow.workspace                   = true
@@ -33,29 +34,22 @@ async-channel.workspace            = true
 console_error_panic_hook.workspace = true
 futures.workspace                  = true
 gpui.workspace                     = true
+gpui_util.workspace                = true
 gpui_wgpu.workspace                = true
 http_client.workspace              = true
 js-sys.workspace                   = true
 log.workspace                      = true
+parking_lot                        = { workspace = true, features = ["nightly"] }
 raw-window-handle.workspace        = true
 scheduler.workspace                = true
 smallvec.workspace                 = true
 uuid.workspace                     = true
 wasm-bindgen.workspace             = true
 wasm-bindgen-futures.workspace     = true
-web-time.workspace                 = true
-
-[target.'cfg(target_family = "wasm")'.dependencies.parking_lot]
-workspace = true
-features  = ["nightly"]
-
-[target.'cfg(target_family = "wasm")'.dependencies.wasm_thread]
-workspace = true
-optional  = true
-
-[target.'cfg(target_family = "wasm")'.dependencies.web-sys]
-workspace = true
-features  = [
+wasm_thread                        = { workspace = true, optional = true }
+web-sys                            = { workspace = true, features = [
+  "AbortController",
+  "AbortSignal",
   "Blob",
   "Clipboard",
   "ClipboardEvent",
@@ -108,7 +102,8 @@ features  = [
   "WheelEvent",
   "Window",
   "console",
-]
+] }
+web-time.workspace                 = true
 
 [lints]
 workspace = true

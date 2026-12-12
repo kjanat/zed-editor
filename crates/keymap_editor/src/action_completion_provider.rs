@@ -1,5 +1,4 @@
 use collections::HashMap;
-use command_palette;
 use editor::{CompletionProvider, Editor};
 use fuzzy::StringMatchCandidate;
 use gpui::{App, Context, Entity, SharedString, Window};

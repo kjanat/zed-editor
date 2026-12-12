@@ -26,7 +26,7 @@ on:
 permissions: { contents: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 defaults: { run: { shell: "bash -euxo pipefail {0}" } }
-env: { SENTRY_CLI: "npm:@sentry/cli@3.8.0" }
+env: { MISE_ENV: github-actions, SENTRY_CLI: "npm:@sentry/cli@3.8.0" }
 jobs:
   create_draft_release:
     name: Create the draft release for ${{ github.event_name == 'workflow_dispatch' && (inputs.tag || format('{0} bump', inputs.bump || 'patch')) || github.ref_name || '' }}

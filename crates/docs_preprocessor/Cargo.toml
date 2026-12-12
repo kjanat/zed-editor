@@ -6,7 +6,7 @@ license           = "GPL-3.0-or-later"
 publish.workspace = true
 
 [[bin]]
-name = "docs_preprocessor"
+name = "docs-preprocessor"
 path = "src/main.rs"
 
 [dependencies]

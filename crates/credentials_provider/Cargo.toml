@@ -5,6 +5,9 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+test-support = ["dep:futures", "dep:parking_lot"]
+
 [lib]
 doctest = false
 path    = "src/credentials_provider.rs"
@@ -12,7 +15,9 @@ test    = false
 
 [dependencies]
 anyhow.workspace = true
+futures          = { workspace = true, optional = true }
 gpui.workspace   = true
+parking_lot      = { workspace = true, optional = true }
 
 [lints]
 workspace = true

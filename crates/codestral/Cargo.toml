@@ -26,3 +26,6 @@ serde_json.workspace               = true
 text.workspace                     = true
 zed_credentials_provider.workspace = true
 zeta_prompt.workspace              = true
+
+[lints]
+workspace = true

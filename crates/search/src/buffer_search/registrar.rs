@@ -1,4 +1,4 @@
-use gpui::{Action, App, Context, Div, Entity, InteractiveElement, Window, div};
+use gpui::{Action, App, Context, Div, Entity, InteractiveElement, Window};
 use workspace::{Pane, Workspace};
 
 use crate::BufferSearchBar;
@@ -10,56 +10,6 @@ pub trait SearchActionsRegistrar {
 
 type SearchBarActionCallback<A> =
     fn(&mut BufferSearchBar, &A, &mut Window, &mut Context<BufferSearchBar>);
-
-type GetSearchBar<T> =
-    for<'a, 'b> fn(&'a T, &'a mut Window, &mut Context<'b, T>) -> Option<Entity<BufferSearchBar>>;
-
-/// Registers search actions on a div that can be taken out.
-pub struct DivRegistrar<'a, 'b, T: 'static> {
-    div: Option<Div>,
-    cx: &'a mut Context<'b, T>,
-    search_getter: GetSearchBar<T>,
-}
-
-impl<'a, 'b, T: 'static> DivRegistrar<'a, 'b, T> {
-    pub fn new(search_getter: GetSearchBar<T>, cx: &'a mut Context<'b, T>) -> Self {
-        Self {
-            div: Some(div()),
-            cx,
-            search_getter,
-        }
-    }
-    pub fn into_div(self) -> Div {
-        // This option is always Some; it's an option in the first place because we want to call methods
-        // on div that require ownership.
-        self.div.unwrap()
-    }
-}
-
-impl<T: 'static> SearchActionsRegistrar for DivRegistrar<'_, '_, T> {
-    fn register_handler<A: Action>(&mut self, callback: impl ActionExecutor<A>) {
-        let getter = self.search_getter;
-        self.div = self.div.take().map(|div| {
-            div.on_action(self.cx.entity_listener(
-                move |this: Entity<T>, action: &A, window, cx| {
-                    let search_bar = this.update(cx, |this, cx| (getter)(this, window, cx));
-                    let should_notify = search_bar
-                        .map(|search_bar| {
-                            search_bar.update(cx, |search_bar, cx| {
-                                callback.execute(search_bar, action, window, cx)
-                            })
-                        })
-                        .unwrap_or(false);
-                    if should_notify {
-                        this.update(cx, |_, cx| cx.notify());
-                    } else {
-                        cx.propagate();
-                    }
-                },
-            ))
-        });
-    }
-}
 
 pub struct PaneDivRegistrar {
     div: Option<Div>,
@@ -112,7 +62,7 @@ pub fn register_pane_search_actions(div: Div, pane: Entity<Pane>) -> Div {
     registrar.into_div()
 }
 
-/// Register actions for an active pane.
+/// Register actions for the focused pane.
 impl SearchActionsRegistrar for Workspace {
     fn register_handler<A: Action>(&mut self, callback: impl ActionExecutor<A>) {
         self.register_action_renderer(move |div, _, _, cx| {
@@ -127,7 +77,12 @@ impl SearchActionsRegistrar for Workspace {
                         return;
                     }
 
-                    let toolbar = workspace.read(cx).active_pane().read(cx).toolbar().clone();
+                    let toolbar = workspace
+                        .read(cx)
+                        .focused_pane(window, cx)
+                        .read(cx)
+                        .toolbar()
+                        .clone();
                     let Some(search_bar) = toolbar.read(cx).item_of_type::<BufferSearchBar>()
                     else {
                         return;

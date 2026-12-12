@@ -9,8 +9,9 @@ publish.workspace = true
 doctest = false
 
 [dependencies]
-anyhow.workspace = true
-log              = { workspace = true, features = ["serde"] }
+anyhow.workspace     = true
+log                  = { workspace = true, features = ["serde"] }
+rustc-hash.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 which.workspace = true

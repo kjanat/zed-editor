@@ -86,6 +86,10 @@ providers with the `provider` object on each model entry.
 Supported fields include `order`, `allow_fallbacks`, `require_parameters`,
 `data_collection`, `only`, `ignore`, `quantizations`, and `sort`.
 
+Set `data_collection` to `"deny"` to exclude providers that collect user data,
+or `"allow"` (the default) to allow them. The legacy value `"disallow"` is
+accepted as an alias for `"deny"`.
+
 ```json [settings]
 {
   "language_models": {
@@ -135,7 +139,10 @@ You can set a custom endpoint for Vercel AI Gateway in settings:
 
 ## Amazon Bedrock {#amazon-bedrock}
 
-Use Amazon Bedrock when you want model access through AWS.
+Use Amazon Bedrock when you want model access through AWS. Zed lists the models
+that have an
+[inference profile](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles.html)
+in your Region.
 
 Bedrock supports models that support streaming tool use. See
 [Amazon Bedrock's Tool Use documentation](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-supported-models-features.html).
@@ -144,6 +151,11 @@ Your AWS credentials need these permissions:
 
 - `bedrock:InvokeModelWithResponseStream`
 - `bedrock:InvokeModel`
+- `bedrock:ListInferenceProfiles`
+- `bedrock:ListFoundationModels`
+
+Without the two `List` permissions, Zed offers the models that
+[models.dev](https://models.dev) lists for your Region.
 
 Bedrock supports Zed-prefixed AWS environment variables so Zed does not override
 or consume your normal AWS credentials:
@@ -151,9 +163,7 @@ or consume your normal AWS credentials:
 - `ZED_ACCESS_KEY_ID`
 - `ZED_SECRET_ACCESS_KEY`
 - `ZED_SESSION_TOKEN`
-- `ZED_AWS_PROFILE`
 - `ZED_AWS_REGION`
-- `ZED_AWS_ENDPOINT`
 - `ZED_BEDROCK_BEARER_TOKEN`
 
 ### Bedrock Authentication {#bedrock-authentication}
@@ -237,7 +247,9 @@ Some AWS environments require a guardrail on every Bedrock API call. Add
 
 ### Custom Bedrock Models {#bedrock-custom-models}
 
-Add models that are not yet built into Zed with `available_models`. Use the Bedrock model ID as `name`, including a region prefix when you want a specific inference profile:
+Add models that Zed does not list with `available_models`. Use the Bedrock model
+ID as `name`, including a region prefix when you want a specific inference
+profile:
 
 ```json [settings]
 {
@@ -272,11 +284,19 @@ Add models that are not yet built into Zed with `available_models`. Use the Bedr
 }
 ```
 
-`name` is sent to Bedrock as the model ID. Use the full ID, including a geo prefix or ARN when the model requires one (for example `us.anthropic.claude-sonnet-4-7` or `us.xai.grok-4.6`). Set `supports_tools` and `supports_images` for models that support those features. Set `thinking` to `true` to enable thinking, or to an object with `"adaptive": true`, optional `"has_xhigh": true`, and optional `budget_tokens`. Leave `default_temperature` unset for models that reject the temperature field, such as xAI and MoonshotAI models.
+`name` is sent to Bedrock as the model ID. Use the full ID, including a geo
+prefix or ARN when the model requires one (for example
+`us.anthropic.claude-sonnet-4-7` or `us.xai.grok-4.6`). Set `supports_tools` and
+`supports_images` for models that support those features. Set `thinking` to
+`true` to enable thinking, or to an object with `"adaptive": true`, optional
+`"has_xhigh": true`, and optional `budget_tokens`. Leave `default_temperature`
+unset for models that reject the temperature field, such as xAI and MoonshotAI
+models.
 
 ### Bedrock Custom Endpoints {#bedrock-custom-endpoints}
 
-To send Bedrock Converse requests to a proxy or gateway instead of AWS, set `endpoint_url`:
+To send Bedrock Converse requests to a proxy or gateway instead of AWS, set
+`endpoint_url`:
 
 ```json [settings]
 {
@@ -290,9 +310,12 @@ To send Bedrock Converse requests to a proxy or gateway instead of AWS, set `end
 }
 ```
 
-[Mantle models](#bedrock-mantle-models), including the built-in GPT-5.6, GPT-5.5, GPT-5.4, and Grok 4.3 models and any models in `mantle_available_models`, are called through a different service with a different request shape, so they ignore `endpoint_url` and go to AWS.
+[Mantle models](#bedrock-mantle-models) are called through a different service
+with a different request shape, so they ignore `endpoint_url` and go to AWS.
 
-If your gateway serves one of those models over the Converse API, add it as a [custom Bedrock model](#bedrock-custom-models) so Zed calls it through `endpoint_url`. Use the model ID your gateway expects as `name`:
+If your gateway serves one of those models over the Converse API, add it as a
+[custom Bedrock model](#bedrock-custom-models) so Zed calls it through
+`endpoint_url`. Use the model ID your gateway expects as `name`:
 
 ```json [settings]
 {
@@ -314,16 +337,14 @@ If your gateway serves one of those models over the Converse API, add it as a [c
 }
 ```
 
-Don't use an ID that a Mantle model already uses as `name`, whether it's built in (such as `gpt-5.6-luna`) or listed in `mantle_available_models`. A Mantle model with the same ID replaces the custom model, so requests go to AWS instead of your gateway.
+Don't use an ID that a model in `mantle_available_models` already uses as
+`name`. A Mantle model with the same ID replaces the custom model, so requests
+go to AWS instead of your gateway.
 
 ### Bedrock Mantle Models {#bedrock-mantle-models}
 
-Some models, such as the GPT-5.6 family (Sol, Terra, and Luna), GPT-5.5,
-GPT-5.4, and Grok 4.3, aren't available through Bedrock's Converse API and are
-only reachable through `bedrock-mantle`, AWS's OpenAI-compatible inference
-endpoint. Zed routes these models through `bedrock-mantle` automatically; they
-appear alongside the rest of the Bedrock models in the model picker once you're
-authenticated, with no extra configuration required.
+`bedrock-mantle` is AWS's OpenAI-compatible inference endpoint. Zed has no
+built-in Mantle models.
 
 Mantle models require IAM permissions for the `bedrock-mantle` endpoint (for
 example via the `AmazonBedrockMantleInferenceAccess` managed policy) in addition

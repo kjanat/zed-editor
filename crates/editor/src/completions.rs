@@ -1,4 +1,5 @@
 use super::*;
+use futures::StreamExt as _;
 
 impl Editor {
     pub fn set_completion_provider(&mut self, provider: Option<Rc<dyn CompletionProvider>>) {
@@ -193,7 +194,6 @@ impl Editor {
     pub(super) fn trigger_on_type_formatting(
         &self,
         input: String,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Task<Result<()>>> {
         if input.chars().count() != 1 {
@@ -228,91 +228,19 @@ impl Editor {
             )
         })?;
 
-        // Cursors are right-biased, so an edit inserting text at one drags it along. Pin a
-        // left-biased copy, keyed by the current anchor so cursors the user moves are skipped.
-        let snapshot = self.buffer.read(cx).snapshot(cx);
-        let cursors_to_pin = self
-            .selections
-            .disjoint_anchors()
-            .iter()
-            .filter(|selection| selection.start == selection.end)
-            .map(|selection| (selection.head(), snapshot.anchor_before(selection.head())))
-            .collect::<HashMap<_, _>>();
-
-        Some(cx.spawn_in(window, async move |editor, cx| {
+        Some(cx.spawn(async move |editor, cx| {
             if let Some(transaction) = on_type_formatting.await? {
-                let (formatted_buffer_id, formatted_ranges) = buffer.update(cx, |buffer, _| {
-                    let formatted_ranges = buffer
-                        .edited_ranges_for_transaction::<usize>(&transaction)
-                        .collect::<Vec<_>>();
-                    if push_to_client_history {
+                if push_to_client_history {
+                    buffer.update(cx, |buffer, _| {
                         buffer.push_transaction(transaction, Instant::now());
                         buffer.finalize_last_transaction();
-                    }
-                    (buffer.remote_id(), formatted_ranges)
-                });
-                editor.update_in(cx, |editor, window, cx| {
-                    let snapshot = editor.buffer.read(cx).snapshot(cx);
-                    let pinned_cursor = |selection: &Selection<Anchor>| {
-                        if selection.start != selection.end {
-                            return None;
-                        }
-                        let head = selection.head();
-                        let &cursor = cursors_to_pin.get(&head)?;
-                        let (buffer_cursor, cursor_snapshot) =
-                            snapshot.anchor_to_buffer_anchor(cursor)?;
-                        let (buffer_head, head_snapshot) =
-                            snapshot.anchor_to_buffer_anchor(head)?;
-                        if cursor_snapshot.remote_id() != formatted_buffer_id
-                            || head_snapshot.remote_id() != formatted_buffer_id
-                        {
-                            return None;
-                        }
-                        let cursor_offset = buffer_cursor.to_offset(cursor_snapshot);
-                        let head_offset = buffer_head.to_offset(head_snapshot);
-                        if cursor_offset == head_offset {
-                            return None;
-                        }
-                        // A gap in the formatter's edits means something else, such as a user edit
-                        // while the request was in flight, moved the cursor.
-                        let mut formatted_end = cursor_offset;
-                        for range in &formatted_ranges {
-                            if range.end <= formatted_end {
-                                continue;
-                            }
-                            if range.start > formatted_end || range.end > head_offset {
-                                break;
-                            }
-                            formatted_end = range.end;
-                        }
-                        (formatted_end == head_offset).then_some(cursor)
-                    };
-
-                    let mut restored_any_cursor = false;
-                    let pinned = editor
-                        .selections
-                        .disjoint_anchors()
-                        .iter()
-                        .map(|selection| match pinned_cursor(selection) {
-                            Some(cursor) => {
-                                restored_any_cursor = true;
-                                Selection {
-                                    start: cursor,
-                                    end: cursor,
-                                    goal: SelectionGoal::None,
-                                    ..*selection
-                                }
-                            }
-                            None => *selection,
-                        })
-                        .collect();
-                    if restored_any_cursor {
-                        editor.change_selections(SelectionEffects::no_scroll(), window, cx, |s| {
-                            s.select_anchors(pinned)
-                        });
-                    }
-                    editor.refresh_document_highlights(cx);
-                })?;
+                    });
+                }
+                editor
+                    .update(cx, |editor, cx| {
+                        editor.refresh_document_highlights(cx);
+                    })
+                    .ok();
             }
             Ok(())
         }))
@@ -459,6 +387,7 @@ impl Editor {
                         menu.initial_position.to_offset(&snapshot) == position.to_offset(&snapshot)
                     };
                     if position_matches {
+                        self.completion_tasks.clear();
                         return;
                     }
                 }
@@ -555,7 +484,7 @@ impl Editor {
                 })
         };
 
-        let mut words = if load_word_completions {
+        let words = if load_word_completions {
             cx.background_spawn({
                 let buffer_snapshot = buffer_snapshot.clone();
                 async move {
@@ -623,6 +552,10 @@ impl Editor {
             }))
         };
 
+        let requested_version = buffer_snapshot.version().clone();
+        let requested_text = buffer_snapshot.as_rope().clone();
+        let prefix = buffer_snapshot.point_to_offset(Point::new(buffer_row, 0))
+            ..text::ToOffset::to_offset(&buffer_position, &buffer_snapshot);
         let snippet_sort_order = EditorSettings::get_global(cx).snippet_sort_order;
 
         let id = post_inc(&mut self.next_completion_id);
@@ -637,74 +570,144 @@ impl Editor {
                 && let Some(completion_context) = completion_context
             {
                 let Ok(provider_responses) = cx.update(|window, cx| {
-                    provider.completions(&buffer, buffer_position, completion_context, window, cx)
+                    provider.completion_batches(
+                        &buffer,
+                        buffer_position,
+                        completion_context,
+                        window,
+                        cx,
+                    )
                 }) else {
                     return;
                 };
                 provider_responses
             } else {
-                Task::ready(Ok(Vec::new()))
+                futures::stream::empty().boxed_local()
             };
 
-            // TODO: Ideally completions from different sources would be selectively re-queried, so
-            // that having one source with `is_incomplete: true` doesn't cause all to be re-queried.
-            let mut completions = Vec::new();
+            enum Batch {
+                Provider(Result<Vec<CompletionResponse>>),
+                Local(Vec<Completion>, Vec<Completion>),
+                Finished,
+            }
+
+            let local = futures::stream::once(async move {
+                let mut words = words.await;
+                if let Some(word_to_exclude) = &word_to_exclude {
+                    words.remove(word_to_exclude);
+                }
+                let words = words
+                    .into_iter()
+                    .map(|(word, word_range)| Completion {
+                        replace_range: word_replace_range.clone(),
+                        new_text: word.clone(),
+                        label: CodeLabel::plain(word, None),
+                        match_start: None,
+                        snippet_deduplication_key: None,
+                        icon_path: None,
+                        icon_color: None,
+                        documentation: None,
+                        source: CompletionSource::BufferWord {
+                            word_range,
+                            resolved: false,
+                        },
+                        insert_text_mode: Some(InsertTextMode::AS_IS),
+                        confirm: None,
+                        group: None,
+                    })
+                    .collect::<Vec<_>>();
+                let snippets = snippets
+                    .await
+                    .log_err()
+                    .map(|response| response.completions)
+                    .unwrap_or_default();
+                Batch::Local(words, snippets)
+            });
+            let providers = provider_responses
+                .map(Batch::Provider)
+                .chain(futures::stream::once(async { Batch::Finished }));
+            let mut batches = futures::stream::select(providers, local)
+                .ready_chunks(16)
+                .boxed_local();
+            let mut fallback = Vec::new();
+            let mut received_provider = false;
+            let mut providers_finished = false;
             let mut is_incomplete = false;
-            let mut display_options: Option<CompletionDisplayOptions> = None;
-            if let Some(provider_responses) = provider_responses.await.log_err()
-                && !provider_responses.is_empty()
-            {
-                for response in provider_responses {
-                    completions.extend(response.completions);
-                    is_incomplete = is_incomplete || response.is_incomplete;
-                    match display_options.as_mut() {
-                        None => {
-                            display_options = Some(response.display_options);
+            let mut display_options = CompletionDisplayOptions::default();
+            let mut shown = false;
+            let mut previous = None::<Rc<RefCell<Box<[Completion]>>>>;
+            let mut local_pending = true;
+            while let Some(mut batch) = batches.next().await {
+                // Rank snippets and the first server response together when they arrive
+                // within one frame. Never wait for a second server to build the menu.
+                if local_pending && !shown && load_provider_completions {
+                    let mut frame = cx
+                        .background_executor()
+                        .timer(Duration::from_millis(8))
+                        .fuse();
+                    loop {
+                        let has_provider =
+                            batch.iter().any(|item| !matches!(item, Batch::Local(..)));
+                        let local = batch.iter().find_map(|item| match item {
+                            Batch::Local(words, snippets) => {
+                                Some(!words.is_empty() || !snippets.is_empty())
+                            }
+                            _ => None,
+                        });
+                        if local == Some(false) || (local.is_some() && has_provider) {
+                            break;
                         }
-                        Some(options) => options.merge(&response.display_options),
+                        futures::select_biased! {
+                            _ = frame => break,
+                            next = batches.next().fuse() => match next {
+                                Some(next) => batch.extend(next),
+                                None => break,
+                            }
+                        }
                     }
                 }
-                if completion_settings.words == WordsCompletionMode::Fallback {
-                    words = Task::ready(BTreeMap::default());
+                let mut additions = Vec::new();
+                for result in batch {
+                    match result {
+                        Batch::Provider(responses) => {
+                            for response in responses.log_err().into_iter().flatten() {
+                                received_provider = true;
+                                is_incomplete |= response.is_incomplete;
+                                display_options.merge(&response.display_options);
+                                additions.extend(response.completions);
+                            }
+                        }
+                        Batch::Finished => providers_finished = true,
+                        Batch::Local(words, snippets) => {
+                            local_pending = false;
+                            if completion_settings.words == WordsCompletionMode::Fallback {
+                                fallback = words;
+                            } else {
+                                additions.extend(words);
+                            }
+                            additions.extend(snippets);
+                        }
+                    }
                 }
-            }
-            let display_options = display_options.unwrap_or_default();
+                if providers_finished && !received_provider {
+                    additions.append(&mut fallback);
+                }
+                if additions.is_empty() {
+                    continue;
+                }
 
-            let mut words = words.await;
-            if let Some(word_to_exclude) = &word_to_exclude {
-                words.remove(word_to_exclude);
-            }
-            for lsp_completion in &completions {
-                words.remove(&lsp_completion.new_text);
-            }
-            completions.extend(words.into_iter().map(|(word, word_range)| Completion {
-                replace_range: word_replace_range.clone(),
-                new_text: word.clone(),
-                label: CodeLabel::plain(word, None),
-                match_start: None,
-                snippet_deduplication_key: None,
-                icon_path: None,
-                icon_color: None,
-                documentation: None,
-                source: CompletionSource::BufferWord {
-                    word_range,
-                    resolved: false,
-                },
-                insert_text_mode: Some(InsertTextMode::AS_IS),
-                confirm: None,
-                group: None,
-            }));
-
-            completions.extend(
-                snippets
-                    .await
-                    .into_iter()
-                    .flat_map(|response| response.completions),
-            );
-
-            let menu = if completions.is_empty() {
-                None
-            } else {
+                // Preserve candidate IDs across arrivals, including items resolved while waiting.
+                let mut completions = previous
+                    .take()
+                    .map(|items| items.borrow().to_vec())
+                    .unwrap_or_default();
+                if load_word_completions {
+                    remove_duplicate_words(&completions, &mut additions);
+                }
+                completions.extend(additions);
+                if completions.is_empty() {
+                    continue;
+                }
                 let Ok((mut menu, matches_task)) = editor.update(cx, |editor, cx| {
                     let languages = editor
                         .workspace
@@ -722,7 +725,7 @@ impl Editor {
                         show_completion_documentation,
                         position,
                         query.clone(),
-                        is_incomplete,
+                        true,
                         buffer.clone(),
                         completions.into(),
                         editor
@@ -730,14 +733,18 @@ impl Editor {
                             .borrow_mut()
                             .as_ref()
                             .map(|menu| menu.primary_scroll_handle()),
-                        display_options,
+                        display_options.clone(),
                         snippet_sort_order,
                         languages,
-                        language,
+                        language.clone(),
                         cx,
                     );
 
-                    let query = if filter_completions { query } else { None };
+                    let query = if filter_completions {
+                        query.clone()
+                    } else {
+                        None
+                    };
                     let matches_task = menu.do_async_filtering(
                         query.unwrap_or_default(),
                         buffer_position,
@@ -749,53 +756,75 @@ impl Editor {
                     return;
                 };
 
-                let matches = matches_task.await;
-
-                let Ok(()) = editor.update_in(cx, |editor, window, cx| {
-                    // Newer menu already set, so exit.
-                    if let Some(CodeContextMenu::Completions(prev_menu)) =
-                        editor.context_menu.borrow().as_ref()
-                        && prev_menu.id > id
+                let mut matches = matches_task.await;
+                previous = Some(menu.completions.clone());
+                let Ok(continue_request) = editor.update_in(cx, |editor, window, cx| {
+                    if !editor.focus_handle.is_focused(window)
+                        || editor.completion_tasks.last().map(|(task_id, _)| *task_id) != Some(id)
                     {
-                        return;
-                    };
-
-                    // Only valid to take prev_menu because either the new menu is immediately set
-                    // below, or the menu is hidden.
+                        return false;
+                    }
+                    if !is_showing_snippet_choices {
+                        let snapshot = editor.buffer.read(cx).read(cx);
+                        if !position.is_valid(&snapshot)
+                            || editor
+                                .selections
+                                .newest_anchor()
+                                .head()
+                                .to_offset(&snapshot)
+                                != position.to_offset(&snapshot)
+                        {
+                            return false;
+                        }
+                        drop(snapshot);
+                        // Replacing the receiver can leave both the dot and cursor intact.
+                        // Compare the line prefix only after edits, allowing lines to move.
+                        let current = buffer.read(cx);
+                        if current.version() != requested_version {
+                            let point = text::ToPoint::to_point(&buffer_position, current);
+                            if !current
+                                .bytes_in_range(Point::new(point.row, 0)..point)
+                                .eq(requested_text.bytes_in_range(prefix.clone()))
+                            {
+                                if shown
+                                    && editor.with_completions_menu_matching_id(id, |menu| {
+                                        menu.is_some()
+                                    })
+                                {
+                                    editor.hide_context_menu(window, cx);
+                                }
+                                return false;
+                            }
+                        }
+                    }
+                    if shown {
+                        let context_menu = editor.context_menu.borrow();
+                        let Some(CodeContextMenu::Completions(active)) = context_menu.as_ref()
+                        else {
+                            return false;
+                        };
+                        if active.id != id {
+                            return false;
+                        }
+                        matches.preserve_visible_entries(active);
+                    }
+                    if matches.is_empty() {
+                        return true;
+                    }
                     if let Some(CodeContextMenu::Completions(prev_menu)) =
                         editor.context_menu.borrow_mut().take()
                     {
-                        let position_matches =
-                            if prev_menu.initial_position == menu.initial_position {
-                                true
-                            } else {
-                                let snapshot = editor.buffer.read(cx).read(cx);
-                                prev_menu.initial_position.to_offset(&snapshot)
-                                    == menu.initial_position.to_offset(&snapshot)
-                            };
-                        if position_matches {
-                            // Preserve markdown cache before `set_filter_results` because it will
-                            // try to populate the documentation cache.
+                        let snapshot = editor.buffer.read(cx).read(cx);
+                        if prev_menu.initial_position == menu.initial_position
+                            || prev_menu.initial_position.to_offset(&snapshot)
+                                == menu.initial_position.to_offset(&snapshot)
+                        {
                             menu.preserve_markdown_cache(prev_menu);
                         }
-                    };
-
-                    menu.set_filter_results(matches, provider, window, cx);
-                }) else {
-                    return;
-                };
-
-                menu.visible().then_some(menu)
-            };
-
-            editor
-                .update_in(cx, |editor, window, cx| {
-                    if editor.focus_handle.is_focused(window)
-                        && let Some(menu) = menu
-                    {
-                        *editor.context_menu.borrow_mut() =
-                            Some(CodeContextMenu::Completions(menu));
-
+                    }
+                    menu.set_filter_results(matches, provider.clone(), window, cx);
+                    *editor.context_menu.borrow_mut() = Some(CodeContextMenu::Completions(menu));
+                    if !shown {
                         crate::hover_popover::hide_hover(editor, cx);
                         if editor.show_edit_predictions_in_menu() {
                             editor.update_visible_edit_prediction(window, cx);
@@ -803,16 +832,28 @@ impl Editor {
                             editor
                                 .discard_edit_prediction(EditPredictionDiscardReason::Ignored, cx);
                         }
-
-                        cx.notify();
-                        return;
+                        shown = true;
                     }
+                    cx.notify();
+                    true
+                }) else {
+                    return;
+                };
+                if !continue_request {
+                    return;
+                }
+            }
 
-                    if editor.completion_tasks.len() <= 1 {
-                        // If there are no more completion tasks and the last menu was empty, we should hide it.
+            editor
+                .update_in(cx, |editor, window, cx| {
+                    if shown {
+                        editor.with_completions_menu_matching_id(id, |menu| {
+                            if let Some(menu) = menu {
+                                menu.is_incomplete = is_incomplete;
+                            }
+                        });
+                    } else if editor.completion_tasks.len() <= 1 {
                         let was_hidden = editor.hide_context_menu(window, cx).is_none();
-                        // If it was already hidden and we don't show edit predictions in the menu,
-                        // we should also show the edit prediction when available.
                         if was_hidden && editor.show_edit_predictions_in_menu() {
                             editor.update_visible_edit_prediction(window, cx);
                         }
@@ -1157,6 +1198,34 @@ impl Editor {
     }
 }
 
+// Once a word is visible it may already be selected. A late server item with the same
+// text must not silently change the edits that accepting the selection will apply.
+fn remove_duplicate_words(existing: &[Completion], additions: &mut Vec<Completion>) {
+    let words = existing
+        .iter()
+        .filter(|item| matches!(item.source, CompletionSource::BufferWord { .. }))
+        .map(|item| &item.new_text)
+        .collect::<HashSet<_>>();
+    additions.retain(|item| {
+        !matches!(item.source, CompletionSource::Lsp { .. }) || !words.contains(&item.new_text)
+    });
+    if additions
+        .iter()
+        .any(|item| matches!(item.source, CompletionSource::BufferWord { .. }))
+    {
+        let server_texts = existing
+            .iter()
+            .chain(additions.iter())
+            .filter(|item| matches!(item.source, CompletionSource::Lsp { .. }))
+            .map(|item| item.new_text.clone())
+            .collect::<HashSet<_>>();
+        additions.retain(|item| {
+            !matches!(item.source, CompletionSource::BufferWord { .. })
+                || !server_texts.contains(&item.new_text)
+        });
+    }
+}
+
 pub trait CompletionProvider {
     fn completions(
         &self,
@@ -1166,6 +1235,17 @@ pub trait CompletionProvider {
         window: &mut Window,
         cx: &mut App,
     ) -> Task<Result<Vec<CompletionResponse>>>;
+
+    fn completion_batches(
+        &self,
+        buffer: &Entity<Buffer>,
+        position: text::Anchor,
+        trigger: CompletionContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> futures::stream::LocalBoxStream<'static, Result<Vec<CompletionResponse>>> {
+        futures::stream::once(self.completions(buffer, position, trigger, window, cx)).boxed_local()
+    }
 
     fn resolve_completions(
         &self,
@@ -1487,6 +1567,22 @@ impl CompletionProvider for Entity<Project> {
         self.update(cx, |project, cx| {
             let task = project.completions(buffer, buffer_position, options, cx);
             cx.background_spawn(task)
+        })
+    }
+
+    fn completion_batches(
+        &self,
+        buffer: &Entity<Buffer>,
+        position: text::Anchor,
+        trigger: CompletionContext,
+        _window: &mut Window,
+        cx: &mut App,
+    ) -> futures::stream::LocalBoxStream<'static, Result<Vec<CompletionResponse>>> {
+        self.update(cx, |project, cx| {
+            project
+                .completion_responses(buffer, position, trigger, cx)
+                .map(|response| response.map(|response| vec![response]))
+                .boxed_local()
         })
     }
 

@@ -7,8 +7,8 @@ use anyhow::Result;
 use extension::{ExtensionGrammarProxy, ExtensionHostProxy, ExtensionLanguageProxy};
 use gpui::{App, Entity, Task, WeakEntity};
 use language::{
-    LanguageConfig, LanguageLoader, LanguageMatcher, LanguageName, LanguageQueries,
-    LanguageRegistry,
+    ExtensionLanguagesUpdateOutcome, LanguageConfig, LanguageName, LanguageQueries,
+    LanguageRegistration, LanguageRegistry,
 };
 use project::LspStore;
 
@@ -65,39 +65,17 @@ impl ExtensionLanguageProxy for LanguageServerRegistryProxy {
     fn is_native_language(&self, language: &LanguageName) -> bool {
         self.language_registry.is_native_language(language)
     }
-
-    fn register_language(
-        &self,
-        extension_id: Arc<str>,
-        language: LanguageName,
-        grammar: Option<Arc<str>>,
-        matcher: Arc<LanguageMatcher>,
-        hidden: bool,
-        load: LanguageLoader,
-    ) -> bool {
-        self.language_registry.register_extension_language(
-            extension_id,
-            language,
-            grammar,
-            matcher,
-            hidden,
-            None,
-            load,
-        )
-    }
-
-    fn is_language_registered(&self, language: &LanguageName) -> bool {
-        self.language_registry
-            .available_language_for_name(language.0.as_ref())
-            .is_some()
-    }
-
-    fn remove_languages(
+    #[ztracing::instrument(skip_all)]
+    fn update_languages(
         &self,
         languages_to_remove: &[LanguageName],
         extensions_to_remove: &[Arc<str>],
-    ) {
-        self.language_registry
-            .remove_languages(languages_to_remove, extensions_to_remove);
+        registrations: Vec<LanguageRegistration>,
+    ) -> ExtensionLanguagesUpdateOutcome {
+        self.language_registry.update_extension_languages(
+            languages_to_remove,
+            extensions_to_remove,
+            registrations,
+        )
     }
 }

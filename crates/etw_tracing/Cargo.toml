@@ -27,3 +27,6 @@ windows      = { version = "0.61", features = [
 ] }
 windows-core = "0.61"
 wprcontrol   = { git = "https://github.com/zed-industries/wprcontrol", rev = "cd811f7" }
+
+[lints]
+workspace = true

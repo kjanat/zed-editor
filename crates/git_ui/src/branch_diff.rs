@@ -1,6 +1,7 @@
 use crate::{
     branch_picker,
     diff_multibuffer::DiffMultibuffer,
+    git_panel::GitStatusEntry,
     project_diff::{
         self, CompareWithBranch, DeployBranchDiff, ProjectDiff, ReviewDiff,
         render_send_review_to_agent_button,
@@ -139,6 +140,7 @@ impl BranchDiff {
                         intended_repo,
                         base_ref,
                         branch_diff,
+                        None,
                         window,
                         cx,
                     );
@@ -217,7 +219,7 @@ impl BranchDiff {
         };
         let base_ref: SharedString = branch.name().to_owned().into();
         Self::deploy_branch_diff_with_base_ref(
-            &workspace, project, repository, base_ref, None, window, cx,
+            &workspace, project, repository, base_ref, None, None, window, cx,
         );
     }
 
@@ -227,6 +229,7 @@ impl BranchDiff {
         intended_repo: Entity<Repository>,
         base_ref: SharedString,
         branch_diff: Option<Entity<diff_buffer_list::DiffBufferList>>,
+        entry: Option<GitStatusEntry>,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -242,44 +245,38 @@ impl BranchDiff {
                     item.diff.read(cx).branch_diff().entity_id() == expected.entity_id()
                 })
         });
-        if let Some(existing) = existing {
+        let branch_diff = if let Some(existing) = existing {
             workspace.update(cx, |workspace, cx| {
                 workspace.activate_item(&existing, true, true, window, cx);
             });
-            return;
+            existing
+        } else {
+            let view = cx.new(|cx| {
+                Self::new_with_base_ref(
+                    project,
+                    workspace.clone(),
+                    base_ref,
+                    Some(intended_repo),
+                    branch_diff,
+                    window,
+                    cx,
+                )
+            });
+            Workspace::add_item_to_active_pane(
+                workspace,
+                Box::new(view.clone()),
+                None,
+                true,
+                window,
+                cx,
+            );
+            view
+        };
+        if let Some(entry) = entry {
+            branch_diff.update(cx, |branch_diff, cx| {
+                branch_diff.move_to_entry(entry, window, cx)
+            });
         }
-
-        let workspace = workspace.clone();
-        let workspace_weak = workspace.downgrade();
-        window
-            .spawn(cx, async move |cx| {
-                let this = cx
-                    .update(|window, cx| {
-                        Self::new_with_branch_base(
-                            project,
-                            workspace.clone(),
-                            base_ref,
-                            intended_repo,
-                            branch_diff,
-                            window,
-                            cx,
-                        )
-                    })?
-                    .await?;
-                cx.update(|window, cx| {
-                    Workspace::add_item_to_active_pane(
-                        &workspace,
-                        Box::new(this),
-                        None,
-                        true,
-                        window,
-                        cx,
-                    );
-                })
-                .ok();
-                anyhow::Ok(())
-            })
-            .detach_and_notify_err(workspace_weak, window, cx);
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -307,32 +304,6 @@ impl BranchDiff {
                     } else {
                         None
                     };
-                cx.new(|cx| {
-                    Self::new_with_base_ref(
-                        project,
-                        workspace,
-                        base_ref,
-                        Some(repo),
-                        branch_diff,
-                        window,
-                        cx,
-                    )
-                })
-            })
-        })
-    }
-
-    pub(crate) fn new_with_branch_base(
-        project: Entity<Project>,
-        workspace: Entity<Workspace>,
-        base_ref: SharedString,
-        repo: Entity<Repository>,
-        branch_diff: Option<Entity<diff_buffer_list::DiffBufferList>>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Task<Result<Entity<Self>>> {
-        window.spawn(cx, async move |cx| {
-            cx.update(|window, cx| {
                 cx.new(|cx| {
                     Self::new_with_base_ref(
                         project,
@@ -415,6 +386,24 @@ impl BranchDiff {
 
     pub(crate) fn repo(&self, cx: &App) -> Option<Entity<Repository>> {
         self.diff.read(cx).repo(cx)
+    }
+
+    pub(crate) fn branch_diff_list(&self, cx: &App) -> Entity<diff_buffer_list::DiffBufferList> {
+        self.diff.read(cx).branch_diff().clone()
+    }
+
+    pub(crate) fn move_to_entry(
+        &mut self,
+        entry: GitStatusEntry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.diff
+            .update(cx, |diff, cx| diff.move_to_entry(entry, window, cx));
+    }
+
+    pub(crate) fn autoscroll(&self, cx: &mut Context<Self>) {
+        self.diff.update(cx, |diff, cx| diff.autoscroll(cx));
     }
 
     fn set_merge_base(&mut self, base_ref: SharedString, cx: &mut Context<Self>) {
@@ -942,7 +931,6 @@ impl Render for BranchDiffToolbar {
 
 #[cfg(test)]
 mod tests {
-    use anyhow::anyhow;
     use collections::HashMap;
     use editor::test::editor_test_context::assert_state_with_diff;
     use git::status::{FileStatus, TrackedStatus, UnmergedStatus, UnmergedStatusCode};
@@ -1310,12 +1298,10 @@ mod tests {
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
         let workspace = multi_workspace.read_with(cx, |mw, _| mw.workspace().clone());
 
-        let target_branch_diff = cx
-            .update(|window, cx| {
-                let Some(repository) = project.read(cx).active_repository(cx) else {
-                    return Task::ready(Err(anyhow!("No active repository")));
-                };
-                BranchDiff::new_with_branch_base(
+        let target_branch_diff = cx.update(|window, cx| {
+            let repository = project.read(cx).active_repository(cx);
+            cx.new(|cx| {
+                BranchDiff::new_with_base_ref(
                     project.clone(),
                     workspace.clone(),
                     "topic".into(),
@@ -1325,8 +1311,7 @@ mod tests {
                     cx,
                 )
             })
-            .await
-            .unwrap();
+        });
         cx.update(|window, cx| {
             Workspace::add_item_to_active_pane(
                 &workspace,

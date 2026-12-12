@@ -23,52 +23,52 @@ doctest = false
 path    = "src/workspace.rs"
 
 [dependencies]
-agent_settings.workspace  = true
-any_vec.workspace         = true
-anyhow.workspace          = true
-async-recursion.workspace = true
-chrono.workspace          = true
-client.workspace          = true
-clock.workspace           = true
-collections.workspace     = true
-component.workspace       = true
-db.workspace              = true
-dirs.workspace            = true
-fs.workspace              = true
-futures.workspace         = true
-futures-lite.workspace    = true
-git.workspace             = true
-gpui.workspace            = true
-http_client.workspace     = true
-itertools.workspace       = true
-language.workspace        = true
-log.workspace             = true
-markdown.workspace        = true
-menu.workspace            = true
-node_runtime.workspace    = true
-parking_lot.workspace     = true
-postage.workspace         = true
-project.workspace         = true
-release_channel.workspace = true
-remote.workspace          = true
-schemars.workspace        = true
-serde.workspace           = true
-serde_json.workspace      = true
-session.workspace         = true
-settings.workspace        = true
-smallvec.workspace        = true
-sqlez.workspace           = true
-strum.workspace           = true
-task.workspace            = true
-telemetry.workspace       = true
-theme.workspace           = true
-theme_settings.workspace  = true
-ui.workspace              = true
-ui_input.workspace        = true
-url.workspace             = true
-util.workspace            = true
-uuid.workspace            = true
-zed_actions.workspace     = true
+agent_settings.workspace    = true
+any_vec.workspace           = true
+anyhow.workspace            = true
+async-recursion.workspace   = true
+chrono.workspace            = true
+client.workspace            = true
+clock.workspace             = true
+collections.workspace       = true
+component.workspace         = true
+db.workspace                = true
+dirs.workspace              = true
+fs.workspace                = true
+futures.workspace           = true
+futures-lite.workspace      = true
+git.workspace               = true
+gpui.workspace              = true
+http_client.workspace       = true
+itertools.workspace         = true
+language.workspace          = true
+log.workspace               = true
+managed_resources.workspace = true
+markdown.workspace          = true
+menu.workspace              = true
+parking_lot.workspace       = true
+postage.workspace           = true
+project.workspace           = true
+release_channel.workspace   = true
+remote.workspace            = true
+schemars.workspace          = true
+serde.workspace             = true
+serde_json.workspace        = true
+session.workspace           = true
+settings.workspace          = true
+smallvec.workspace          = true
+sqlez.workspace             = true
+strum.workspace             = true
+task.workspace              = true
+telemetry.workspace         = true
+theme.workspace             = true
+theme_settings.workspace    = true
+ui.workspace                = true
+ui_input.workspace          = true
+url.workspace               = true
+util.workspace              = true
+uuid.workspace              = true
+zed_actions.workspace       = true
 
 [dev-dependencies]
 client                      = { workspace = true, features = ["test-support"] }
@@ -76,6 +76,8 @@ db                          = { workspace = true, features = ["test-support"] }
 fs                          = { workspace = true, features = ["test-support"] }
 gpui                        = { workspace = true, features = ["test-support"] }
 http_client                 = { workspace = true, features = ["test-support"] }
+lsp.workspace               = true
+paths.workspace             = true
 pretty_assertions.workspace = true
 project                     = { workspace = true, features = ["test-support"] }
 proptest.workspace          = true

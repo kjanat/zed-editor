@@ -5,7 +5,8 @@ use anyhow::Result;
 use fs::Fs;
 use gpui::{App, EntityId, Global, ReadGlobal, SharedString, Task};
 use language::{
-    BinaryStatus, LanguageConfig, LanguageLoader, LanguageMatcher, LanguageName, LanguageQueries,
+    BinaryStatus, ExtensionLanguagesUpdateOutcome, LanguageConfig, LanguageName, LanguageQueries,
+    LanguageRegistration,
 };
 use lsp::LanguageServerName;
 use parking_lot::RwLock;
@@ -21,9 +22,6 @@ impl Global for GlobalExtensionHostProxy {}
 ///
 /// This object implements each of the individual proxy types so that their
 /// methods can be called directly on it.
-/// Registration function for language model providers.
-pub type LanguageModelProviderRegistration = Box<dyn FnOnce(&mut App) + Send>;
-
 #[derive(Default)]
 pub struct ExtensionHostProxy {
     theme_proxy: RwLock<Option<Arc<dyn ExtensionThemeProxy>>>,
@@ -33,7 +31,6 @@ pub struct ExtensionHostProxy {
     snippet_proxy: RwLock<Option<Arc<dyn ExtensionSnippetProxy>>>,
     context_server_proxy: RwLock<Option<Arc<dyn ExtensionContextServerProxy>>>,
     debug_adapter_provider_proxy: RwLock<Option<Arc<dyn ExtensionDebugAdapterProviderProxy>>>,
-    language_model_provider_proxy: RwLock<Option<Arc<dyn ExtensionLanguageModelProviderProxy>>>,
 }
 
 impl ExtensionHostProxy {
@@ -58,7 +55,6 @@ impl ExtensionHostProxy {
             snippet_proxy: RwLock::default(),
             context_server_proxy: RwLock::default(),
             debug_adapter_provider_proxy: RwLock::default(),
-            language_model_provider_proxy: RwLock::default(),
         }
     }
 
@@ -88,15 +84,6 @@ impl ExtensionHostProxy {
 
     pub fn register_debug_adapter_proxy(&self, proxy: impl ExtensionDebugAdapterProviderProxy) {
         self.debug_adapter_provider_proxy
-            .write()
-            .replace(Arc::new(proxy));
-    }
-
-    pub fn register_language_model_provider_proxy(
-        &self,
-        proxy: impl ExtensionLanguageModelProviderProxy,
-    ) {
-        self.language_model_provider_proxy
             .write()
             .replace(Arc::new(proxy));
     }
@@ -258,24 +245,17 @@ impl ExtensionGrammarProxy for ExtensionHostProxy {
 }
 
 pub trait ExtensionLanguageProxy: Send + Sync + 'static {
-    fn register_language(
-        &self,
-        extension_id: Arc<str>,
-        language: LanguageName,
-        grammar: Option<Arc<str>>,
-        matcher: Arc<LanguageMatcher>,
-        hidden: bool,
-        load: LanguageLoader,
-    ) -> bool;
-
-    fn is_language_registered(&self, language: &LanguageName) -> bool;
     fn is_native_language(&self, language: &LanguageName) -> bool;
-
-    fn remove_languages(
+    /// Applies the removals before the registrations, as a single update.
+    ///
+    /// The returned outcome contains exactly one status per registration, in the
+    /// order the registrations were passed.
+    fn update_languages(
         &self,
         languages_to_remove: &[LanguageName],
         extensions_to_remove: &[Arc<str>],
-    );
+        registrations: Vec<LanguageRegistration>,
+    ) -> ExtensionLanguagesUpdateOutcome;
 }
 
 impl ExtensionLanguageProxy for ExtensionHostProxy {
@@ -285,42 +265,17 @@ impl ExtensionLanguageProxy for ExtensionHostProxy {
             .as_ref()
             .is_some_and(|proxy| proxy.is_native_language(language))
     }
-
-    #[ztracing::instrument(skip_all, fields(lang = language.0.as_str()))]
-    fn register_language(
-        &self,
-        extension_id: Arc<str>,
-        language: LanguageName,
-        grammar: Option<Arc<str>>,
-        matcher: Arc<LanguageMatcher>,
-        hidden: bool,
-        load: LanguageLoader,
-    ) -> bool {
-        let Some(proxy) = self.language_proxy.read().clone() else {
-            return false;
-        };
-
-        proxy.register_language(extension_id, language, grammar, matcher, hidden, load)
-    }
-
-    fn is_language_registered(&self, language: &LanguageName) -> bool {
-        let Some(proxy) = self.language_proxy.read().clone() else {
-            return false;
-        };
-
-        proxy.is_language_registered(language)
-    }
-
-    fn remove_languages(
+    #[ztracing::instrument(skip_all)]
+    fn update_languages(
         &self,
         languages_to_remove: &[LanguageName],
         extensions_to_remove: &[Arc<str>],
-    ) {
+        registrations: Vec<LanguageRegistration>,
+    ) -> ExtensionLanguagesUpdateOutcome {
         let Some(proxy) = self.language_proxy.read().clone() else {
-            return;
+            return ExtensionLanguagesUpdateOutcome::rejected(registrations.len());
         };
-
-        proxy.remove_languages(languages_to_remove, extensions_to_remove)
+        proxy.update_languages(languages_to_remove, extensions_to_remove, registrations)
     }
 }
 
@@ -482,39 +437,5 @@ impl ExtensionDebugAdapterProviderProxy for ExtensionHostProxy {
         };
 
         proxy.unregister_debug_locator(locator_name)
-    }
-}
-
-pub trait ExtensionLanguageModelProviderProxy: Send + Sync + 'static {
-    fn register_language_model_provider(
-        &self,
-        provider_id: Arc<str>,
-        register_fn: LanguageModelProviderRegistration,
-        cx: &mut App,
-    );
-
-    fn unregister_language_model_provider(&self, provider_id: Arc<str>, cx: &mut App);
-}
-
-impl ExtensionLanguageModelProviderProxy for ExtensionHostProxy {
-    fn register_language_model_provider(
-        &self,
-        provider_id: Arc<str>,
-        register_fn: LanguageModelProviderRegistration,
-        cx: &mut App,
-    ) {
-        let Some(proxy) = self.language_model_provider_proxy.read().clone() else {
-            return;
-        };
-
-        proxy.register_language_model_provider(provider_id, register_fn, cx)
-    }
-
-    fn unregister_language_model_provider(&self, provider_id: Arc<str>, cx: &mut App) {
-        let Some(proxy) = self.language_model_provider_proxy.read().clone() else {
-            return;
-        };
-
-        proxy.unregister_language_model_provider(provider_id, cx)
     }
 }

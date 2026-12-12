@@ -16,25 +16,24 @@ doctest = true
 path    = "src/util.rs"
 
 [dependencies]
-anyhow.workspace             = true
-collections.workspace        = true
-dunce.workspace              = true
-globset.workspace            = true
-gpui_util.workspace          = true
-itertools.workspace          = true
-path                         = { workspace = true, features = ["serde"] }
-percent-encoding.workspace   = true
-rand                         = { workspace = true, optional = true }
-regex                        = { workspace = true, features = ["unicode-bool", "unicode-gencat"] }
-rust-embed.workspace         = true
-schemars                     = { workspace = true, features = ["derive"] }
-serde                        = { workspace = true, features = ["derive"] }
-serde_json.workspace         = true
-serde_json_lenient.workspace = true
-tempfile                     = { workspace = true, optional = true }
-unicase.workspace            = true
-url.workspace                = true
-util_macros                  = { workspace = true, optional = true }
+anyhow.workspace           = true
+collections.workspace      = true
+dunce.workspace            = true
+globset.workspace          = true
+gpui_util.workspace        = true
+itertools.workspace        = true
+path                       = { workspace = true, features = ["serde"] }
+percent-encoding.workspace = true
+rand                       = { workspace = true, optional = true }
+regex                      = { workspace = true, features = ["unicode-bool", "unicode-gencat"] }
+rust-embed.workspace       = true
+schemars                   = { workspace = true, features = ["derive"] }
+serde                      = { workspace = true, features = ["derive"] }
+serde_json.workspace       = true
+tempfile                   = { workspace = true, optional = true }
+unicase.workspace          = true
+url.workspace              = true
+util_macros                = { workspace = true, optional = true }
 
 [dev-dependencies]
 path                  = { workspace = true, features = ["test-support"] }
