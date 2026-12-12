@@ -189,97 +189,101 @@ mod tests {
     use super::*;
     use crate::{NODE_CA_CERTS_ENV_VAR, NodeAdapters};
 
-    #[gpui::test]
-    async fn direct_launch_preserves_shell_path_and_selects_adapter_for_children() -> Result<()> {
-        let adapters = NodeAdapters::default();
-        let directory = PathBuf::from("adapter");
-        let node = directory.join(if cfg!(windows) { "node.exe" } else { "node" });
-        let original = env::join_paths(["old-node", "shell-tools"])?
-            .into_string()
-            .map_err(|_| anyhow::anyhow!("invalid test PATH"))?;
-        let mut environment = HashMap::from([
-            ("PATH".to_string(), original.clone()),
-            ("CUSTOM".to_string(), "preserved".to_string()),
-        ]);
-        adapters
-            .configure_server_env(Path::new("other-runtime/node"), &mut environment)
-            .await?;
-        assert_eq!(environment["PATH"], original);
-        adapters
-            .configure_server_env(Path::new("other-server"), &mut environment)
-            .await?;
-        assert_eq!(environment["PATH"], original);
-        adapters
-            .configure_server_env(&node, &mut environment)
-            .await?;
-        assert_eq!(environment["PATH"], original);
-        let selected = std::sync::Arc::<Path>::from(node.clone());
-        adapters.register(&selected).await;
-        adapters
-            .configure_server_env(&node, &mut environment)
-            .await?;
-        adapters
-            .configure_server_env(&node, &mut environment)
-            .await?;
-        assert_eq!(
-            env::split_paths(&environment["PATH"]).collect::<Vec<_>>(),
-            [
-                directory.clone(),
-                PathBuf::from("old-node"),
-                PathBuf::from("shell-tools")
-            ]
-        );
-        assert_eq!(environment["CUSTOM"], "preserved");
-        environment.insert("PATH".into(), String::new());
-        adapters
-            .configure_server_env(&node, &mut environment)
-            .await?;
-        assert_eq!(
-            env::split_paths(&environment["PATH"]).next(),
-            Some(directory.clone())
-        );
-        #[cfg(windows)]
-        {
-            environment.remove("PATH");
-            environment.insert("Path".into(), original);
+    #[test]
+    fn direct_launch_preserves_shell_path_and_selects_adapter_for_children() -> Result<()> {
+        smol::block_on(async {
+            let adapters = NodeAdapters::default();
+            let directory = PathBuf::from("adapter");
+            let node = directory.join(if cfg!(windows) { "node.exe" } else { "node" });
+            let original = env::join_paths(["old-node", "shell-tools"])?
+                .into_string()
+                .map_err(|_| anyhow::anyhow!("invalid test PATH"))?;
+            let mut environment = HashMap::from([
+                ("PATH".to_string(), original.clone()),
+                ("CUSTOM".to_string(), "preserved".to_string()),
+            ]);
+            adapters
+                .configure_server_env(Path::new("other-runtime/node"), &mut environment)
+                .await?;
+            assert_eq!(environment["PATH"], original);
+            adapters
+                .configure_server_env(Path::new("other-server"), &mut environment)
+                .await?;
+            assert_eq!(environment["PATH"], original);
             adapters
                 .configure_server_env(&node, &mut environment)
                 .await?;
-            assert!(!environment.contains_key("PATH"));
+            assert_eq!(environment["PATH"], original);
+            let selected = std::sync::Arc::<Path>::from(node.clone());
+            adapters.register(&selected).await;
+            adapters
+                .configure_server_env(&node, &mut environment)
+                .await?;
+            adapters
+                .configure_server_env(&node, &mut environment)
+                .await?;
             assert_eq!(
-                env::split_paths(&environment["Path"]).next(),
+                env::split_paths(&environment["PATH"]).collect::<Vec<_>>(),
+                [
+                    directory.clone(),
+                    PathBuf::from("old-node"),
+                    PathBuf::from("shell-tools")
+                ]
+            );
+            assert_eq!(environment["CUSTOM"], "preserved");
+            environment.insert("PATH".into(), String::new());
+            adapters
+                .configure_server_env(&node, &mut environment)
+                .await?;
+            assert_eq!(
+                env::split_paths(&environment["PATH"]).next(),
                 Some(directory.clone())
             );
-            environment.insert("PATH".into(), "extension-tools".into());
-            environment.insert("pAtH".into(), "stale-tools".into());
-            let (first_key, first_path) = environment
-                .iter()
-                .find(|(key, _)| key.eq_ignore_ascii_case("PATH"))
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .context("test PATH is missing")?;
-            let expected = std::iter::once(directory.clone())
-                .chain(env::split_paths(&first_path).filter(|entry| entry != directory.as_path()))
-                .collect::<Vec<_>>();
-            adapters
-                .configure_server_env(&node, &mut environment)
-                .await?;
-            assert_eq!(
-                environment
-                    .keys()
-                    .filter(|key| key.eq_ignore_ascii_case("PATH"))
-                    .count(),
-                1
-            );
-            assert_eq!(
-                env::split_paths(&environment[&first_key]).collect::<Vec<_>>(),
-                expected
-            );
-        }
-        drop(selected);
-        let mut unrelated = HashMap::new();
-        adapters.configure_server_env(&node, &mut unrelated).await?;
-        assert!(unrelated.is_empty());
-        Ok(())
+            #[cfg(windows)]
+            {
+                environment.remove("PATH");
+                environment.insert("Path".into(), original);
+                adapters
+                    .configure_server_env(&node, &mut environment)
+                    .await?;
+                assert!(!environment.contains_key("PATH"));
+                assert_eq!(
+                    env::split_paths(&environment["Path"]).next(),
+                    Some(directory.clone())
+                );
+                environment.insert("PATH".into(), "extension-tools".into());
+                environment.insert("pAtH".into(), "stale-tools".into());
+                let (first_key, first_path) = environment
+                    .iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case("PATH"))
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .context("test PATH is missing")?;
+                let expected = std::iter::once(directory.clone())
+                    .chain(
+                        env::split_paths(&first_path).filter(|entry| entry != directory.as_path()),
+                    )
+                    .collect::<Vec<_>>();
+                adapters
+                    .configure_server_env(&node, &mut environment)
+                    .await?;
+                assert_eq!(
+                    environment
+                        .keys()
+                        .filter(|key| key.eq_ignore_ascii_case("PATH"))
+                        .count(),
+                    1
+                );
+                assert_eq!(
+                    env::split_paths(&environment[&first_key]).collect::<Vec<_>>(),
+                    expected
+                );
+            }
+            drop(selected);
+            let mut unrelated = HashMap::new();
+            adapters.configure_server_env(&node, &mut unrelated).await?;
+            assert!(unrelated.is_empty());
+            Ok(())
+        })
     }
 
     #[test]
