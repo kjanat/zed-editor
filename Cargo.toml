@@ -756,7 +756,7 @@ web-time                       = "1.1.0"
 webpki-roots                   = "1.0.10"
 webrtc-sys                     = "0.3.23"
 wgpu                           = { version = "31.0.1", default-features = false }
-which                          = "8"
+which                          = "8.0.6"
 windows-core                   = "0.62"
 windows-registry               = "0.6.0"
 xkbcommon                      = { version = "0.8", default-features = false }
