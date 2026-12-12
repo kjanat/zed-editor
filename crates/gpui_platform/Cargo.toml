@@ -7,7 +7,7 @@ publish.workspace = true
 
 [features]
 default         = ["multithreaded"]
-bench-support   = ["gpui_macos/bench-support", "gpui_wgpu/bench-support", "gpui/bench-support"]
+bench-support   = ["font-kit", "gpui_macos/bench-support", "gpui_wgpu/bench-support", "gpui/bench-support"]
 font-kit        = ["gpui_macos/font-kit"]
 inspector       = ["gpui/inspector"]
 # Threads in the browser: needs a nightly toolchain and a cross-origin-isolated
@@ -25,6 +25,11 @@ path    = "src/gpui_platform.rs"
 
 [[bench]]
 harness           = false
+name              = "atlas_upload"
+required-features = ["bench-support"]
+
+[[bench]]
+harness           = false
 name              = "focus_cleanup"
 path              = "../gpui/benches/focus_cleanup.rs"
 required-features = ["bench-support"]
@@ -39,6 +44,21 @@ harness           = false
 name              = "randomized_element_tree"
 required-features = ["bench-support"]
 
+[[bench]]
+harness           = false
+name              = "primitives"
+required-features = ["bench-support"]
+
+[[bench]]
+harness           = false
+name              = "dashboard_table"
+required-features = ["bench-support"]
+
+[[bench]]
+harness           = false
+name              = "realistic_ui"
+required-features = ["bench-support"]
+
 [dependencies]
 anyhow.workspace = true
 gpui.workspace   = true
@@ -47,7 +67,7 @@ gpui.workspace   = true
 bench_metrics.workspace = true
 criterion.workspace     = true
 
-[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+[target.'cfg(all(any(target_os = "linux", target_os = "freebsd"), not(target_env = "ohos")))'.dependencies]
 gpui_linux.workspace = true
 
 [target.'cfg(target_family = "wasm")'.dependencies]

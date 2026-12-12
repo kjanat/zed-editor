@@ -13,10 +13,11 @@ message File {
   Timestamp mtime = 4;
   bool is_deleted = 5;
   bool is_historic = 6;
-  optional uint64 size = 7;
-  optional uint64 inode = 8;
-  optional uint64 device = 9;
-  optional VirtualDocument virtual_document = 10;
+  bool is_private = 7;
+  optional uint64 size = 8;
+  optional uint64 inode = 9;
+  optional uint64 device = 10;
+  optional VirtualDocument virtual_document = 11;
 }
 
 message VirtualDocument {

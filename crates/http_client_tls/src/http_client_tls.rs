@@ -19,7 +19,11 @@ pub fn tls_config() -> ClientConfig {
                 log::error!(
                     "failed to load platform TLS certificate verifier, falling back to bundled webpki roots: {error}"
                 );
-                ClientConfig::builder()
+                let provider = rustls::crypto::CryptoProvider::get_default()
+                    .expect("a TLS provider was installed above");
+                ClientConfig::builder_with_provider(provider.clone())
+                    .with_safe_default_protocol_versions()
+                    .expect("the TLS provider must support the default protocol versions")
                     .with_root_certificates(rustls::RootCertStore {
                         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
                     })

@@ -1,7 +1,6 @@
 [package]
 name              = "collab"
 version           = "0.44.0"
-authors           = ["Nathan Sobo <nathan@zed.dev>"]
 edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
@@ -121,7 +120,6 @@ livekit_client              = { workspace = true, features = ["test-support"] }
 lsp                         = { workspace = true, features = ["test-support"] }
 menu.workspace              = true
 multi_buffer                = { workspace = true, features = ["test-support"] }
-node_runtime.workspace      = true
 notifications               = { workspace = true, features = ["test-support"] }
 pretty_assertions.workspace = true
 project                     = { workspace = true, features = ["test-support"] }

@@ -28,7 +28,7 @@ export BINDGEN_EXTRA_CLANG_ARGS_x86_64_unknown_freebsd="${target_c_flags}"
 
 cargo build --release --package remote_server --target "${target_triple}"
 
-binary="${target_dir}/${target_triple}/release/remote_server"
+binary="${target_dir}/${target_triple}/release/remote-server"
 
 if llvm-readelf --needed-libs "${binary}" | grep -q 'libcrypto\|libssl'; then
     echo "remote_server depends on libssl or libcrypto" >&2

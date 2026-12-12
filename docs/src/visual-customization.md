@@ -151,6 +151,7 @@ To disable this behavior use:
 ```json [settings]
   // Control which items are shown/hidden in the title bar
   "title_bar": {
+    "show": "always",                // When to show: always | never | hide_in_full_screen
     "show_branch_status_icon": false, // Show git status on branch icon
     "show_branch_name": true,         // Show/hide branch name
     "show_worktree_name": true,       // Show/hide worktree name
@@ -495,44 +496,45 @@ project_panel::ToggleFocus} ({#kb project_panel::ToggleFocus}) or with {#action
 pane::RevealInProjectPanel} ({#kb pane::RevealInProjectPanel}).
 
 ```json [settings]
-// Project Panel Settings
-"project_panel": {
-  "button": true,                 // Show/hide button in the status bar
-  "default_width": 240,           // Default panel width
-  "dock": "right",                // Position of the dock (left, right)
-  "entry_spacing": "comfortable", // Vertical spacing (comfortable, standard)
-  "file_icons": true,             // Show/hide file icons
-  "folder_indicator": "icon",     // Dir glyph: icon, chevron, both
-  "git_status": true,             // Indicate new/updated files
-  "indent_size": 20,              // Pixels for each successive indent
-  "auto_reveal_entries": true,    // Show file in panel when activating its buffer
-  "auto_fold_dirs": true,         // Fold dirs with single subdir
-  "bold_folder_labels": false,    // Show folder names with bold text
-  "sticky_scroll": true,          // Stick parent directories at top of the project panel.
-  "drag_and_drop": true,          // Whether drag and drop is enabled
-  "scrollbar": {                  // Project panel scrollbar settings
-    "show": null                  // Show/hide: (auto, system, always, never)
-  },
-  "show_diagnostics": "all",      //
-  // Settings related to indent guides in the project panel.
-  "indent_guides": {
-    // When to show indent guides in the project panel. (always, never)
-    "show": "always"
-  },
-  // Sort order for entries (directories_first, mixed, files_first)
-  "sort_mode": "directories_first",
-  // Whether to sort file and folder names case-sensitively.
-  // "default": Case-insensitive natural sort, lowercase preferred in ties.
-  // "upper":   Uppercase names grouped before lowercase, natural sort within.
-  // "lower":   Lowercase names grouped before uppercase, natural sort within.
-  // "unicode":  Pure Unicode codepoint comparison, no case folding.
-  "sort_order": "default",
-  // Whether to hide the root entry when only one folder is open in the window;
-  // this also affects how file paths appear in the file finder history.
-  "hide_root": false,
-  // Whether to hide the hidden entries in the project panel.
-  "hide_hidden": false
-}
+  // Project Panel Settings
+  "project_panel": {
+    "button": true,                 // Show/hide button in the status bar
+    "default_width": 240,           // Default panel width
+    "dock": "right",                // Position of the dock (left, right)
+    "entry_spacing": "comfortable", // Vertical spacing (comfortable, standard)
+    "file_icons": true,             // Show/hide file icons
+    "folder_indicator": "icon",     // Dir glyph: icon, chevron, both
+    "git_status": true,             // Indicate new/updated files
+    "indent_size": 20,              // Pixels for each successive indent
+    "auto_reveal_entries": true,    // Show file in panel when activating its buffer
+    "auto_fold_dirs": true,         // Fold dirs with single subdir
+    "bold_folder_labels": false,    // Show folder names with bold text
+    "sticky_scroll": true,          // Stick parent directories at top of the project panel.
+    "drag_and_drop": true,          // Whether drag and drop is enabled
+    "scrollbar": {                  // Project panel scrollbar settings
+      "show": null                  // Show/hide: (auto, system, always, never)
+    },
+    "show_diagnostics": "all",      //
+    // Settings related to indent guides in the project panel.
+    "indent_guides": {
+      // When to show indent guides in the project panel. (always, never)
+      "show": "always"
+    },
+    // Sort order for entries (directories_first, mixed, files_first)
+    "sort_mode": "directories_first",
+    // Whether to sort file and folder names case-sensitively.
+    // "default": Case-insensitive natural sort, lowercase preferred in ties.
+    // "upper":   Uppercase names grouped before lowercase, natural sort within.
+    // "lower":   Lowercase names grouped before uppercase, natural sort within.
+    // "unicode":  Pure Unicode codepoint comparison, no case folding.
+    // "extension": Files grouped by extension, extensionless files (including dotfiles like ".gitignore") first.
+    "sort_order": "default",
+    // Whether to hide the root entry when only one folder is open in the window;
+    // this also affects how file paths appear in the file finder history.
+    "hide_root": false,
+    // Whether to hide the hidden entries in the project panel.
+    "hide_hidden": false
+  }
 ```
 
 ## Agent Panel

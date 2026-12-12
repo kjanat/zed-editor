@@ -27,7 +27,6 @@ gpui.workspace            = true
 heck.workspace            = true
 http_client.workspace     = true
 language.workspace        = true
-language_core.workspace   = true
 log.workspace             = true
 lsp.workspace             = true
 parking_lot.workspace     = true
@@ -37,7 +36,7 @@ semver.workspace          = true
 serde.workspace           = true
 serde_json.workspace      = true
 task.workspace            = true
-toml.workspace            = true
+toml                      = { workspace = true, features = ["display"] }
 tracing.workspace         = true
 url.workspace             = true
 util.workspace            = true
@@ -45,6 +44,9 @@ wasm-encoder.workspace    = true
 wasmparser.workspace      = true
 which.workspace           = true
 ztracing.workspace        = true
+
+[dependencies.language_core]
+workspace = true
 
 [dev-dependencies]
 fs                          = { workspace = true, "features" = ["test-support"] }

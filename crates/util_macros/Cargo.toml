@@ -6,9 +6,6 @@ description       = "Utility macros for Zed"
 license           = "Apache-2.0"
 publish           = false
 
-[features]
-perf-enabled = []
-
 [lib]
 path       = "src/util_macros.rs"
 proc-macro = true

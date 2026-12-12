@@ -1,11 +1,10 @@
-use crate::WebDispatcher;
 use anyhow::{Context as _, anyhow};
 use futures::{AsyncRead, AsyncReadExt as _, FutureExt as _, TryStreamExt as _, channel::oneshot};
-use http_client::{AsyncBody, HttpClient, RedirectPolicy};
+use gpui::SendForegroundExecutor;
+use http_client::{AsyncBody, HttpClient, RedirectPolicy, RequestTimeout};
 use std::{
     io,
     pin::Pin,
-    sync::Arc,
     task::{Context, Poll},
 };
 use wasm_bindgen::JsCast as _;
@@ -18,7 +17,7 @@ extern "C" {
 }
 
 pub struct FetchHttpClient {
-    dispatcher: Arc<WebDispatcher>,
+    foreground_executor: SendForegroundExecutor,
     user_agent: Option<http_client::http::header::HeaderValue>,
     credentials: FetchCredentials,
 }
@@ -36,20 +35,22 @@ pub enum FetchCredentials {
 }
 
 impl FetchHttpClient {
-    pub(crate) fn new(dispatcher: Arc<WebDispatcher>) -> Self {
+    /// Creates a browser Fetch client using the web platform's foreground executor.
+    pub fn new(foreground_executor: SendForegroundExecutor) -> Self {
         Self {
-            dispatcher,
+            foreground_executor,
             user_agent: None,
             credentials: FetchCredentials::default(),
         }
     }
 
-    pub(crate) fn with_user_agent(
-        dispatcher: Arc<WebDispatcher>,
+    /// Creates a browser Fetch client with the given reported user agent.
+    pub fn with_user_agent(
+        foreground_executor: SendForegroundExecutor,
         user_agent: &str,
     ) -> anyhow::Result<Self> {
         Ok(Self {
-            dispatcher,
+            foreground_executor,
             user_agent: Some(http_client::http::header::HeaderValue::from_str(
                 user_agent,
             )?),
@@ -79,20 +80,40 @@ impl HttpClient for FetchHttpClient {
     {
         let (parts, body) = req.into_parts();
         let credentials = self.credentials;
-        let dispatcher = self.dispatcher.clone();
+        let foreground_executor = self.foreground_executor.clone();
 
         Box::pin(async move {
             let body_bytes = read_body_to_bytes(body).await?;
-            let (sender, receiver) = oneshot::channel();
+            let (mut sender, receiver) = oneshot::channel();
 
-            dispatcher.dispatch_function_on_main_thread(move || {
-                wasm_bindgen_futures::spawn_local(async move {
-                    let result = fetch(parts, body_bytes, credentials).await;
-                    if sender.send(result).is_err() {
-                        log::debug!("fetch response receiver was dropped");
-                    }
-                });
-            });
+            foreground_executor
+                .spawn(async move {
+                    wasm_bindgen_futures::spawn_local(async move {
+                        let result = match web_sys::AbortController::new() {
+                            Ok(controller) => {
+                                let fetching =
+                                    fetch(parts, body_bytes, credentials, controller.signal())
+                                        .fuse();
+                                let canceled = sender.cancellation().fuse();
+                                futures::pin_mut!(fetching, canceled);
+                                futures::select_biased! {
+                                    () = canceled => {
+                                        controller.abort();
+                                        return;
+                                    }
+                                    result = fetching => result,
+                                }
+                            }
+                            Err(error) => {
+                                Err(anyhow!("failed to create fetch AbortController: {error:?}"))
+                            }
+                        };
+                        if sender.send(result).is_err() {
+                            log::debug!("fetch response receiver was dropped");
+                        }
+                    });
+                })
+                .detach();
 
             receiver.await.context("browser fetch task was canceled")?
         })
@@ -103,6 +124,7 @@ async fn fetch(
     parts: http_client::http::request::Parts,
     body_bytes: Option<Vec<u8>>,
     credentials: FetchCredentials,
+    cancel_signal: web_sys::AbortSignal,
 ) -> anyhow::Result<http_client::http::Response<AsyncBody>> {
     let init = web_sys::RequestInit::new();
     init.set_method(parts.method.as_str());
@@ -122,6 +144,16 @@ async fn fetch(
             }
         }
     }
+
+    let signal = match parts.extensions.get::<RequestTimeout>() {
+        Some(RequestTimeout(timeout)) => {
+            let milliseconds = (timeout.as_millis() as f64).min(js_sys::Number::MAX_SAFE_INTEGER);
+            let timeout_signal = web_sys::AbortSignal::timeout_with_f64(milliseconds);
+            web_sys::AbortSignal::any(&js_sys::Array::of2(&cancel_signal, &timeout_signal))
+        }
+        None => cancel_signal,
+    };
+    init.set_signal(Some(&signal));
 
     if let Some(ref bytes) = body_bytes {
         let uint8array = js_sys::Uint8Array::from(bytes.as_slice());
@@ -185,7 +217,7 @@ async fn fetch(
                 .map_err(|error| {
                     anyhow!("response body reader has an unexpected type: {error:?}")
                 })?;
-            AsyncBody::from_reader(ReadableStreamBody::new(reader))
+            AsyncBody::from_reader(ReadableStreamBody::new(reader, (request, signal)))
         }
         None => AsyncBody::empty(),
     };
@@ -215,7 +247,10 @@ struct ReadableStreamBody {
 }
 
 impl ReadableStreamBody {
-    fn new(reader: web_sys::ReadableStreamDefaultReader) -> Self {
+    fn new(
+        reader: web_sys::ReadableStreamDefaultReader,
+        abort_sources: (web_sys::Request, web_sys::AbortSignal),
+    ) -> Self {
         // The pump runs on the browser main thread while a worker may read the
         // body. futures::mpsc's internal mutex can park the main thread.
         let (chunks_sender, chunks_receiver) =
@@ -223,6 +258,7 @@ impl ReadableStreamBody {
         let (cancellation, cancellation_receiver) = oneshot::channel();
         wasm_bindgen_futures::spawn_local(pump_response_body(
             reader,
+            abort_sources,
             chunks_sender,
             cancellation_receiver,
         ));
@@ -245,6 +281,10 @@ impl AsyncRead for ReadableStreamBody {
 
 async fn pump_response_body(
     reader: web_sys::ReadableStreamDefaultReader,
+    // WebKit stops applying a timeout to the response body once the `Request`
+    // or the signal it was built with is garbage collected, so both are held
+    // until the body ends.
+    (_request, signal): (web_sys::Request, web_sys::AbortSignal),
     chunks: async_channel::Sender<io::Result<Vec<u8>>>,
     cancellation: oneshot::Receiver<()>,
 ) {
@@ -263,7 +303,16 @@ async fn pump_response_body(
         };
 
         let chunk = result
-            .map_err(|error| io::Error::other(format!("response stream failed: {error:?}")))
+            .map_err(|error| {
+                // WebKit fails the read with a generic `AbortError` even when
+                // the signal aborted for another reason, such as a timeout.
+                let error = if signal.aborted() {
+                    signal.reason()
+                } else {
+                    error
+                };
+                io::Error::other(format!("response stream failed: {error:?}"))
+            })
             .and_then(response_chunk);
         match chunk {
             Ok(Some(chunk)) => {

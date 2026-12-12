@@ -21,7 +21,7 @@ const NPM_PACKAGE: &str = "npm:npm@10.9.4/npm";
 #[derive(Clone, Debug)]
 pub(super) struct DenoRuntime {
     deno: PathBuf,
-    node: PathBuf,
+    pub(super) node: std::sync::Arc<Path>,
     scratch_dir: PathBuf,
 }
 
@@ -69,7 +69,7 @@ impl DenoRuntime {
         validate_adapter_versions(&output.stdout, &version)?;
         Ok(Self {
             deno,
-            node,
+            node: node.into(),
             scratch_dir,
         })
     }
@@ -138,11 +138,7 @@ impl NodeRuntimeTrait for DenoRuntime {
     }
 
     fn binary_path(&self) -> Result<PathBuf> {
-        Ok(self.node.clone())
-    }
-
-    fn node_adapter_path(&self) -> Option<&Path> {
-        Some(&self.node)
+        Ok(self.node.to_path_buf())
     }
 
     async fn run_npm_subcommand(
@@ -176,6 +172,7 @@ impl NodeRuntimeTrait for DenoRuntime {
         subcommand: &str,
         args: &[&str],
     ) -> Result<NpmCommand> {
+        let directory = crate::npm_command_directory(prefix_dir, &self.scratch_dir).await?;
         let mut command_args = [
             "run",
             "-A",
@@ -188,7 +185,7 @@ impl NodeRuntimeTrait for DenoRuntime {
         .to_vec();
         command_args.extend(build_npm_command_args(
             None,
-            prefix_dir,
+            Some(&directory),
             &self.scratch_dir.join("npm-cache"),
             None,
             None,
@@ -197,6 +194,7 @@ impl NodeRuntimeTrait for DenoRuntime {
             args,
         ));
         Ok(NpmCommand {
+            current_dir: directory,
             path: self.deno.clone(),
             args: command_args,
             env: deno_npm_environment(&self.node, proxy),
@@ -262,7 +260,7 @@ mod tests {
         smol::block_on(async {
             let runtime = DenoRuntime {
                 deno: PathBuf::from("deno"),
-                node: PathBuf::from("adapter/node"),
+                node: PathBuf::from("adapter/node").into(),
                 scratch_dir: PathBuf::from("runtime"),
             };
             let proxy = Url::parse("http://localhost:8080")?;

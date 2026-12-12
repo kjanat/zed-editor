@@ -35,11 +35,19 @@ To focus the sidebar without toggling it, use {#kb
 multi_workspace::FocusWorkspaceSidebar}. To search your threads, press {#kb
 agents_sidebar::FocusSidebarFilter} while the sidebar is focused.
 
-To change the sidebar’s position, open the Settings Editor and search for “Threads Sidebar Position”, which writes `agent.threads_sidebar.position`. To change its default width, search for “Threads Sidebar Default Width”. See [`agent.threads_sidebar.default_width`](../reference/all-settings.md#agent-threads-sidebar-default-width) for values and a configuration example.
+To change the sidebar’s position, open the Settings Editor and search for
+“Threads Sidebar Position”, which writes `agent.threads_sidebar.position`. To
+change its default width, search for “Threads Sidebar Default Width”. See
+[`agent.threads_sidebar.default_width`](../reference/all-settings.md#agent-threads-sidebar-default-width)
+for values and a configuration example.
 
-Drag the divider to resize the sidebar. Changing the default width updates even a manually resized sidebar. Double-click the divider to return to the configured width.
+Drag the divider to resize the sidebar. Changing the default width updates even
+a manually resized sidebar. Double-click the divider to return to the configured
+width.
 
-The “Threads Sidebar Auto Open” setting controls whether opening a folder in an existing window opens the sidebar. Its JSON key is `agent.threads_sidebar.auto_open`.
+The “Threads Sidebar Auto Open” setting controls whether opening a folder in an
+existing window opens the sidebar. Its JSON key is
+`agent.threads_sidebar.auto_open`.
 
 ### Switching Threads {#switching-threads}
 
@@ -48,8 +56,10 @@ that thread's conversation.
 
 For quick switching without opening the sidebar, use the thread switcher: press
 {#kb agents_sidebar::ToggleThreadSwitcher} to cycle forward through recent
-threads, or hold `Shift` while pressing that binding to go backward. This works
-from both the Agent Panel and the Threads Sidebar.
+threads, or hold `Shift` while pressing that binding to go backward. While the
+switcher is open, `Ctrl+Down` and `Ctrl+Up` also move the selection one thread
+at a time, as do the arrow keys when no modifier is held. This works from both
+the Agent Panel and the Threads Sidebar.
 
 ### Thread History {#threads-history}
 

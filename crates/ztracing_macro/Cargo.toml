@@ -9,3 +9,6 @@ publish.workspace = true
 doctest    = false
 proc-macro = true
 test       = false
+
+[lints]
+workspace = true

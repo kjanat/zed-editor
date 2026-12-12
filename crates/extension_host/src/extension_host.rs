@@ -43,7 +43,6 @@ use language::{
     LanguageConfig, LanguageMatcher, LanguageName, LanguageQueries, LoadedLanguage, QueryFile,
     QueryFileContents, QueryFiles, Rope,
 };
-use node_runtime::NodeRuntime;
 use project::{ContextProviderWithTasks, Project};
 use release_channel::ReleaseChannel;
 use remote::{ConnectionState, RemoteClient, RemoteClientEvent};
@@ -876,7 +875,7 @@ async fn manifest_with_defaults(
     mut manifest: ExtensionManifest,
 ) -> Result<ExtensionManifest> {
     let declared = manifest.clone();
-    extension::extension_builder::populate_defaults(&mut manifest, directory, fs.clone()).await?;
+    manifest.populate_defaults(directory, fs.clone()).await?;
     // Legacy defaults clear declarations; retain them so missing explicit resources still fail.
     if manifest.schema_version.is_v0() {
         for path in declared.languages {
@@ -1235,7 +1234,7 @@ pub fn init(
     extension_host_proxy: Arc<ExtensionHostProxy>,
     fs: Arc<dyn Fs>,
     client: Arc<Client>,
-    node_runtime: NodeRuntime,
+    managed_resources: Entity<managed_resources::ManagedResourceStore>,
     cx: &mut App,
 ) {
     let store = cx.new(move |cx| {
@@ -1247,7 +1246,7 @@ pub fn init(
             client.http_client(),
             client.http_client(),
             Some(client.telemetry().clone()),
-            node_runtime,
+            managed_resources,
             cx,
         )
     });
@@ -1346,7 +1345,7 @@ impl ExtensionStore {
         http_client: Arc<HttpClientWithUrl>,
         builder_client: Arc<dyn HttpClient>,
         telemetry: Option<Arc<Telemetry>>,
-        node_runtime: NodeRuntime,
+        managed_resources: Entity<managed_resources::ManagedResourceStore>,
         cx: &mut Context<Self>,
     ) -> Self {
         let work_dir = extensions_dir.join("work");
@@ -1391,7 +1390,7 @@ impl ExtensionStore {
             wasm_host: WasmHost::new(
                 fs.clone(),
                 http_client.clone(),
-                node_runtime,
+                managed_resources,
                 extension_host_proxy,
                 work_dir,
                 cx,
@@ -3351,24 +3350,7 @@ impl ExtensionStore {
         self.proxy.remove_user_themes(themes_to_remove);
         self.proxy.remove_icon_themes(icon_themes_to_remove);
         self.proxy
-            .remove_languages(&languages_to_remove, &extensions_to_unload);
-        for name in &languages_to_remove {
-            self.registered_languages.remove(name);
-        }
-
-        // Remove semantic token rules for languages being unloaded.
-        let semantic_token_rules_to_remove = languages_to_remove
-            .iter()
-            .filter(|language| !self.proxy.is_language_registered(language))
-            .chain(languages_to_readd.iter().map(|(name, _)| name))
-            .collect::<Vec<_>>();
-        if !semantic_token_rules_to_remove.is_empty() {
-            SettingsStore::update_global(cx, |store, _| {
-                for language in semantic_token_rules_to_remove {
-                    store.remove_language_semantic_token_rules(language.as_ref());
-                }
-            });
-        }
+            .update_languages(&[], &extensions_to_unload, Vec::new());
 
         let mut grammars_to_add = Vec::new();
         let mut themes_to_add = Vec::new();
@@ -3427,45 +3409,86 @@ impl ExtensionStore {
             .languages
             .iter()
             .filter(|(_, entry)| extensions_to_load.contains(&entry.extension))
-            .map(|(name, entry)| (name.clone(), entry.clone()))
-            .chain(languages_to_readd)
+            .chain(languages_to_readd.iter().map(|(name, entry)| (name, entry)))
+            .map(|(name, entry)| {
+                let mut language_path = self.installed_dir.clone();
+                language_path.extend([Path::new(entry.extension.as_ref()), entry.path.as_path()]);
+                (name, entry, language_path)
+            })
             .collect::<Vec<_>>();
-        let mut semantic_token_rules_paths: Vec<(LanguageName, PathBuf)> = Vec::new();
-        for (language_name, language) in languages_to_add {
-            let mut language_path = self.installed_dir.clone();
-            language_path.extend([
-                Path::new(language.extension.as_ref()),
-                language.path.as_path(),
-            ]);
-            let rules_path = language_path.join(SemanticTokenRules::FILE_NAME);
-
-            let registered = self.proxy.register_language(
-                language.extension.clone(),
-                language_name.clone(),
-                language.grammar.clone(),
-                language.matcher.clone(),
-                language.hidden,
-                Arc::new({
-                    let fs = self.fs.clone();
-                    let query_files = language.query_files;
-                    move || {
-                        let fs = fs.clone();
+        let registrations = languages_to_add
+            .iter()
+            .map(
+                |(name, entry, language_path)| language::LanguageRegistration {
+                    extension_id: entry.extension.clone(),
+                    name: (*name).clone(),
+                    grammar_name: entry.grammar.clone(),
+                    matcher: entry.matcher.clone(),
+                    hidden: entry.hidden,
+                    load: Arc::new({
+                        let fs = self.fs.clone();
                         let language_path = language_path.clone();
-                        async move { load_plugin_language(fs, &language_path, query_files).await }
-                            .boxed()
-                    }
-                }),
-            );
-            if !registered {
-                continue;
-            }
-
-            self.registered_languages
-                .insert(language_name.clone(), language.extension.clone());
-
-            semantic_token_rules_paths.push((language_name, rules_path));
+                        let query_files = entry.query_files;
+                        move || {
+                            let fs = fs.clone();
+                            let language_path = language_path.clone();
+                            async move {
+                                    load_plugin_language(fs, &language_path, query_files).await
+                                }
+                                .boxed()
+                        }
+                    }),
+                },
+            )
+            .collect();
+        let update = self
+            .proxy
+            .update_languages(&languages_to_remove, &[], registrations);
+        debug_assert_eq!(update.registrations().len(), languages_to_add.len());
+        for name in &languages_to_remove {
+            self.registered_languages.remove(name);
         }
-
+        for ((name, entry, _), status) in languages_to_add.iter().zip(update.registrations()) {
+            if status.is_registered() {
+                self.registered_languages
+                    .insert((*name).clone(), entry.extension.clone());
+            } else {
+                self.registered_languages.remove(*name);
+            }
+        }
+        let readded_statuses = update.registrations().iter().skip(
+            languages_to_add
+                .len()
+                .saturating_sub(languages_to_readd.len()),
+        );
+        let semantic_token_rules_paths = languages_to_add
+            .into_iter()
+            .zip(update.registrations())
+            .filter(|(_, status)| status.is_registered())
+            .map(|((name, _, mut rules_path), _)| {
+                rules_path.push(SemanticTokenRules::FILE_NAME);
+                (name.clone(), rules_path)
+            })
+            .collect::<Vec<_>>();
+        // Rejected re-additions are shadowed by a native language whose rules must survive.
+        let mut semantic_token_rules_to_remove = update
+            .removed()
+            .iter()
+            .chain(
+                languages_to_readd
+                    .iter()
+                    .zip(readded_statuses)
+                    .filter(|(_, status)| status.is_registered())
+                    .map(|((name, _), _)| name),
+            )
+            .peekable();
+        if semantic_token_rules_to_remove.peek().is_some() {
+            SettingsStore::update_global(cx, |store, _cx| {
+                for language in semantic_token_rules_to_remove {
+                    store.remove_language_semantic_token_rules(language.as_ref());
+                }
+            });
+        }
         let fs = self.fs.clone();
         let wasm_host = self.wasm_host.clone();
         let root_dir = self.installed_dir.clone();
@@ -3545,7 +3568,7 @@ impl ExtensionStore {
                 this.update(cx, |_, cx| {
                     SettingsStore::update_global(cx, |store, _| {
                         for (language_name, rules) in semantic_token_rules_to_add {
-                            store.set_language_semantic_token_rules(language_name.0.clone(), rules);
+                            store.set_language_semantic_token_rules(language_name.0, rules);
                         }
                     })
                 })
@@ -3597,7 +3620,7 @@ impl ExtensionStore {
                             this.proxy.register_language_server(
                                 extension.clone(),
                                 language_server_id.clone(),
-                                language.clone(),
+                                language,
                             );
                         }
                     }
@@ -4191,6 +4214,12 @@ impl ExtensionStore {
     ) -> Result<()> {
         static UPLOAD_NONCE: AtomicU64 = AtomicU64::new(0);
 
+        anyhow::ensure!(
+            !path_style.has_root(Path::new(&missing_extension.id)),
+            "extension id must not be rooted: {:?}",
+            missing_extension.id
+        );
+
         if !already_prepared {
             this.update(cx, |this, cx| {
                 this.prepare_remote_extension(
@@ -4215,11 +4244,8 @@ impl ExtensionStore {
         let dest_dir = RemotePathBuf::new(
             path_style
                 .join(remote_tmp_dir, &upload_name)
-                .with_context(|| {
-                    format!(
-                        "failed to construct destination path: {remote_tmp_dir:?}, {upload_name:?}"
-                    )
-                })?,
+                .to_string_lossy()
+                .into_owned(),
             path_style,
         );
         log::info!(

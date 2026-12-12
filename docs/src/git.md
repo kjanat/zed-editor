@@ -289,7 +289,8 @@ task without stashing, rebuilding, or disturbing the files in your main
 checkout.
 
 Open the worktree picker from the title bar, next to the project picker, or by
-running {#action git::Worktree}. From the picker, you can:
+running {#action git::Worktree}. Search by worktree name or checked-out branch
+name to find an existing worktree. From the picker, you can:
 
 - Create a new linked worktree either from the current branch or default branch
 - Type a name to create a named worktree or let Zed automatically pick one for

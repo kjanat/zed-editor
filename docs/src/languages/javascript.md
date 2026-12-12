@@ -7,19 +7,16 @@ description: "Configure JavaScript language support in Zed, including language s
 
 JavaScript support is available natively in Zed.
 
-- Tree-sitter:
-  [tree-sitter/tree-sitter-javascript](https://github.com/tree-sitter/tree-sitter-javascript)
+- Tree-sitter: [tree-sitter/tree-sitter-javascript](https://github.com/tree-sitter/tree-sitter-javascript)
 - Language Server: [yioneko/vtsls](https://github.com/yioneko/vtsls)
-- Alternate Language Server:
-  [typescript-language-server/typescript-language-server](https://github.com/typescript-language-server/typescript-language-server)
+- Alternate Language Server: [typescript-language-server/typescript-language-server](https://github.com/typescript-language-server/typescript-language-server)
 - Debug Adapter: [vscode-js-debug](https://github.com/microsoft/vscode-js-debug)
 
 ## Code formatting
 
 Formatting on save is disabled by default for JavaScript.
 
-To turn `format-on-save` on, you can enable the setting globally or for
-`JavaScript` or `TypeScript` specifically.
+To turn `format-on-save` on, you can enable the setting globally or for `JavaScript` or `TypeScript` specifically.
 
 ```json [settings]
 {
@@ -34,16 +31,13 @@ To turn `format-on-save` on, you can enable the setting globally or for
 }
 ```
 
-Many JavaScript projects use command-line code-formatting tools, such as
-[Prettier](https://prettier.io/). You can use one of these tools by specifying
-an *external* code formatter for JavaScript in your settings. See
-[the configuration docs](../reference/all-settings.md) for more information.
+Many JavaScript projects use command-line code-formatting tools, such as [Prettier](https://prettier.io/).
+You can use one of these tools by specifying an *external* code formatter for JavaScript in your settings.
+See [the configuration docs](../reference/all-settings.md) for more information.
 
-For example, if you have Prettier installed and on your `PATH`, you can use it
-to format JavaScript files.
+For example, if you have Prettier installed and on your `PATH`, you can use it to format JavaScript files.
 
-Configure formatting in Settings ({#kb zed::OpenSettings}) under Languages >
-JavaScript, or add to your settings file:
+Configure formatting in Settings ({#kb zed::OpenSettings}) under Languages > JavaScript, or add to your settings file:
 
 ```json [settings]
 {
@@ -64,23 +58,18 @@ JavaScript, or add to your settings file:
 
 Zed supports JSX syntax highlighting out of the box.
 
-In JSX strings, the [`tailwindcss-language-server`](./tailwindcss.md) is used to
-provide autocompletion for Tailwind CSS classes.
+In JSX strings, the [`tailwindcss-language-server`](./tailwindcss.md) is used to provide autocompletion for Tailwind CSS classes.
 
 ## JSDoc
 
-Zed supports JSDoc syntax in JavaScript and TypeScript comments that match the
-JSDoc syntax. Zed uses
-[tree-sitter/tree-sitter-jsdoc](https://github.com/tree-sitter/tree-sitter-jsdoc)
-for parsing and highlighting JSDoc.
+Zed supports JSDoc syntax in JavaScript and TypeScript comments that match the JSDoc syntax.
+Zed uses [tree-sitter/tree-sitter-jsdoc](https://github.com/tree-sitter/tree-sitter-jsdoc) for parsing and highlighting JSDoc.
 
 ## ESLint
 
-You can configure Zed to format code using `eslint --fix` by running the ESLint
-code action when formatting.
+You can configure Zed to format code using `eslint --fix` by running the ESLint code action when formatting.
 
-Configure code actions on format in Settings ({#kb zed::OpenSettings}) under
-Languages > JavaScript, or add to your settings file:
+Configure code actions on format in Settings ({#kb zed::OpenSettings}) under Languages > JavaScript, or add to your settings file:
 
 ```json [settings]
 {
@@ -117,16 +106,14 @@ You can also only execute a single ESLint rule when using `fixAll`:
 }
 ```
 
-> **Note:** the other formatter you have configured will still run, after
-> ESLint. So if your language server or Prettier configuration doesn't format
-> according to ESLint's rules, then they will overwrite what ESLint fixed and
-> you end up with errors.
+> **Note:** the other formatter you have configured will still run, after ESLint.
+> So if your language server or Prettier configuration doesn't format according to
+> ESLint's rules, then they will overwrite what ESLint fixed and you end up with
+> errors.
 
-If you **only** want to run ESLint on save, you can configure code actions as
-the formatter.
+If you **only** want to run ESLint on save, you can configure code actions as the formatter.
 
-Configure in Settings ({#kb zed::OpenSettings}) under Languages > JavaScript, or
-add to your settings file:
+Configure in Settings ({#kb zed::OpenSettings}) under Languages > JavaScript, or add to your settings file:
 
 ```json [settings]
 {
@@ -216,10 +203,7 @@ You can configure ESLint's `workingDirectory` setting:
 
 ## Using the Tailwind CSS Language Server with JavaScript
 
-To get all the features (autocomplete, linting, etc.) from the
-[Tailwind CSS language server](https://github.com/tailwindlabs/tailwindcss-intellisense/tree/HEAD/packages/tailwindcss-language-server#readme)
-in vanilla JavaScript files (`.js`), you can customize the `classRegex` field
-under it in your `settings.json`:
+To get all the features (autocomplete, linting, etc.) from the [Tailwind CSS language server](https://github.com/tailwindlabs/tailwindcss-intellisense/tree/HEAD/packages/tailwindcss-language-server#readme) in vanilla JavaScript files (`.js`), you can customize the `classRegex` field under it in your `settings.json`:
 
 ```json [settings]
 {
@@ -251,31 +235,21 @@ Zed supports debugging JavaScript code out of the box with `vscode-js-debug`.
 The following can be debugged without writing additional configuration:
 
 - Tasks from `package.json`
-- Tests written using several popular frameworks (Jest, Mocha, Vitest, Jasmine,
-  Bun, Node)
+- Tests written using several popular frameworks (Jest, Mocha, Vitest, Jasmine, Node)
 
-Run {#action debugger::Start} ({#kb debugger::Start}) to see a contextual list
-of these predefined [debug tasks](../debugger.md).
+Run {#action debugger::Start} ({#kb debugger::Start}) to see a contextual list of these predefined [debug tasks](../debugger.md).
 
-> **Note:** Bun test is automatically detected when `@types/bun` is present in
-> `package.json`.
+> **Note:** Bun test is automatically detected when `@types/bun` is present in `package.json`. Detected Bun tests can be run as tasks but not debugged, because `vscode-js-debug` does not support the WebKit Inspector Protocol that Bun uses.
 
-> **Note:** Node test is automatically detected when `@types/node` is present in
-> `package.json` (requires Node.js 20+).
+> **Note:** Node test is automatically detected when `@types/node` is present in `package.json` (requires Node.js 20+).
 
-As for all languages, configurations from `.vscode/launch.json` are also
-available for debugging in Zed.
+As for all languages, configurations from `.vscode/launch.json` are also available for debugging in Zed.
 
-If your use-case isn't covered by any of these, you can take full control by
-adding debug configurations to `.zed/debug.json`. See below for example
-configurations.
+If your use-case isn't covered by any of these, you can take full control by adding debug configurations to `.zed/debug.json`. See below for example configurations.
 
 ### Configuring JavaScript debug tasks
 
-JavaScript debugging is more complicated than other languages because there are
-two different environments: Node.js and the browser. `vscode-js-debug` exposes a
-`type` field, that you can use to specify the environment, either `node` or
-`chrome`.
+JavaScript debugging is more complicated than other languages because there are two different environments: Node.js and the browser. `vscode-js-debug` exposes a `type` field, that you can use to specify the environment, either `node` or `chrome`.
 
 - [vscode-js-debug configuration documentation](https://github.com/microsoft/vscode-js-debug/blob/main/OPTIONS.md)
 
@@ -313,6 +287,5 @@ two different environments: Node.js and the browser. `vscode-js-debug` exposes a
 
 ## See also
 
-- [Yarn documentation](./yarn.md) for a walkthrough of configuring your project
-  to use Yarn.
+- [Yarn documentation](./yarn.md) for a walkthrough of configuring your project to use Yarn.
 - [TypeScript documentation](./typescript.md)

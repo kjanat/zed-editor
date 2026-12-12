@@ -15,7 +15,7 @@ use lsp::{
 };
 
 use crate::lsp_store::{
-    LanguageServerState, LspStore, RenamePathsWatchedForServer,
+    CompiledDocumentSelector, LanguageServerState, LspStore, RenamePathsWatchedForServer,
     completion_trigger_characters_for_buffer, lsp_workspace_diagnostics_refresh,
 };
 
@@ -55,7 +55,7 @@ impl CapabilityRegistrationChange {
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct DynamicTextDocumentRegistration {
-    pub(super) document_selector: Option<lsp::DocumentSelector>,
+    pub(super) document_selector: Option<CompiledDocumentSelector>,
     pub(super) server_capabilities: lsp::ServerCapabilities,
 }
 
@@ -65,7 +65,6 @@ pub(super) type TextDocumentRegistrations =
 #[derive(Default, Debug)]
 pub(super) struct DynamicRegistrations {
     pub(super) did_change_watched_files: HashSet<String>,
-    pub(super) did_save: IndexMap<String, lsp::TextDocumentSaveRegistrationOptions>,
     pub(super) text_documents: TextDocumentRegistrations,
     workspace_folders: CapabilityRegistrations<lsp::WorkspaceFoldersServerCapabilities>,
     workspace_symbol: CapabilityRegistrations<OneOf<bool, lsp::WorkspaceSymbolOptions>>,
@@ -74,41 +73,6 @@ pub(super) struct DynamicRegistrations {
 }
 
 impl LspStore {
-    fn refresh_save_capability(&mut self, server: &LanguageServer, cx: &mut Context<Self>) {
-        let Some(local) = self.as_local() else { return };
-        // ServerCapabilities can represent only one save option, so the newest
-        // registration supplies metadata without revoking other subscriptions.
-        // on_buffer_saved evaluates static and dynamic subscriptions per document
-        // and combines their matching includeText requirements.
-        let save = local
-            .language_server_dynamic_registrations
-            .get(&server.server_id())
-            .and_then(|registrations| registrations.did_save.last())
-            .map(|(_, options)| {
-                TextDocumentSyncSaveOptions::SaveOptions(lsp::SaveOptions {
-                    include_text: options.include_text,
-                })
-            })
-            .or_else(|| {
-                match local
-                    .initial_server_capabilities
-                    .get(&server.server_id())?
-                    .text_document_sync
-                    .as_ref()?
-                {
-                    lsp::TextDocumentSyncCapability::Options(options) => options.save.clone(),
-                    lsp::TextDocumentSyncCapability::Kind(_) => None,
-                }
-            });
-        server.update_capabilities(|capabilities| {
-            let mut options = take_text_document_sync_options(capabilities);
-            options.save = save;
-            capabilities.text_document_sync =
-                Some(lsp::TextDocumentSyncCapability::Options(options));
-        });
-        self.notify_server_capabilities_updated(server, cx);
-    }
-
     fn register_dynamic_text_document_capability<T: Clone + PartialEq>(
         &mut self,
         server: &LanguageServer,
@@ -119,6 +83,9 @@ impl LspStore {
         cx: &mut Context<Self>,
         capability_of: impl Fn(&mut lsp::ServerCapabilities) -> &mut Option<T>,
     ) -> anyhow::Result<CapabilityRegistrationChange> {
+        let document_selector = document_selector
+            .map(CompiledDocumentSelector::new)
+            .transpose()?;
         let server_id = server.server_id();
         let local = self
             .as_local_mut()
@@ -252,6 +219,116 @@ impl LspStore {
             text_document_registration_changed: applicable_set_changed,
             registration_changed: true,
         }))
+    }
+
+    /// `didChange` and `didSave` registrations both carry their options in
+    /// `textDocumentSync`, so they cannot share the per-field bookkeeping of
+    /// [`Self::register_dynamic_text_document_capability`].
+    fn register_dynamic_text_document_sync(
+        &mut self,
+        server: &LanguageServer,
+        method: &str,
+        registration_id: String,
+        document_selector: Option<lsp::DocumentSelector>,
+        sync_options: lsp::TextDocumentSyncOptions,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        let document_selector = document_selector
+            .map(CompiledDocumentSelector::new)
+            .transpose()?;
+        let local = self
+            .as_local_mut()
+            .context("Expected LSP Store to be local")?;
+        local
+            .language_server_dynamic_registrations
+            .entry(server.server_id())
+            .or_default()
+            .text_documents
+            .entry(method.to_owned())
+            .or_default()
+            .insert(
+                registration_id,
+                DynamicTextDocumentRegistration {
+                    document_selector,
+                    server_capabilities: lsp::ServerCapabilities {
+                        text_document_sync: Some(lsp::TextDocumentSyncCapability::Options(
+                            sync_options,
+                        )),
+                        ..lsp::ServerCapabilities::default()
+                    },
+                },
+            );
+        self.mirror_dynamic_text_document_sync(server, cx)
+    }
+
+    fn unregister_dynamic_text_document_sync(
+        &mut self,
+        server: &LanguageServer,
+        unregistration: &lsp::Unregistration,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        let local = self
+            .as_local_mut()
+            .context("Expected LSP Store to be local")?;
+        let removed = local
+            .language_server_dynamic_registrations
+            .get_mut(&server.server_id())
+            .and_then(|registrations| registrations.text_documents.get_mut(&unregistration.method))
+            .and_then(|registrations| registrations.shift_remove(&unregistration.id));
+        if removed.is_none() {
+            log::warn!(
+                "Attempted to unregister non-existent {} registration with ID {}",
+                unregistration.method,
+                unregistration.id
+            );
+            return Ok(());
+        }
+        self.mirror_dynamic_text_document_sync(server, cx)
+    }
+
+    /// Mirrors the most recent `didChange` and `didSave` registrations (or the static
+    /// options, without any) into the server's merged capabilities, for consumers that
+    /// cannot evaluate document selectors.
+    fn mirror_dynamic_text_document_sync(
+        &mut self,
+        server: &LanguageServer,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        let server_id = server.server_id();
+        let local = self.as_local().context("Expected LSP Store to be local")?;
+        let mut initial_capabilities = local
+            .initial_server_capabilities
+            .get(&server_id)
+            .cloned()
+            .unwrap_or_default();
+        let mut sync_options = take_text_document_sync_options(&mut initial_capabilities);
+        let text_document_registrations = local
+            .language_server_dynamic_registrations
+            .get(&server_id)
+            .map(|registrations| &registrations.text_documents);
+        let latest_sync_options = |method: &str| {
+            let (_, registration) = text_document_registrations?.get(method)?.last()?;
+            match registration
+                .server_capabilities
+                .text_document_sync
+                .as_ref()?
+            {
+                lsp::TextDocumentSyncCapability::Options(options) => Some(options.clone()),
+                lsp::TextDocumentSyncCapability::Kind(_) => None,
+            }
+        };
+        if let Some(options) = latest_sync_options("textDocument/didChange") {
+            sync_options.change = options.change;
+        }
+        if let Some(options) = latest_sync_options("textDocument/didSave") {
+            sync_options.save = options.save;
+        }
+        server.update_capabilities(|capabilities| {
+            capabilities.text_document_sync =
+                Some(lsp::TextDocumentSyncCapability::Options(sync_options));
+        });
+        self.notify_server_capabilities_updated(server, cx);
+        Ok(())
     }
 
     /// Returns `true` when the registration changed the server's active capability value:
@@ -405,7 +482,7 @@ impl LspStore {
         for handle in buffers_with_language_server {
             handle.update(cx, |buffer, cx| {
                 let triggers =
-                    completion_trigger_characters_for_buffer(local, server_id, adapter, buffer);
+                    completion_trigger_characters_for_buffer(local, server_id, adapter, buffer, cx);
                 buffer.set_completion_triggers(server_id, triggers, cx);
             });
         }
@@ -420,7 +497,7 @@ impl LspStore {
         let server = self
             .language_server_for_id(server_id)
             .with_context(|| format!("no server {server_id} found"))?;
-        for reg in params.registrations {
+        let mut register_capability = |reg: lsp::Registration| -> Result<()> {
             match reg.method.as_str() {
                 "workspace/didChangeWatchedFiles" => {
                     if let Some(options) = reg.register_options {
@@ -736,36 +813,49 @@ impl LspStore {
                     }
                 }
                 "textDocument/didChange" => {
+                    let document_selector =
+                        parse_text_document_registration(reg.register_options.as_ref())?;
                     if let Some(sync_kind) = reg
                         .register_options
                         .and_then(|opts| opts.get("syncKind").cloned())
                         .map(serde_json::from_value::<lsp::TextDocumentSyncKind>)
                         .transpose()?
                     {
-                        server.update_capabilities(|capabilities| {
-                            let mut sync_options = take_text_document_sync_options(capabilities);
-                            sync_options.change = Some(sync_kind);
-                            capabilities.text_document_sync =
-                                Some(lsp::TextDocumentSyncCapability::Options(sync_options));
-                        });
-                        self.notify_server_capabilities_updated(&server, cx);
+                        self.register_dynamic_text_document_sync(
+                            &server,
+                            &reg.method,
+                            reg.id,
+                            document_selector,
+                            lsp::TextDocumentSyncOptions {
+                                change: Some(sync_kind),
+                                ..lsp::TextDocumentSyncOptions::default()
+                            },
+                            cx,
+                        )?;
                     }
                 }
                 "textDocument/didSave" => {
-                    let options = serde_json::from_value::<lsp::TextDocumentSaveRegistrationOptions>(
-                        reg.register_options
-                            .unwrap_or_else(|| serde_json::json!({})),
+                    let document_selector =
+                        parse_text_document_registration(reg.register_options.as_ref())?;
+                    let include_text = reg
+                        .register_options
+                        .and_then(|opts| opts.get("includeText").cloned())
+                        .map(serde_json::from_value::<Option<bool>>)
+                        .transpose()?
+                        .flatten();
+                    self.register_dynamic_text_document_sync(
+                        &server,
+                        &reg.method,
+                        reg.id,
+                        document_selector,
+                        lsp::TextDocumentSyncOptions {
+                            save: Some(TextDocumentSyncSaveOptions::SaveOptions(
+                                lsp::SaveOptions { include_text },
+                            )),
+                            ..lsp::TextDocumentSyncOptions::default()
+                        },
+                        cx,
                     )?;
-                    let local = self.as_local_mut().context("Expected local LSP store")?;
-                    let registrations = &mut local
-                        .language_server_dynamic_registrations
-                        .entry(server_id)
-                        .or_default()
-                        .did_save;
-                    if registrations.insert(reg.id.clone(), options).is_some() {
-                        log::warn!("Replacing duplicate didSave registration {}", reg.id);
-                    }
-                    self.refresh_save_capability(&server, cx);
                 }
                 "textDocument/codeLens" => {
                     let document_selector =
@@ -951,6 +1041,26 @@ impl LspStore {
                 }
                 _ => log::warn!("unhandled capability registration: {reg:?}"),
             }
+            Ok(())
+        };
+
+        // Keep valid siblings even when a batch is partially invalid, but report its failures
+        // to the server rather than acknowledging the whole batch as successful.
+        let mut registration_errors = Vec::new();
+        for registration in params.registrations {
+            let method = registration.method.clone();
+            let registration_id = registration.id.clone();
+            if let Err(error) = register_capability(registration) {
+                registration_errors.push(format!(
+                    "server {server_id}, method {method}, registration {registration_id:?}: {error:#}"
+                ));
+            }
+        }
+        if !registration_errors.is_empty() {
+            anyhow::bail!(
+                "Failed to register server capabilities:\n{}",
+                registration_errors.join("\n")
+            );
         }
 
         Ok(())
@@ -1144,24 +1254,8 @@ impl LspStore {
                         self.refresh_semantic_tokens(server_id, cx);
                     }
                 }
-                "textDocument/didChange" => {
-                    server.update_capabilities(|capabilities| {
-                        let mut sync_options = take_text_document_sync_options(capabilities);
-                        sync_options.change = None;
-                        capabilities.text_document_sync =
-                            Some(lsp::TextDocumentSyncCapability::Options(sync_options));
-                    });
-                    self.notify_server_capabilities_updated(&server, cx);
-                }
-                "textDocument/didSave" => {
-                    if let Some(registrations) = self.as_local_mut().and_then(|local| {
-                        local
-                            .language_server_dynamic_registrations
-                            .get_mut(&server_id)
-                    }) {
-                        registrations.did_save.shift_remove(&unreg.id);
-                    }
-                    self.refresh_save_capability(&server, cx);
+                "textDocument/didChange" | "textDocument/didSave" => {
+                    self.unregister_dynamic_text_document_sync(&server, unreg, cx)?;
                 }
                 "textDocument/inlayHint" => {
                     if self

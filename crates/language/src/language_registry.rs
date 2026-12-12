@@ -42,6 +42,61 @@ pub struct LanguageRegistry {
     lsp_binary_status_tx: ServerStatusSender,
 }
 
+/// A language to register with [`LanguageRegistry::update_extension_languages`].
+pub struct LanguageRegistration {
+    pub extension_id: Arc<str>,
+    pub name: LanguageName,
+    pub grammar_name: Option<Arc<str>>,
+    pub matcher: Arc<LanguageMatcher>,
+    pub hidden: bool,
+    pub load: LanguageLoader,
+}
+
+/// Whether a [`LanguageRegistration`] passed to
+/// [`LanguageRegistry::update_extension_languages`] took effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LanguageRegistrationStatus {
+    Registered,
+    /// A language with the same name is registered outside of extensions.
+    Rejected,
+}
+
+impl LanguageRegistrationStatus {
+    pub fn is_registered(self) -> bool {
+        self == Self::Registered
+    }
+}
+
+/// The outcome of [`LanguageRegistry::update_extension_languages`].
+#[derive(Debug, Default)]
+pub struct ExtensionLanguagesUpdateOutcome {
+    removed: Vec<LanguageName>,
+    registrations: SmallVec<[LanguageRegistrationStatus; 8]>,
+}
+
+impl ExtensionLanguagesUpdateOutcome {
+    /// An outcome in which nothing was removed and every registration was rejected.
+    pub fn rejected(registration_count: usize) -> Self {
+        Self {
+            removed: Vec::new(),
+            registrations: SmallVec::from_elem(
+                LanguageRegistrationStatus::Rejected,
+                registration_count,
+            ),
+        }
+    }
+
+    /// The extension languages that were removed from the registry.
+    pub fn removed(&self) -> &[LanguageName] {
+        &self.removed
+    }
+
+    /// The status of each registration, in the order they were passed.
+    pub fn registrations(&self) -> &[LanguageRegistrationStatus] {
+        &self.registrations
+    }
+}
+
 struct LanguageRegistryState {
     next_language_server_id: usize,
     languages: Vec<Arc<Language>>,
@@ -185,9 +240,7 @@ impl LanguageRegistry {
         languages_to_remove: &[LanguageName],
         extensions_to_remove: &[Arc<str>],
     ) {
-        self.state
-            .write()
-            .remove_languages(languages_to_remove, extensions_to_remove)
+        self.update_extension_languages(languages_to_remove, extensions_to_remove, Vec::new());
     }
 
     pub fn remove_lsp_adapter(&self, language_name: &LanguageName, name: &LanguageServerName) {
@@ -266,12 +319,6 @@ impl LanguageRegistry {
         let load_lsp_adapter = state.available_lsp_adapters.get(name)?;
 
         Some(load_lsp_adapter())
-    }
-
-    /// Checks if a language server adapter with the given name is available to be loaded.
-    pub fn is_lsp_adapter_available(&self, name: &LanguageServerName) -> bool {
-        let state = self.state.read();
-        state.available_lsp_adapters.contains_key(name)
     }
 
     /// Returns the names of all available LSP adapters (registered via `register_available_lsp_adapter`).
@@ -401,8 +448,15 @@ impl LanguageRegistry {
         manifest_name: Option<ManifestName>,
         load: LanguageLoader,
     ) {
-        self.register_language_with_origin(
-            name,
+        let state = &mut *self.state.write();
+
+        let previous_id = state
+            .available_languages
+            .find_by_exact_name(name.as_ref())
+            .map(|language| language.id());
+        // Native registrations are never rejected, so this is only `None` for extensions.
+        let was_loaded = state.available_languages.register(
+            name.clone(),
             grammar_name,
             matcher,
             hidden,
@@ -410,61 +464,7 @@ impl LanguageRegistry {
             load,
             LanguageOrigin::Native,
         );
-    }
-
-    pub fn register_extension_language(
-        &self,
-        extension_id: Arc<str>,
-        name: LanguageName,
-        grammar_name: Option<Arc<str>>,
-        matcher: Arc<LanguageMatcher>,
-        hidden: bool,
-        manifest_name: Option<ManifestName>,
-        load: LanguageLoader,
-    ) -> bool {
-        self.register_language_with_origin(
-            name,
-            grammar_name,
-            matcher,
-            hidden,
-            manifest_name,
-            load,
-            LanguageOrigin::Extension(extension_id),
-        )
-    }
-
-    fn register_language_with_origin(
-        &self,
-        name: LanguageName,
-        grammar_name: Option<Arc<str>>,
-        matcher: Arc<LanguageMatcher>,
-        hidden: bool,
-        manifest_name: Option<ManifestName>,
-        load: LanguageLoader,
-        origin: LanguageOrigin,
-    ) -> bool {
-        let state = &mut *self.state.write();
-
-        let previous_id = state
-            .available_languages
-            .find_by_exact_name(name.as_ref())
-            .map(|language| language.id());
-
-        let Some(was_loaded) = state.available_languages.register(
-            name.clone(),
-            grammar_name,
-            matcher,
-            hidden,
-            manifest_name,
-            load,
-            origin,
-        ) else {
-            log::warn!(
-                "not registering extension language {name}: a language with this name is already registered outside of extensions"
-            );
-            return false;
-        };
-        if was_loaded {
+        if was_loaded == Some(true) {
             state.languages.retain(|language| language.name() != name);
         }
         if let Some(previous_id) = previous_id {
@@ -474,7 +474,81 @@ impl LanguageRegistry {
         state.version += 1;
         state.reload_count += 1;
         *state.subscription.0.borrow_mut() = ();
-        true
+    }
+
+    /// Removes and registers extension languages and removes grammars as a single
+    /// update, so that observers are only notified once.
+    ///
+    /// A registration is rejected if a language with the same name is registered
+    /// outside of extensions.
+    pub fn update_extension_languages(
+        &self,
+        languages_to_remove: &[LanguageName],
+        extensions_to_remove: &[Arc<str>],
+        registrations: Vec<LanguageRegistration>,
+    ) -> ExtensionLanguagesUpdateOutcome {
+        let state = &mut *self.state.write();
+
+        let removed = state
+            .available_languages
+            .remove_extension_languages(languages_to_remove);
+        let mut reloaded = SmallVec::<[LanguageName; 4]>::new();
+        let registrations = registrations
+            .into_iter()
+            .map(|registration| {
+                let name = registration.name;
+                match state.available_languages.register(
+                    name.clone(),
+                    registration.grammar_name,
+                    registration.matcher,
+                    registration.hidden,
+                    None,
+                    registration.load,
+                    LanguageOrigin::Extension(registration.extension_id),
+                ) {
+                    Some(was_loaded) => {
+                        if was_loaded {
+                            reloaded.push(name);
+                        }
+                        LanguageRegistrationStatus::Registered
+                    }
+                    None => {
+                        log::warn!(
+                            "not registering extension language {name}: \
+                            a language with this name is already registered outside of extensions"
+                        );
+                        LanguageRegistrationStatus::Rejected
+                    }
+                }
+            })
+            .collect::<SmallVec<[LanguageRegistrationStatus; 8]>>();
+
+        state.languages.retain(|language| {
+            let name = language.name();
+            !removed.contains(&name) && !reloaded.contains(&name)
+        });
+        state
+            .language_load_errors
+            .retain(|id, _| state.available_languages.get_language(*id).is_some());
+        let previous_grammar_count = state.grammars.len();
+        state.grammars.retain(|key, _| {
+            key.extension_id
+                .as_ref()
+                .is_none_or(|id| !extensions_to_remove.contains(id))
+        });
+
+        let changed = !removed.is_empty()
+            || state.grammars.len() != previous_grammar_count
+            || registrations.iter().any(|status| status.is_registered());
+        if changed {
+            state.version += 1;
+            state.reload_count += 1;
+            *state.subscription.0.borrow_mut() = ();
+        }
+        ExtensionLanguagesUpdateOutcome {
+            removed,
+            registrations,
+        }
     }
 
     /// Adds grammars to the registry. Language configurations reference a grammar by name. The
@@ -810,7 +884,11 @@ impl LanguageRegistry {
                                     .with_context_provider(loaded_language.context_provider)
                                     .with_toolchain_lister(loaded_language.toolchain_provider)
                                     .with_manifest(loaded_language.manifest_name)
-                                    .with_queries(loaded_language.queries)
+                                    .with_queries_in_background(
+                                        loaded_language.queries,
+                                        &this.executor,
+                                    )
+                                    .await
                             } else {
                                 Ok(
                                     Language::new_with_id(
@@ -1243,36 +1321,6 @@ impl LanguageRegistryState {
         *lsp_adapters = new_lsp_adapters;
     }
 
-    fn remove_languages(
-        &mut self,
-        languages_to_remove: &[LanguageName],
-        extensions_to_remove: &[Arc<str>],
-    ) {
-        if languages_to_remove.is_empty() && extensions_to_remove.is_empty() {
-            return;
-        }
-
-        let removed_languages = self
-            .available_languages
-            .remove_extension_languages(languages_to_remove);
-        self.languages
-            .retain(|language| !removed_languages.contains(&language.name()));
-        self.language_load_errors
-            .retain(|id, _| self.available_languages.get_language(*id).is_some());
-        let previous_grammar_count = self.grammars.len();
-        self.grammars.retain(|key, _| {
-            key.extension_id
-                .as_ref()
-                .is_none_or(|extension_id| !extensions_to_remove.contains(extension_id))
-        });
-        if removed_languages.is_empty() && self.grammars.len() == previous_grammar_count {
-            return;
-        }
-        self.version += 1;
-        self.reload_count += 1;
-        *self.subscription.0.borrow_mut() = ();
-    }
-
     /// Mark the given language as having been loaded, so that the
     /// language registry won't try to load it again.
     fn mark_language_loaded(&mut self, id: LanguageId) {
@@ -1412,32 +1460,37 @@ mod tests {
             grammar: Some("html".into()),
             ..Default::default()
         };
-        assert!(registry.register_extension_language(
-            extension.into(),
-            config.name.clone(),
-            config.grammar.clone(),
-            config.matcher.clone(),
-            false,
-            None,
-            Arc::new(move || {
-                let config = config.clone();
-                async move {
-                    Ok(LoadedLanguage {
-                        config,
-                        queries: LanguageQueries {
-                            injections: jinja.then(|| {
-                                "((jinja) @content (#set! \"language\" \"Jinja-Inline\"))".into()
-                            }),
-                            ..Default::default()
-                        },
-                        context_provider: None,
-                        toolchain_provider: None,
-                        manifest_name: None,
-                    })
-                }
-                .boxed()
-            }),
-        ));
+        let update = registry.update_extension_languages(
+            &[],
+            &[],
+            vec![LanguageRegistration {
+                extension_id: extension.into(),
+                name: config.name.clone(),
+                grammar_name: config.grammar.clone(),
+                matcher: config.matcher.clone(),
+                hidden: false,
+                load: Arc::new(move || {
+                    let config = config.clone();
+                    async move {
+                        Ok(LoadedLanguage {
+                            config,
+                            queries: LanguageQueries {
+                                injections: jinja.then(|| {
+                                    "((jinja) @content (#set! \"language\" \"Jinja-Inline\"))"
+                                        .into()
+                                }),
+                                ..Default::default()
+                            },
+                            context_provider: None,
+                            toolchain_provider: None,
+                            manifest_name: None,
+                        })
+                    }
+                    .boxed()
+                }),
+            }],
+        );
+        assert!(update.registrations()[0].is_registered());
     }
 
     #[gpui::test]
@@ -1557,7 +1610,7 @@ mod tests {
                 .language_load_error("HTML-Jinja")
                 .context("load error should be exposed")?;
             assert!(error.contains("jinja"), "{error}");
-            assert!(error.contains("injection query"), "{error}");
+            assert!(error.contains("injections.scm"), "{error}");
             assert!(registry.language_names().contains(&"HTML-Jinja".into()));
             let version = registry.state.read().version;
             assert!(registry.language_for_name("HTML-Jinja").await.is_err());
@@ -1666,5 +1719,130 @@ mod tests {
         registry.remove_languages(&[], &["theme-only-extension".into()]);
         assert_eq!(registry.version(), version);
         assert_eq!(registry.reload_count(), reload_count);
+    }
+
+    fn extension_language_registration(
+        name: &'static str,
+        path_suffix: &str,
+    ) -> LanguageRegistration {
+        let config = LanguageConfig {
+            name: LanguageName::new_static(name),
+            matcher: Arc::new(LanguageMatcher {
+                path_suffixes: vec![path_suffix.into()],
+                ..LanguageMatcher::default()
+            }),
+            ..LanguageConfig::default()
+        };
+        LanguageRegistration {
+            extension_id: "test".into(),
+            name: config.name.clone(),
+            grammar_name: None,
+            matcher: config.matcher.clone(),
+            hidden: false,
+            load: Arc::new(move || {
+                let config = config.clone();
+                async move {
+                    Ok(LoadedLanguage {
+                        config,
+                        queries: LanguageQueries::default(),
+                        context_provider: None,
+                        toolchain_provider: None,
+                        manifest_name: None,
+                    })
+                }
+                .boxed()
+            }),
+        }
+    }
+
+    #[gpui::test]
+    async fn test_update_extension_languages_replaces_loaded_language(cx: &mut TestAppContext) {
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        registry.update_extension_languages(
+            &[],
+            &[],
+            vec![extension_language_registration("TheLanguage", "old")],
+        );
+        let old_language = registry.language_for_name("TheLanguage").await.unwrap();
+
+        let update = registry.update_extension_languages(
+            &[LanguageName::new_static("TheLanguage")],
+            &[],
+            vec![extension_language_registration("TheLanguage", "new")],
+        );
+        assert_eq!(update.removed(), [LanguageName::new_static("TheLanguage")]);
+        assert_eq!(
+            update.registrations(),
+            [LanguageRegistrationStatus::Registered]
+        );
+
+        let new_language = registry.language_for_name("TheLanguage").await.unwrap();
+        assert!(!Arc::ptr_eq(&old_language, &new_language));
+        assert_eq!(
+            new_language.config.matcher.path_suffixes,
+            vec!["new".to_string()],
+            "removing and re-registering a loaded language in one update must evict the old one"
+        );
+    }
+
+    #[gpui::test]
+    async fn test_update_extension_languages_rejects_native_names(cx: &mut TestAppContext) {
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        registry.register_test_language(LanguageConfig {
+            name: LanguageName::new_static("TheLanguage"),
+            matcher: Arc::new(LanguageMatcher {
+                path_suffixes: vec!["native".into()],
+                ..LanguageMatcher::default()
+            }),
+            ..LanguageConfig::default()
+        });
+        let version = registry.version();
+        let reload_count = registry.reload_count();
+
+        let update = registry.update_extension_languages(
+            &[],
+            &[],
+            vec![extension_language_registration("TheLanguage", "extension")],
+        );
+        assert!(update.removed().is_empty());
+        assert_eq!(
+            update.registrations(),
+            [LanguageRegistrationStatus::Rejected]
+        );
+        assert_eq!(registry.version(), version);
+        assert_eq!(registry.reload_count(), reload_count);
+
+        let language = registry.language_for_name("TheLanguage").await.unwrap();
+        assert_eq!(
+            language.config.matcher.path_suffixes,
+            vec!["native".to_string()]
+        );
+    }
+
+    #[gpui::test]
+    fn test_update_extension_languages_notifies_once(cx: &mut TestAppContext) {
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        let reload_count = registry.reload_count();
+
+        let update = registry.update_extension_languages(
+            &[],
+            &[],
+            vec![
+                extension_language_registration("First", "first"),
+                extension_language_registration("Second", "second"),
+                extension_language_registration("Third", "third"),
+            ],
+        );
+        assert_eq!(
+            update.registrations(),
+            [LanguageRegistrationStatus::Registered; 3]
+        );
+        assert_eq!(registry.reload_count(), reload_count + 1);
+
+        let version = registry.version();
+        let update = registry.update_extension_languages(&[], &[], Vec::new());
+        assert!(update.removed().is_empty() && update.registrations().is_empty());
+        assert_eq!(registry.version(), version);
+        assert_eq!(registry.reload_count(), reload_count + 1);
     }
 }

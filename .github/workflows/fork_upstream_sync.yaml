@@ -6,6 +6,7 @@ on:
   workflow_dispatch: null
 concurrency: { group: "${{ github.workflow }}", cancel-in-progress: false, queue: single }
 permissions: { contents: read }
+env: { MISE_ENV: github-actions }
 jobs:
   pull-request:
     name: Hand an open sync PR to Claude

@@ -9,7 +9,6 @@ publish.workspace = true
 load-grammars = [
   "grammars/load-grammars",
   "tree-sitter",
-  "tree-sitter-gitcommit",
 ]
 test-support  = ["load-grammars"]
 
@@ -25,15 +24,16 @@ async-trait.workspace        = true
 chrono.workspace             = true
 collections.workspace        = true
 futures.workspace            = true
+github_releases.workspace    = true
 globset.workspace            = true
 gpui.workspace               = true
 grammars.workspace           = true
-http_client                  = { workspace = true, features = ["github-download"] }
 itertools.workspace          = true
 json_schema_store.workspace  = true
 language.workspace           = true
 log.workspace                = true
 lsp.workspace                = true
+managed_resources.workspace  = true
 node_runtime.workspace       = true
 parking_lot.workspace        = true
 pet.workspace                = true
@@ -58,14 +58,17 @@ task.workspace               = true
 terminal.workspace           = true
 theme.workspace              = true
 tree-sitter                  = { workspace = true, features = ["wasm"], optional = true }
-tree-sitter-gitcommit        = { workspace = true, optional = true }
 url.workspace                = true
 util.workspace               = true
 
 [dev-dependencies]
 fs                               = { workspace = true, features = ["test-support"] }
+http_client.workspace            = true
+indoc.workspace                  = true
 language                         = { workspace = true, features = ["test-support"] }
+paths.workspace                  = true
 pretty_assertions.workspace      = true
+project                          = { workspace = true, features = ["test-support"] }
 settings                         = { workspace = true, features = ["test-support"] }
 tempfile.workspace               = true
 theme                            = { workspace = true, features = ["test-support"] }

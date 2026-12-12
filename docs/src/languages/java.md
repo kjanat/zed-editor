@@ -18,12 +18,11 @@ Java language support in Zed is provided by:
 You will need to install a Java runtime (OpenJDK).
 
 - macOS: `brew install openjdk`
-- Ubuntu: `sudo add-apt-repository ppa:openjdk-23 && sudo apt-get install
-  openjdk-23`
+- Ubuntu: `sudo apt-get install openjdk-25-jdk`
 - Windows: `choco install openjdk`
 - Arch Linux: `sudo pacman -S jre-openjdk-headless`
 
-Or manually download and install [OpenJDK 23](https://jdk.java.net/23/).
+Or manually download and install [OpenJDK 25](https://jdk.java.net/25/).
 
 ## Extension Install
 
@@ -39,7 +38,7 @@ For the majority of users, Java support should work out of the box.
   `build.gradle` file).
 
 - By default the extension will download and run the latest official version of
-  JDTLS for you, but this requires Java version 21 to be available on your
+  JDTLS for you, but this requires Java version 25 to be available on your
   system via either the `$JAVA_HOME` environment variable or as a `java(.exe)`
   executable on your `$PATH`. If your project requires a lower Java version in
   the environment, you can specify a different JDK to use for running JDTLS via
@@ -62,7 +61,7 @@ Here is a common `settings.json` including the above mentioned configurations:
   "lsp": {
     "jdtls": {
       "settings": {
-        "java_home": "/path/to/your/JDK21+",
+        "java_home": "/path/to/your/JDK25+",
         "lombok_support": true,
       },
     },

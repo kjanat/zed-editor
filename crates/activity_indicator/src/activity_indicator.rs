@@ -125,6 +125,13 @@ impl ActivityIndicator {
             cx.subscribe(
                 &project.read(cx).lsp_store(),
                 |activity_indicator, _, event, cx| {
+                    if matches!(
+                        event,
+                        LspStoreEvent::LanguageServerAdded(..)
+                            | LspStoreEvent::LanguageServerRemoved(_)
+                    ) {
+                        cx.notify();
+                    }
                     if let LspStoreEvent::LanguageServerUpdate { name, message, .. } = event {
                         if let proto::update_language_server::Variant::StatusUpdate(status_update) =
                             message
@@ -578,6 +585,33 @@ impl ActivityIndicator {
                         .retain(|status| !checking_for_update.contains(&status.name));
                     this.dismiss_message(&DismissMessage, window, cx)
                 })),
+                tooltip_message: None,
+            });
+        }
+
+        // A local binary may already be available while the server is still initializing.
+        let lsp_store = self.project.read(cx).lsp_store();
+        let store = lsp_store.read(cx);
+        let mut starting = store
+            .starting_language_servers()
+            .map(|name| name.as_ref())
+            .collect::<Vec<&str>>();
+        if store.as_local().is_none() {
+            starting.extend(self.statuses.iter().filter_map(|status| -> Option<&str> {
+                matches!(
+                    status.status,
+                    LanguageServerStatusUpdate::Binary(BinaryStatus::Starting)
+                )
+                .then_some(status.name.as_ref())
+            }));
+        }
+        starting.sort_unstable();
+        starting.dedup();
+        if !starting.is_empty() {
+            return Some(Content {
+                icon: ActivityIcon::LoadingSpinner,
+                message: format!("Starting {}", starting.join(", ")),
+                on_click: None,
                 tooltip_message: None,
             });
         }

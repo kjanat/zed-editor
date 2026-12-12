@@ -256,6 +256,8 @@ impl RemoteConnectionPrompt {
             RemoteConnectionOptions::Mock(options) => {
                 (format!("mock-{}", options.id), None, false, false)
             }
+            #[allow(unreachable_patterns)]
+            _ => unreachable!(),
         };
         Self::new(
             connection_string,

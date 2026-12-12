@@ -141,6 +141,7 @@ impl language::File for VirtualDocumentFile {
             mtime: None,
             is_deleted: false,
             is_historic: true,
+            is_private: self.is_private(),
             size: None,
             inode: None,
             device: None,

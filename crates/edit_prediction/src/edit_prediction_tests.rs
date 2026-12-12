@@ -3249,7 +3249,7 @@ fn sentry_log_records(envelope: &[u8]) -> Vec<(String, serde_json::Value)> {
 #[test]
 fn edit_prediction_feedback_goes_to_sentry_feedback() {
     let body = cloud_api_types::SubmitEditPredictionFeedbackBody {
-        organization_id: None,
+        organization_id: cloud_api_types::OrganizationId("test".into()),
         request_id: "prediction-1".to_string(),
         rating: "negative".to_string(),
         inputs: json!({"events": []}),

@@ -6,7 +6,7 @@ license           = "GPL-3.0-or-later"
 publish.workspace = true
 
 [features]
-octo-client = ["dep:jsonwebtoken", "dep:octocrab", "dep:serde_json", "dep:tokio"]
+octo-client = ["dep:jsonwebtoken", "dep:octocrab", "dep:rustls", "dep:serde_json", "dep:tokio"]
 
 [lib]
 doctest = false
@@ -28,6 +28,7 @@ octocrab              = { workspace = true, features = [
   "timeout"
 ], optional = true }
 regex.workspace       = true
+rustls                = { workspace = true, optional = true }
 semver.workspace      = true
 serde                 = { workspace = true, features = ["derive"] }
 serde_json            = { workspace = true, optional = true }

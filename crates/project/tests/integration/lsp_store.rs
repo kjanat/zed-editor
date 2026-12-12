@@ -3068,12 +3068,21 @@ async fn test_runtime_resume_does_not_wait_for_optional_server(cx: &mut TestAppC
         FakeLspAdapter {
             capabilities: lsp::ServerCapabilities {
                 rename_provider: Some(lsp::OneOf::Left(true)),
+                completion_provider: Some(Default::default()),
                 ..Default::default()
             },
             initializer: Some(Box::new({
                 let requests = requests.clone();
                 move |server| {
                     let requests = requests.clone();
+                    server.set_request_handler::<lsp::request::Completion, _, _>(|_, _| async {
+                        Ok(Some(lsp::CompletionResponse::Array(vec![
+                            lsp::CompletionItem {
+                                label: "ready".into(),
+                                ..Default::default()
+                            },
+                        ])))
+                    });
                     server.set_request_handler::<lsp::request::Rename, _, _>(move |_, _| {
                         requests.fetch_add(1, Ordering::SeqCst);
                         async move { Ok(None) }
@@ -3087,6 +3096,8 @@ async fn test_runtime_resume_does_not_wait_for_optional_server(cx: &mut TestAppC
     let optional_requests = Arc::new(AtomicUsize::new(0));
     let (release, wait) = futures::channel::oneshot::channel();
     let wait = Arc::new(Mutex::new(Some(wait)));
+    let (answer, wait_for_answer) = futures::channel::oneshot::channel();
+    let wait_for_answer = wait_for_answer.shared();
     let mut optional_servers = languages.register_fake_lsp(
         "Rust",
         FakeLspAdapter {
@@ -3101,6 +3112,21 @@ async fn test_runtime_resume_does_not_wait_for_optional_server(cx: &mut TestAppC
                         async move { Ok(None) }
                     });
                     if starts.fetch_add(1, Ordering::SeqCst) == 1 {
+                        let wait_for_answer = wait_for_answer.clone();
+                        server.set_request_handler::<lsp::request::Completion, _, _>(
+                            move |_, _| {
+                                let wait = wait_for_answer.clone();
+                                async move {
+                                    wait.await.unwrap();
+                                    Ok(Some(lsp::CompletionResponse::Array(vec![
+                                        lsp::CompletionItem {
+                                            label: "late".into(),
+                                            ..Default::default()
+                                        },
+                                    ])))
+                                }
+                            },
+                        );
                         let wait = wait.clone();
                         server.set_request_handler::<lsp::request::Initialize, _, _>(
                             move |_, _| {
@@ -3110,6 +3136,7 @@ async fn test_runtime_resume_does_not_wait_for_optional_server(cx: &mut TestAppC
                                     Ok(lsp::InitializeResult {
                                         capabilities: lsp::ServerCapabilities {
                                             rename_provider: Some(lsp::OneOf::Left(true)),
+                                            completion_provider: Some(Default::default()),
                                             ..Default::default()
                                         },
                                         ..Default::default()
@@ -3171,11 +3198,57 @@ async fn test_runtime_resume_does_not_wait_for_optional_server(cx: &mut TestAppC
     assert!((&mut targeted_rename).now_or_never().is_none());
     assert_eq!(requests.load(Ordering::SeqCst), 1);
     assert_eq!(optional_requests.load(Ordering::SeqCst), 0);
+    let store = project.read_with(cx, |project, _| project.lsp_store());
+    store.read_with(cx, |store, _| {
+        assert_eq!(
+            store
+                .starting_language_servers()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            ["optional-server"]
+        );
+    });
+    let request = |cx: &mut TestAppContext| {
+        project.update(cx, |project, cx| {
+            project.completion_responses(
+                &buffer,
+                buffer.read(cx).anchor_after(3),
+                project::DEFAULT_COMPLETION_CONTEXT,
+                cx,
+            )
+        })
+    };
+    let mut first = request(cx);
+    assert_eq!(
+        first.next().await.unwrap().unwrap().completions[0].new_text,
+        "ready"
+    );
+    assert!(first.next().now_or_never().is_none());
     release.send(()).unwrap();
     pending
         .receive_notification::<lsp::notification::DidOpenTextDocument>()
         .await;
     targeted_rename.await.unwrap();
+    cx.run_until_parked();
+    store.read_with(cx, |store, _| {
+        assert!(store.starting_language_servers().next().is_none())
+    });
+    assert!(first.next().now_or_never().is_none());
+    // Both servers are now running, but one is still slow to answer.
+    let mut second = request(cx);
+    assert_eq!(
+        second.next().await.unwrap().unwrap().completions[0].new_text,
+        "ready"
+    );
+    assert!(second.next().now_or_never().is_none());
+    answer.send(()).unwrap();
+    for mut responses in [first, second] {
+        assert_eq!(
+            responses.next().await.unwrap().unwrap().completions[0].new_text,
+            "late"
+        );
+        assert!(responses.next().await.is_none());
+    }
     assert_eq!(requests.load(Ordering::SeqCst), 1);
     assert_eq!(optional_requests.load(Ordering::SeqCst), 1);
     assert_eq!(starts.load(Ordering::SeqCst), 2);
@@ -3825,6 +3898,7 @@ async fn test_runtime_lease_waits_for_resumed_server_initialization(cx: &mut Tes
     languages.add(rust_lang());
     let starts = Arc::new(AtomicUsize::new(0));
     let requests = Arc::new(AtomicUsize::new(0));
+    let completion_position = Arc::new(Mutex::new(None));
     let (initialized, initialize_wait) = futures::channel::oneshot::channel();
     let initialize_wait = Arc::new(Mutex::new(Some(initialize_wait)));
     let mut servers = languages.register_fake_lsp(
@@ -3832,11 +3906,13 @@ async fn test_runtime_lease_waits_for_resumed_server_initialization(cx: &mut Tes
         FakeLspAdapter {
             capabilities: lsp::ServerCapabilities {
                 rename_provider: Some(lsp::OneOf::Left(true)),
+                completion_provider: Some(Default::default()),
                 ..Default::default()
             },
             initializer: Some(Box::new({
                 let starts = starts.clone();
                 let requests = requests.clone();
+                let completion_position = completion_position.clone();
                 move |server| {
                     if starts.fetch_add(1, Ordering::SeqCst) > 0 {
                         let initialize_wait = initialize_wait.clone();
@@ -3848,6 +3924,7 @@ async fn test_runtime_lease_waits_for_resumed_server_initialization(cx: &mut Tes
                                     Ok(lsp::InitializeResult {
                                         capabilities: lsp::ServerCapabilities {
                                             rename_provider: Some(lsp::OneOf::Left(true)),
+                                            completion_provider: Some(Default::default()),
                                             ..Default::default()
                                         },
                                         ..Default::default()
@@ -3857,6 +3934,14 @@ async fn test_runtime_lease_waits_for_resumed_server_initialization(cx: &mut Tes
                         );
                     }
                     let requests = requests.clone();
+                    let completion_position = completion_position.clone();
+                    server.set_request_handler::<lsp::request::Completion, _, _>(
+                        move |params, _| {
+                            *completion_position.lock() =
+                                Some(params.text_document_position.position);
+                            async move { Ok(None) }
+                        },
+                    );
                     server.set_request_handler::<lsp::request::Rename, _, _>(move |_, _| {
                         requests.fetch_add(1, Ordering::SeqCst);
                         async move { Ok(None) }
@@ -3887,7 +3972,18 @@ async fn test_runtime_lease_waits_for_resumed_server_initialization(cx: &mut Tes
     assert_eq!(starts.load(Ordering::SeqCst), 2);
     assert_eq!(requests.load(Ordering::SeqCst), 0);
     assert!(!project.read_with(cx, |project, cx| project.runtime_is_suspended(cx)));
+    // A request made while the server is waking must follow edits above it.
+    let mut completions = project.update(cx, |project, cx| {
+        project.completions(&buffer, 3, project::DEFAULT_COMPLETION_CONTEXT, cx)
+    });
+    cx.run_until_parked();
+    assert!((&mut completions).now_or_never().is_none());
+    buffer.update(cx, |buffer, cx| {
+        buffer.edit([(0..0, "// inserted\n")], None, cx)
+    });
     initialized.send(()).unwrap();
+    completions.await.unwrap();
+    assert_eq!(*completion_position.lock(), Some(lsp::Position::new(1, 3)));
     rename.await.unwrap();
     assert_eq!(requests.load(Ordering::SeqCst), 1);
     cx.run_until_parked();

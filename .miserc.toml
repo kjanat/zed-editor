@@ -1,1 +1,2 @@
-env = ["{% if env.CI %}ci{% endif %}", "{% if env.CI and os() == 'linux' %}ci-linux{% endif %}"]
+# Project templates cannot read CI. The workflows select this set via MISE_ENV.
+env_sets.github-actions = ["ci", "ci-{{ os() }}"]
