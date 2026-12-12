@@ -1885,43 +1885,46 @@ mod tests {
                 })
                 .detach();
 
-                let window = cx
-                    .open_window(
-                        WindowOptions {
-                            show: false,
-                            focus: false,
-                            ..WindowOptions::default()
-                        },
-                        |_, cx| cx.new(|_| Empty),
-                    )
-                    .unwrap();
-                let hwnd = window
-                    .update(cx, |_, window, _| {
-                        match HasWindowHandle::window_handle(&*window).unwrap().as_raw() {
-                            RawWindowHandle::Win32(handle) => HWND(handle.hwnd.get() as _),
-                            raw => panic!("expected a Win32 window handle, got {raw:?}"),
-                        }
-                    })
-                    .unwrap();
+                let window = cx.open_window(
+                    WindowOptions {
+                        show: false,
+                        focus: false,
+                        ..WindowOptions::default()
+                    },
+                    |_, cx| cx.new(|_| Empty),
+                );
+                cx.spawn(async move |cx| {
+                    let window = window.await.unwrap();
+                    window
+                        .update(cx, |_, window, _| {
+                            let hwnd =
+                                match HasWindowHandle::window_handle(&*window).unwrap().as_raw() {
+                                    RawWindowHandle::Win32(handle) => HWND(handle.hwnd.get() as _),
+                                    raw => panic!("expected a Win32 window handle, got {raw:?}"),
+                                };
+                            let inner = window_from_hwnd(hwnd).unwrap();
+                            let updating = Rc::new(Cell::new(true));
+                            let mut gpui_callback =
+                                inner.state.callbacks.display_changed.take().unwrap();
+                            inner.state.callbacks.display_changed.set(Some(Box::new({
+                                let updating = updating.clone();
+                                move || {
+                                    deliveries.borrow_mut().push(updating.get());
+                                    if !updating.get() {
+                                        gpui_callback();
+                                    }
+                                    unsafe { PostQuitMessage(0) };
+                                }
+                            })));
 
-                let inner = window_from_hwnd(hwnd).unwrap();
-                let updating = Rc::new(Cell::new(true));
-                let mut gpui_callback = inner.state.callbacks.display_changed.take().unwrap();
-                inner.state.callbacks.display_changed.set(Some(Box::new({
-                    let updating = updating.clone();
-                    move || {
-                        deliveries.borrow_mut().push(updating.get());
-                        if !updating.get() {
-                            gpui_callback();
-                        }
-                        unsafe { PostQuitMessage(0) };
-                    }
-                })));
-
-                unsafe {
-                    SendMessageW(hwnd, WM_DISPLAYCHANGE, None, None);
-                }
-                updating.set(false);
+                            unsafe {
+                                SendMessageW(hwnd, WM_DISPLAYCHANGE, None, None);
+                            }
+                            updating.set(false);
+                        })
+                        .unwrap();
+                })
+                .detach();
             }
         });
         assert_eq!(*deliveries.borrow(), vec![false]);

@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 5
     cancel-timeout-minutes: 1
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup install
       - uses: kjanat/kprint@d6a1f98bc500aa4b23446f2bfbc1a04358e163e3 # action/fmt
         timeout-minutes: 3

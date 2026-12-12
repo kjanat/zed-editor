@@ -1558,11 +1558,22 @@ mod tests {
             let items: Vec<_> = (0..ITEM_COUNT)
                 .map(|_| {
                     let (kind, max_shared_kind) = mode.kinds(&mut rng);
+                    let x = value(&mut rng, -200.0, 200.0);
+                    let y = value(&mut rng, -200.0, 200.0);
+                    // Adding distinct NaNs can propagate either payload/sign. The tree
+                    // and oracle compare the resulting bits, so use only one per axis.
+                    let extent = |origin: f32, size: f32| {
+                        if origin.is_nan() && size.is_nan() {
+                            0.0
+                        } else {
+                            size
+                        }
+                    };
                     let item = bounds(
-                        value(&mut rng, -200.0, 200.0),
-                        value(&mut rng, -200.0, 200.0),
-                        value(&mut rng, -20.0, 100.0),
-                        value(&mut rng, -20.0, 100.0),
+                        x,
+                        y,
+                        extent(x, value(&mut rng, -20.0, 100.0)),
+                        extent(y, value(&mut rng, -20.0, 100.0)),
                     );
                     (item, kind, max_shared_kind)
                 })

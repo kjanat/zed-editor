@@ -10698,7 +10698,18 @@ mod tests {
         build_view: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
     ) -> (WindowHandle<V>, crate::TestWindow) {
         cx.app.borrow_mut().mode = crate::app::GpuiMode::Production;
-        let window = cx.add_window(build_view);
+        // These tests drive consecutive draws without advancing the wall clock.
+        let window = cx
+            .app
+            .borrow_mut()
+            .open_window_sync(
+                WindowOptions {
+                    inactive_frame_interval: None,
+                    ..Default::default()
+                },
+                |window, cx| cx.new(|cx| build_view(window, cx)),
+            )
+            .expect("open test window");
         let test_window = cx.test_window(window.into());
         test_window.simulate_frame_request(RequestFrameOptions::default());
         (window, test_window)
