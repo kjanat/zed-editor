@@ -5,16 +5,16 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
-[[bin]]
-name = "edit-prediction-metrics"
-path = "src/main.rs"
-
 [features]
 tree-sitter = ["dep:tree-sitter"]
 
 [lib]
 doctest = false
 path    = "src/edit_prediction_metrics.rs"
+
+[[bin]]
+name = "edit-prediction-metrics"
+path = "src/main.rs"
 
 [dependencies]
 imara-diff.workspace  = true

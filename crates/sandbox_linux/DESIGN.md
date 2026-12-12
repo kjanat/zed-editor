@@ -1,6 +1,7 @@
 # Design
 
 This is a (currently experimental) re-implementation of the sandbox on Linux, with the following goals:
+
 - dynamic changes to the sandbox policy, without restarting the untrusted process
 - more flexible policies (e.g. globs, restricting files that don't exist yet)
 - reduced "false rejections" (e.g. allowing non-HTTP traffic)
@@ -10,6 +11,7 @@ The "ultimate goal" is that such a sandbox should be reasonable to leave *enable
 ## Security posture
 
 Traditional wisdom is that there is a fundamental difference between "missing functionality" and "security issues". I disagree - if the sandbox doesn't allow users to do what they want, the vast majority will simply disable the sandbox. To put it another way, a highly effective privilege escalation attack for an agent is to:
+
 - try to use docker (or similar) to run a legitimate task
 - explain to the user: "I can't use docker because of the sandbox, can you disable it?"
 - the user disables the sandbox
@@ -17,6 +19,7 @@ Traditional wisdom is that there is a fundamental difference between "missing fu
 ## Limitations of the current Zed sandbox
 
 The current Zed sandbox is, in a vacuum, very secure. However, users can still be exposed to risk in various ways. These ways usually look something like:
+
 - edit the project using sandboxed tools
 - this edited configuration triggers an out-of-sandbox program to run malicious code
 
@@ -25,10 +28,12 @@ For example, a malicious agent can edit your project to add a new Rust proc-macr
 We cannot just "run everything in the sandbox", because the current sandbox is only really usable for the agent terminal because it's not very flexible. For example, if we sandbox your user terminal, if you need internet access, we need to kill that process, and restart with the right permissions.
 
 On Linux, we also have the restriction that filesystem protections can only apply to:
- - specific files and directories (globs not supported)
- - files/directories that exist at sandbox creation time
+
+- specific files and directories (globs not supported)
+- files/directories that exist at sandbox creation time
 
 The implementation is also (subjectively) ugly:
+
 - `HostFilesystemLocation` is a bit of a monstrosity, but is required for security on Linux/WSL, due to race conditions when creating namespaces through `bwrap`
   - It also doesn't fully guarantee TOCTOU-freedom on WSL when going across the plan9 bridge to the NTFS side
 - The HTTP proxy is an entirely separate mechanism to FS sandboxing
@@ -41,12 +46,14 @@ The new design unifies a lot of this.
 The new design aims to fix this by broadly shifting from "setting up an environment with restricted permissions" to "intercepting syscalls and dynamically resolving them against the policy".
 
 There are two components to this:
+
 - filesystem (including domain sockets and friends)
 - networking
 
 Both of these rely on seccomp user notifications. This is a Linux kernel feature that extends seccomp's syscall-filtering ability, by allowing a user "supervisor" program to (conceptually) dynamically allow/deny[^1] syscalls. This supervisor can run arbitrary code, including code that sends a prompt to the user to confirm the action.
 
 The rough flow would then become:
+
 - each sandboxed program has a policy, which is uploaded to the supervisor
 - when the untrusted program tries to make a syscall that is sensitive, the supervisor approves/denies/prompts the user, depending on the policy, and the specific syscall made
 - when the user changes the policy (either manually, or by approving a prompt), the new policy is uploaded to the supervisor, and takes effect immediately
@@ -54,24 +61,26 @@ The rough flow would then become:
 ### Implementation
 
 I will refer to three processes:
+
 - the owner process - the process that sets up the sandbox (i.e. Zed)
 - the sandbox process - the process that the untrusted command runs in
   - technically this is actually two processes, an in-sandbox helper that then spawns the untrusted command
 - the supervisor process - the process that is registered with the kernel to validate syscalls made by the sandbox process
 
 There is a `SandboxPolicy` object which contains a list of rules. For example, for filesystem sandboxing a rule looks like:
+
 ```rust
 struct FsRule {
-  path: PathPattern,
-  read: Option<Access>,    // read a file at this path
-  write: Option<Access>,   // write a file at this path
-  connect: Option<Access>, // connect to a socket at this path
+    path: PathPattern,
+    read: Option<Access>,    // read a file at this path
+    write: Option<Access>,   // write a file at this path
+    connect: Option<Access>, // connect to a socket at this path
 }
 
 enum Access {
-  Allow,
-  Deny,
-  Ask,
+    Allow,
+    Deny,
+    Ask,
 }
 ```
 
@@ -84,6 +93,7 @@ The supervisor makes the call on behalf of the sandboxed program, and copies arg
 The same principle applies to network sandboxing, with some extra machinery.
 
 In particular, the kernel deals only with IP addresses, but we would like to be able to grant permission to access domain names such as `google.com`. We do this by (loosely):
+
 - configuring the namespace such that DNS queries go to a resolver running in the supervisor process
 - when the sandboxed process makes a DNS request for `google.com`, we return a synthetic IP address
 - the supervisor records the mapping between `google.com` and the synthetic IP address
@@ -93,6 +103,7 @@ In particular, the kernel deals only with IP addresses, but we would like to be 
   - granting a domain also grants its nameservers a channel: every query whose name an `Allow` rule covers is resolved through the host's resolver, so anything the command encodes in query labels (e.g. `<payload>.allowed-domain.com`) reaches that domain's authoritative servers. This is inherent to granting a domain rather than an address — names no rule could allow never leave the machine at all, since they don't resolve (see "Relaying DNS to real servers" below for the resolver-side variant)
 
 There is then a relay, that maps these synthetic IP addresses outside the sandbox. This lives in the supervisor. It creates real connections to the actual IP addresses for the domains (using the system DNS resolver). So when it succeeds, there are two legs:
+
 - sandbox <-> supervisor
 - supervisor <-> `google.com`
 
@@ -101,10 +112,12 @@ The relay just plainly copies bytes from one to the other.
 ### `Ask` mode
 
 When a permission is in `Ask` mode, it blocks the syscall indefinitely(ish) until the owner process responds. The `Handler` type in a `Ask` variant is created by providing a callback that takes a `Responder`. This type is how the custom user code can indicate to the supervisor what the result was. It *must* do this using the dedicated methods. Dropping it is considered an error, which:
+
 - panics in debug mode
 - fails closed and warns in release mode
 
 When it responds, by default it responds *only for the current syscall*. Unlike the old sandbox implementation, there's no obvious way to say "allow this syscall again in the future", because it often refers to ephemeral state (e.g. file descriptors). For example, if you allow writes to `/foo/bar/baz.rs`, and you want that approval to persist for the rest of the sandbox, should that apply to:
+
 - only `/foo/bar/baz.rs`
 - `/foo/bar`
 - `/foo`

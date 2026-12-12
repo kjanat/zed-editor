@@ -32,11 +32,15 @@ def window_start(now):
     # rather than at the handoff itself so the outgoing shift keeps its leftovers
     # through Friday afternoon.
     friday = now.date() - timedelta(days=now.isoweekday() + 2)
-    return datetime(friday.year, friday.month, friday.day, HANDOFF_HOUR, tzinfo=TRIAGE_TZ)
+    return datetime(
+        friday.year, friday.month, friday.day, HANDOFF_HOUR, tzinfo=TRIAGE_TZ
+    )
 
 
 def eligible_issues(start):
-    query = f"repo:{REPO_OWNER}/{REPO_NAME} is:issue is:open created:>={start.isoformat()}"
+    query = (
+        f"repo:{REPO_OWNER}/{REPO_NAME} is:issue is:open created:>={start.isoformat()}"
+    )
     issues = {}
     page = 1
     while True:
