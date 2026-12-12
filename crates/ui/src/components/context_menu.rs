@@ -3774,7 +3774,8 @@ mod tests {
 
         let calls = Rc::new(RefCell::new(Vec::new()));
         let window = cx.update(|cx| {
-            cx.open_window(Default::default(), |window, cx| {
+            let calls = calls.clone();
+            cx.open_window(Default::default(), move |window, cx| {
                 ContextMenu::build_persistent(window, cx, {
                     let calls = calls.clone();
                     move |menu, _, menu_cx| {

@@ -331,10 +331,6 @@ impl TableView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.is_selection_enabled() {
-            return;
-        }
-
         if self.selection.take().is_some() {
             cx.notify();
         }

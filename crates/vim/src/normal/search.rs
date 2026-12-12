@@ -1205,7 +1205,15 @@ mod test {
         let editor = cx.workspace(|workspace, window, cx| {
             let editor = cx.new(|cx| Editor::single_line(window, cx));
             editor.update(cx, |editor, cx| editor.set_text("one one one", window, cx));
-            workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+            workspace::Workspace::add_item(
+                workspace.active_pane().clone(),
+                Box::new(editor.clone()),
+                None,
+                false,
+                true,
+                window,
+                cx,
+            );
             editor
         });
         cx.dispatch_action(zed_actions::buffer_search::Deploy::find());
@@ -1234,7 +1242,9 @@ mod test {
                 search_bar.show(window, cx);
                 search_bar
             });
-            workspace.toggle_modal(window, cx, |_, _| SearchBarModal(search_bar));
+            workspace
+                .toggle_modal(window, cx, |_, _| SearchBarModal(search_bar))
+                .detach();
             editor
         });
         cx.simulate_keystrokes("o n e");

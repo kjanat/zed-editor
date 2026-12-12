@@ -907,7 +907,7 @@ mod tests {
     ) {
         let remote_client = init_remote_client(cx, server_cx).await;
 
-        let (expected_title, (terminal_shell, _)) = cx.update(|cx| {
+        let (expected_title, shell) = cx.update(|cx| {
             let title = format!(
                 "{} — Terminal",
                 remote_client.read(cx).connection_options().display_name()
@@ -918,10 +918,10 @@ mod tests {
                 Some(Arc::from(Path::new("/work"))),
                 remote_client,
                 cx,
-            )
-            .unwrap();
+            );
             (title, shell)
         });
+        let (terminal_shell, _) = shell.await.unwrap();
         assert_eq!(
             terminal_shell,
             Shell::WithArguments {

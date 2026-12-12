@@ -23,7 +23,7 @@ use std::io::Write;
 use std::sync::LazyLock;
 use std::time::Instant;
 use std::{env, mem, path::PathBuf, sync::Arc, time::Duration};
-use telemetry_events::{AssistantEventData, AssistantPhase, Event, EventWrapper};
+use telemetry_events::{Event, EventWrapper};
 
 pub struct TelemetrySubscription {
     pub historical_events: Result<HistoricalEvents>,
@@ -75,7 +75,6 @@ struct TelemetryState {
     worktrees_with_project_type_events_sent: HashSet<WorktreeId>,
 
     os_name: String,
-    desktop_environment: Option<String>,
     app_version: String,
     os_version: Option<String>,
 
@@ -238,9 +237,6 @@ impl Telemetry {
 
             os_version: None,
             os_name: os_name(cx),
-            desktop_environment: cx
-                .graphical_environment()
-                .and_then(|environment| environment.desktop_environment()),
             app_version: release_channel::AppVersion::global(cx).to_string(),
             subscribers: Vec::new(),
         }));

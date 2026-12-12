@@ -49,6 +49,8 @@ impl TestDb {
             executor,
             runtime,
             query_failure_probability: parking_lot::Mutex::new(0.0),
+            before_language_server_capabilities_update: Default::default(),
+            before_optional_room_lock: Default::default(),
         });
 
         Self {
@@ -93,6 +95,8 @@ impl TestDb {
             executor,
             runtime,
             query_failure_probability: parking_lot::Mutex::new(0.0),
+            before_language_server_capabilities_update: Default::default(),
+            before_optional_room_lock: Default::default(),
         });
 
         Self {

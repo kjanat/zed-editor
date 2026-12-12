@@ -3341,7 +3341,10 @@ impl EditPredictionStore {
             async move {
                 let (event, attachment) =
                     edit_prediction_feedback_report(&SubmitEditPredictionFeedbackBody {
-                        organization_id: organization.map(|organization| organization.id.clone()),
+                        organization_id: organization
+                            .ok_or_else(|| anyhow!("No organization selected."))?
+                            .id
+                            .clone(),
                         request_id: prediction_id,
                         rating: match rating {
                             EditPredictionRating::Positive => "positive".to_string(),

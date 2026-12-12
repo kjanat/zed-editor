@@ -74,6 +74,7 @@ pub enum SuccessStyle {
     CreatePullRequest {
         label: &'static str,
         fallback_url: String,
+        output: RemoteCommandOutput,
     },
     /// The push references an existing pull request, which can only be reached
     /// via the link printed by the remote.
@@ -234,12 +235,15 @@ pub fn format_output(action: &RemoteAction, output: RemoteCommandOutput) -> Succ
                     PullRequestLinkKind::Create => SuccessStyle::CreatePullRequest {
                         label,
                         fallback_url: url,
+                        output,
                     },
-                    PullRequestLinkKind::View => SuccessStyle::OpenPullRequest { label, url },
+                    PullRequestLinkKind::View => {
+                        SuccessStyle::OpenPullRequest { label, url, output }
+                    }
                 };
                 SuccessMessage {
                     message: format!("Pushed {} to {}", branch_name, remote_ref.name),
-                    style: SuccessStyle::PushPrLink { label, url, output },
+                    style,
                 }
             } else {
                 SuccessMessage {

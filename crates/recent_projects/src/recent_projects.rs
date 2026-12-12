@@ -3128,7 +3128,7 @@ mod tests {
         let prompts = std::rc::Rc::new(std::cell::Cell::new(0));
         workspace.update(cx, |workspace, _| {
             let prompts = prompts.clone();
-            workspace.set_prompt_for_open_path(Box::new(move |workspace, _, window, cx| {
+            workspace.set_prompt_for_open_path(Box::new(move |workspace, _, _, window, cx| {
                 prompts.set(prompts.get() + 1);
                 let (tx, rx) = futures::channel::oneshot::channel();
                 workspace

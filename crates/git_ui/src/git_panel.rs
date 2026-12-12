@@ -6832,6 +6832,7 @@ impl GitPanel {
             return;
         };
 
+        let git_panel = cx.weak_entity();
         workspace.update(cx, |workspace, cx| {
             let SuccessMessage { message, style } = remote_output::format_output(&action, info);
             let workspace_weak = cx.weak_entity();
@@ -6845,9 +6846,27 @@ impl GitPanel {
                         .color(Color::Muted),
                 );
                 match (style, offers_pull_request) {
-                    (PushPrLink { label, url, .. }, true) => {
+                    (
+                        CreatePullRequest {
+                            label,
+                            fallback_url,
+                            ..
+                        },
+                        true,
+                    ) => this.action(label, move |_window, cx| {
+                        // Prefer the URL built from the git hosting provider,
+                        // matching the `CreatePullRequest` action, and only
+                        // fall back to the link printed by the remote.
+                        let url = git_panel
+                            .read_with(cx, |panel, cx| panel.create_pull_request_url(cx))
+                            .ok()
+                            .and_then(|url| url.log_err());
+                        cx.open_url(url.as_ref().map_or(fallback_url.as_str(), Url::as_str));
+                    }),
+                    (OpenPullRequest { label, url, .. }, true) => {
                         this.action(label, move |_window, cx| cx.open_url(&url))
                     }
+
                     (Toast | ToastWithLog { .. }, true) => {
                         // If we were not able to parse a valid URL from the
                         // output of a push command, we'll simply dispatch the
@@ -6859,16 +6878,19 @@ impl GitPanel {
                         })
                     }
                     (Toast, false) => this,
-                    (ToastWithLog { output } | PushPrLink { output, .. }, false) => {
-                        this.action("View Log", move |window, cx| {
-                            let output = output.clone();
-                            let output =
-                                format!("stdout:\n{}\nstderr:\n{}", output.stdout, output.stderr);
-                            if let Some(workspace) = workspace_weak.upgrade() {
-                                open_output(operation, &workspace, &output, window, cx);
-                            }
-                        })
-                    }
+                    (
+                        ToastWithLog { output }
+                        | OpenPullRequest { output, .. }
+                        | CreatePullRequest { output, .. },
+                        false,
+                    ) => this.action("View Log", move |window, cx| {
+                        let output = output.clone();
+                        let output =
+                            format!("stdout:\n{}\nstderr:\n{}", output.stdout, output.stderr);
+                        if let Some(workspace) = workspace_weak.upgrade() {
+                            open_output(operation, &workspace, &output, window, cx);
+                        }
+                    }),
                 }
                 .dismiss_button(true)
             });
@@ -12036,11 +12058,17 @@ mod tests {
             })
             .unwrap();
 
-        test.workspace
-            .update_in(&mut test.cx, |workspace, window, cx| {
-                let test_item = cx.new(TestItem::new);
-                workspace.add_item_to_active_pane(Box::new(test_item), None, true, window, cx);
-            });
+        test.cx.update(|window, cx| {
+            let test_item = cx.new(TestItem::new);
+            Workspace::add_item_to_active_pane(
+                &test.workspace,
+                Box::new(test_item),
+                None,
+                true,
+                window,
+                cx,
+            );
+        });
         test.cx.run_until_parked();
         assert_eq!(
             test.history_state(),
@@ -13480,9 +13508,7 @@ mod tests {
             });
         }
 
-        workspace.update_in(&mut cx, |workspace, window, cx| {
-            ProjectDiff::deploy_at(workspace, None, window, cx);
-        });
+        cx.update(|window, cx| ProjectDiff::deploy_at(&workspace, None, window, cx));
         cx.run_until_parked();
         panel.update_in(&mut cx, |panel, _window, cx| {
             let selected_index = panel
@@ -16526,8 +16552,8 @@ mod tests {
         await_git_panel_entries(&panel, cx).await;
         workspace.update_in(cx, |workspace, window, cx| {
             workspace.close_panel::<GitPanel>(window, cx);
-            ProjectDiff::deploy_at(workspace, None, window, cx);
         });
+        cx.update(|window, cx| ProjectDiff::deploy_at(&workspace, None, window, cx));
         cx.run_until_parked();
         cx.update(|window, _| window.refresh());
         draw_panel_frames(cx);
@@ -19864,9 +19890,16 @@ mod tests {
             .unwrap();
         let project = test.project.clone();
         let base_ref = SharedString::from(base_ref.to_owned());
-        test.workspace.update_in(cx, |workspace, window, cx| {
+        cx.update(|window, cx| {
             BranchDiff::deploy_branch_diff_with_base_ref(
-                workspace, project, repo, base_ref, None, None, window, cx,
+                &test.workspace,
+                project,
+                repo,
+                base_ref,
+                None,
+                None,
+                window,
+                cx,
             );
         });
         settle_branch_mode(cx);
@@ -20577,9 +20610,9 @@ mod tests {
             panel.show_branch_changes(&ShowBranchChanges, window, cx);
         });
         let project = test.project.clone();
-        test.workspace.update_in(cx, |workspace, window, cx| {
+        cx.update(|window, cx| {
             BranchDiff::deploy_branch_diff_with_base_ref(
-                workspace,
+                &test.workspace,
                 project,
                 repo,
                 "release".into(),

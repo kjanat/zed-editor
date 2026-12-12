@@ -2175,19 +2175,6 @@ mod tests {
         }
     }
 
-    struct SearchHost {
-        search_bar: Entity<BufferSearchBar>,
-        item: Entity<ContainerReadingItem>,
-    }
-
-    impl Render for SearchHost {
-        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            let mut registrar = DivRegistrar::new(|host, _, _| Some(host.search_bar.clone()), cx);
-            BufferSearchBar::register(&mut registrar);
-            registrar.into_div().size_full().child(self.item.clone())
-        }
-    }
-
     #[gpui::test]
     async fn test_workspace_search_actions_run_with_containers_released(cx: &mut TestAppContext) {
         init_globals(cx);
@@ -2231,39 +2218,6 @@ mod tests {
         cx.update(|window, cx| {
             Workspace::add_item_to_active_pane(&workspace, Box::new(item), None, true, window, cx);
         });
-        cx.run_until_parked();
-
-        cx.dispatch_action(Deploy::find());
-
-        assert_eq!(container_reads.get(), 1);
-    }
-
-    #[gpui::test]
-    async fn test_div_registrar_runs_search_actions_with_host_released(cx: &mut TestAppContext) {
-        init_globals(cx);
-        let container_reads = Rc::new(Cell::new(0));
-        let window = cx.add_window(|window, cx| {
-            let host = cx.weak_entity();
-            let item = cx.new(|cx| ContainerReadingItem {
-                focus_handle: cx.focus_handle(),
-                read_containers: Box::new(move |cx: &App| {
-                    if let Some(host) = host.upgrade() {
-                        host.read(cx);
-                    }
-                }),
-                container_reads: container_reads.clone(),
-            });
-            let search_bar = cx.new(|cx| {
-                let mut search_bar = BufferSearchBar::new(None, window, cx);
-                search_bar.set_active_pane_item(Some(&item), window, cx);
-                search_bar
-            });
-            SearchHost { search_bar, item }
-        });
-        let host = window.root(cx).unwrap();
-        let cx = VisualTestContext::from_window(*window, cx).into_mut();
-        let focus_handle = host.read_with(cx, |host, cx| host.item.read(cx).focus_handle.clone());
-        cx.update(|window, cx| window.focus(&focus_handle, cx));
         cx.run_until_parked();
 
         cx.dispatch_action(Deploy::find());
@@ -3283,10 +3237,17 @@ mod tests {
             });
             search_bar
         });
-        let editor = workspace.update_in(cx, |workspace, window, cx| {
+        let editor = cx.update(|window, cx| {
             let editor = cx.new(|cx| Editor::single_line(window, cx));
             editor.update(cx, |editor, cx| editor.set_text("a a a a", window, cx));
-            workspace.add_item_to_active_pane(Box::new(editor.clone()), None, true, window, cx);
+            Workspace::add_item_to_active_pane(
+                &workspace,
+                Box::new(editor.clone()),
+                None,
+                true,
+                window,
+                cx,
+            );
             editor
         });
         search_bar.update_in(cx, |search_bar, window, cx| {

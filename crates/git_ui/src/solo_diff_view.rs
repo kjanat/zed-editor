@@ -126,14 +126,14 @@ impl SoloDiffView {
                         repo_path,
                         diff_base,
                         loaded_diff_buffer,
-                        workspace_entity.clone(),
+                        workspace.clone(),
                         window,
                         cx,
                     )
                 });
 
                 Workspace::add_item_to_active_pane(
-                    &workspace_entity,
+                    &workspace,
                     Box::new(view.clone()),
                     None,
                     true,
@@ -1323,10 +1323,10 @@ mod tests {
                     .as_local()
                     .is_none()
             );
-            assert_eq!(view.active_project_path(cx), Some(project_path));
+            assert_eq!(view.active_project_path(cx), Some(project_path.clone()));
         });
         workspace.read_with(cx, |workspace, cx| {
-            assert!(crate::file_diff_entry(workspace, cx).is_some());
+            assert!(crate::file_diff_entry(workspace, &project_path, cx).is_some());
         });
 
         cx.update(|window, cx| {

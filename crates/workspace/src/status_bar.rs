@@ -7,7 +7,7 @@ use gpui::{
     ParentElement, Render, Role, SharedString, Styled, Subscription, WeakEntity, Window,
 };
 use settings::{SettingsContent, update_settings_file};
-use std::sync::Arc;
+use std::{any::TypeId, sync::Arc};
 use theme::CLIENT_SIDE_DECORATION_ROUNDING;
 use ui::{ContextMenu, Divider, IconPosition, Indicator, Tooltip, prelude::*, right_click_menu};
 
@@ -66,6 +66,7 @@ trait StatusItemViewHandle: Send {
         window: &mut Window,
         cx: &mut App,
     );
+    fn item_type(&self) -> TypeId;
     fn hide_setting(&self, cx: &App) -> Option<HideStatusItem>;
 }
 
@@ -506,6 +507,10 @@ impl<T: StatusItemView> StatusItemViewHandle for Entity<T> {
         self.update(cx, |this, cx| {
             this.set_active_pane_item(active_pane_item, window, cx)
         });
+    }
+
+    fn item_type(&self) -> TypeId {
+        TypeId::of::<T>()
     }
 
     fn hide_setting(&self, cx: &App) -> Option<HideStatusItem> {

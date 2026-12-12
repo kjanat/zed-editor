@@ -81,10 +81,9 @@ use language::{
     Bias, BinaryStatus, Buffer, BufferRow, BufferSnapshot, CachedLspAdapter, Capability, CodeLabel,
     CodeLabelExt, Diagnostic, DiagnosticEntry, DiagnosticMessage, DiagnosticSet,
     DiagnosticSourceKind, Diff, File as _, Language, LanguageAwareStyling, LanguageName,
-    LanguageRegistry, LocalFile, LspAdapter, LspAdapterDelegate, LspInstaller, ManifestDelegate,
-    ManifestName, ModelineSettings, OffsetUtf16, Patch, PointUtf16, RelatedInformation,
-    RelatedLocation, TextBufferSnapshot, ToOffset, ToOffsetUtf16, ToPointUtf16, Toolchain,
-    Transaction, Unclipped,
+    LanguageRegistry, LocalFile, LspAdapter, LspAdapterDelegate, ManifestDelegate, ManifestName,
+    ModelineSettings, Patch, PointUtf16, RelatedInformation, RelatedLocation, TextBufferSnapshot,
+    ToOffset, ToPointUtf16, Toolchain, Transaction, Unclipped,
     language_settings::{
         AllLanguageSettings, FormatOnSave, Formatter, LanguageSettings, LineEndingSetting,
         all_language_settings,
@@ -107,7 +106,7 @@ use lsp::{
     RenameFilesParams, TextEdit, Uri, WillRenameFiles, WorkDoneProgressCancelParams,
     notification::DidRenameFiles,
 };
-use node_runtime::{NodeRuntime, read_package_installed_version};
+use node_runtime::read_package_installed_version;
 use parking_lot::Mutex;
 use postage::{mpsc, sink::Sink, stream::Stream, watch};
 use rand::prelude::*;
@@ -355,7 +354,6 @@ enum FormattingClaim {
 
 pub struct LocalLspStore {
     weak: WeakEntity<LspStore>,
-    node_runtime: NodeRuntime,
     pub worktree_store: Entity<WorktreeStore>,
     toolchain_store: Entity<LocalToolchainStore>,
     http_client: Arc<dyn HttpClient>,
@@ -457,13 +455,6 @@ impl LocalLspStore {
             LanguageServerState::Running { server, .. } => Some(server),
             LanguageServerState::Starting { .. } => None,
         }
-    }
-
-    fn can_start_language_server(&self, name: &LanguageServerName) -> bool {
-        self.language_server_start_overrides
-            .get(name)
-            .copied()
-            .unwrap_or(self.auto_start_language_servers)
     }
 
     fn get_or_insert_language_server(
@@ -839,7 +830,6 @@ impl LocalLspStore {
             && let Some(path) = settings.path.as_ref().map(PathBuf::from)
         {
             let settings = settings.clone();
-            let node_runtime = self.node_runtime.clone();
             return cx.background_spawn(async move {
                 if let Some(mut wait_until_worktree_trust) = wait_until_worktree_trust {
                     let already_trusted =  *wait_until_worktree_trust.borrow();
@@ -862,7 +852,7 @@ impl LocalLspStore {
                 }
                 let path = delegate.resolve_relative_path(path);
                 let mut env = delegate.shell_env().await;
-                node_runtime.configure_server_env(&path, &mut env).await?;
+                node_runtime::configure_server_env(&path, &mut env)?;
                 env.extend(settings.env.unwrap_or_default());
 
                 Ok(LanguageServerBinary {
@@ -932,7 +922,6 @@ impl LocalLspStore {
                 .unwrap_or(false),
         };
 
-        let node_runtime = self.node_runtime.clone();
         cx.spawn(async move |cx| {
             if let Some(mut wait_until_worktree_trust) = wait_until_worktree_trust {
                 let already_trusted = *wait_until_worktree_trust.borrow();
@@ -987,9 +976,7 @@ impl LocalLspStore {
             let mut shell_env = delegate.shell_env().await;
 
             shell_env.extend(binary.env.unwrap_or_default());
-            node_runtime
-                .configure_server_env(&binary.path, &mut shell_env)
-                .await?;
+            node_runtime::configure_server_env(&binary.path, &mut shell_env)?;
 
             if let Some(settings) = settings.binary.as_ref() {
                 if let Some(arguments) = &settings.arguments {
@@ -2023,12 +2010,14 @@ impl LocalLspStore {
                                 buffer_snapshot,
                                 adapter,
                                 server,
+                                cx,
                             );
                             let full_supported = buffer_supports_lsp_formatting(
                                 local,
                                 buffer_snapshot,
                                 adapter,
                                 server,
+                                cx,
                             );
                             if buffer.ranges.is_some() {
                                 range_supported
@@ -4028,7 +4017,13 @@ impl LocalLspStore {
         cx: &mut Context<LspStore>,
     ) -> Task<Result<Vec<(Range<Anchor>, Arc<str>)>>> {
         let snapshot = self.buffer_snapshot_for_lsp_version(buffer, server_id, version, cx);
-        cx.background_spawn(async move { Ok(edits_in_snapshot(&snapshot?, lsp_edits)) })
+        cx.background_spawn(async move {
+            Ok(edits_in_snapshot(
+                &snapshot?,
+                lsp_edits,
+                preserved_line_cursor,
+            ))
+        })
     }
 
     fn resolve_lsp_edits(
@@ -5675,7 +5670,6 @@ impl LspStore {
     }
 
     pub fn new_local(
-        node_runtime: NodeRuntime,
         buffer_store: Entity<BufferStore>,
         worktree_store: Entity<WorktreeStore>,
         prettier_store: Entity<PrettierStore>,
@@ -5708,7 +5702,6 @@ impl LspStore {
         Self {
             mode: LspStoreMode::Local(LocalLspStore {
                 weak: cx.weak_entity(),
-                node_runtime,
                 worktree_store: worktree_store.clone(),
 
                 supplementary_language_servers: Default::default(),
@@ -5962,12 +5955,7 @@ impl LspStore {
                 continue;
             };
             local.unregister_buffer_from_language_servers(&buffer, &old_uri, cx);
-            local.register_buffer_with_language_servers(
-                &buffer,
-                HashSet::default(),
-                LanguageServerStartMode::Automatic,
-                cx,
-            );
+            local.register_buffer_with_language_servers(&buffer, HashSet::default(), cx);
         }
     }
 
@@ -6902,7 +6890,11 @@ impl LspStore {
     ) -> bool {
         let registration_method = text_document_registration_method(method);
         let language = buffer.read(cx).language().map(|language| language.name());
-        let mut context = self.remote_document_selector_context(server_id, language.as_ref());
+        let path = File::from_dyn(buffer.read(cx).file())
+            .map_or(DocumentSelectorPath::Unknown, |file| {
+                DocumentSelectorPath::for_file(file, cx)
+            });
+        let mut context = self.remote_document_selector_context(server_id, language.as_ref(), path);
         if let Some(context) = context.as_mut()
             && VirtualDocumentFile::from_dyn(buffer.read(cx).file()).is_some()
         {
@@ -8176,7 +8168,6 @@ impl LspStore {
             .read(cx)
             .anchor_before(position.to_point_utf16(buffer.read(cx)));
         Some(self.when_ready(scope, cx, move |store, cx| {
-            let position = position.to_point_utf16(buffer.read(cx));
             store.on_type_format_impl(buffer, position, trigger, push_to_history, cx)
         }))
     }
@@ -9105,19 +9096,15 @@ impl LspStore {
     pub fn completions(
         &mut self,
         buffer: &Entity<Buffer>,
-        position: PointUtf16,
+        position: Anchor,
         context: CompletionContext,
         cx: &mut Context<Self>,
     ) -> Task<Result<Vec<CompletionResponse>>> {
         let buffer = buffer.clone();
-        let position = buffer.read(cx).anchor_before(position);
         self.when_ready(
             ReadinessScope::every_server(&buffer, "textDocument/completion"),
             cx,
-            move |store, cx| {
-                let position = position.to_point_utf16(buffer.read(cx));
-                store.completions_ready(&buffer, position, context, cx)
-            },
+            move |store, cx| store.completions_ready(&buffer, position, context, cx),
         )
     }
 
@@ -15060,6 +15047,7 @@ impl LspStore {
                                                 buffer.read(cx),
                                                 adapter,
                                                 server,
+                                                cx,
                                             )
                                             .any(
                                                 |capabilities| {
@@ -17822,7 +17810,7 @@ impl ResolvedLspEdits {
         snapshot: TextBufferSnapshot,
         lsp_edits: impl IntoIterator<Item = lsp::TextEdit>,
     ) -> Self {
-        let edits = edits_in_snapshot(&snapshot, lsp_edits);
+        let edits = edits_in_snapshot(&snapshot, lsp_edits, None);
         Self { snapshot, edits }
     }
 
@@ -17849,6 +17837,7 @@ impl ResolvedLspEdits {
 fn edits_in_snapshot(
     snapshot: &TextBufferSnapshot,
     lsp_edits: impl IntoIterator<Item = lsp::TextEdit>,
+    preserved_line_cursor: Option<PointUtf16>,
 ) -> Vec<(Range<Anchor>, Arc<str>)> {
     let mut lsp_edits = lsp_edits
         .into_iter()
@@ -17860,8 +17849,17 @@ fn edits_in_snapshot(
 
     lsp_edits.sort_by_key(|(range, _)| (range.start, range.end));
 
+    let preserved_line_cursor = preserved_line_cursor.filter(|_| {
+        lsp_edits.iter().all(|(range, _)| {
+            snapshot.clip_point_utf16(range.start, Bias::Left) == range.start.0
+                && snapshot.clip_point_utf16(range.end, Bias::Left) == range.end.0
+        })
+    });
+    let mut edits = preserved_line_cursor
+        .and_then(|cursor| LocalLspStore::cursor_line_edits(snapshot, &mut lsp_edits, cursor))
+        .unwrap_or_default();
+
     let mut lsp_edits = lsp_edits.into_iter().peekable();
-    let mut edits = Vec::new();
     while let Some((range, mut new_text)) = lsp_edits.next() {
         // Clip invalid ranges provided by the language server.
         let mut range = snapshot.clip_point_utf16(range.start, Bias::Left)

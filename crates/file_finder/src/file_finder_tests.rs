@@ -12,15 +12,12 @@ use serde_json::json;
 use settings::{SettingsStore, SplicingVec};
 use util::{path, rel_path::rel_path};
 use workspace::{
-    AppState, CloseActiveItem, Item, MultiWorkspace, OpenOptions, OpenVisible, ToggleFileFinder,
-    Workspace, invalid_item_view::InvalidItemView, open_paths,
-};
-use workspace::{
     AppState, CloseActiveItem, Item, MultiWorkspace, OpenOptions, Pane, ToggleFileFinder,
     Workspace,
     item::test::{HookBits, TestItem},
     open_paths,
 };
+use workspace::{OpenVisible, invalid_item_view::InvalidItemView};
 
 #[ctor::ctor(unsafe)]
 fn init_logger() {

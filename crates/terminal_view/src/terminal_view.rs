@@ -958,8 +958,9 @@ impl TerminalView {
                     buffer.set_text(content, cx);
                 });
 
-                workspace.update_in(cx, |workspace, window, cx| {
-                    workspace.add_item_to_active_pane(
+                cx.update(|window, cx| {
+                    workspace::Workspace::add_item_to_active_pane(
+                        &workspace,
                         Box::new(cx.new(|cx| {
                             Editor::for_buffer(buffer, Some(project.clone()), window, cx)
                         })),

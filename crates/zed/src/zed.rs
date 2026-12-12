@@ -10960,14 +10960,20 @@ mod tests {
     ) {
         window
             .update(cx, |multi_workspace, window, cx| {
-                multi_workspace.workspace().update(cx, |workspace, cx| {
-                    let project = workspace.project().clone();
-                    let buffer = project.update(cx, |project, cx| {
-                        project.create_local_buffer(text, None, false, cx)
-                    });
-                    let editor = cx.new(|cx| Editor::for_buffer(buffer, Some(project), window, cx));
-                    workspace.add_item_to_active_pane(Box::new(editor), None, true, window, cx);
-                })
+                let workspace = multi_workspace.workspace();
+                let project = workspace.read(cx).project().clone();
+                let buffer = project.update(cx, |project, cx| {
+                    project.create_local_buffer(text, None, false, cx)
+                });
+                let editor = cx.new(|cx| Editor::for_buffer(buffer, Some(project), window, cx));
+                workspace::Workspace::add_item_to_active_pane(
+                    &workspace,
+                    Box::new(editor),
+                    None,
+                    true,
+                    window,
+                    cx,
+                );
             })
             .unwrap();
     }
@@ -11209,15 +11215,21 @@ mod tests {
             start_with_a_project_window_that_is_still_restoring(cx).await;
         project_window
             .update(cx, |multi_workspace, window, cx| {
-                multi_workspace.workspace().update(cx, |workspace, cx| {
-                    let project = workspace.project().clone();
-                    let buffer = project.update(cx, |project, cx| {
-                        project.create_local_buffer("", None, false, cx)
-                    });
-                    let editor = cx.new(|cx| Editor::for_buffer(buffer, Some(project), window, cx));
-                    editor.update(cx, |editor, cx| editor.insert("new draft", window, cx));
-                    workspace.add_item_to_active_pane(Box::new(editor), None, true, window, cx);
-                })
+                let workspace = multi_workspace.workspace();
+                let project = workspace.read(cx).project().clone();
+                let buffer = project.update(cx, |project, cx| {
+                    project.create_local_buffer("", None, false, cx)
+                });
+                let editor = cx.new(|cx| Editor::for_buffer(buffer, Some(project), window, cx));
+                editor.update(cx, |editor, cx| editor.insert("new draft", window, cx));
+                workspace::Workspace::add_item_to_active_pane(
+                    &workspace,
+                    Box::new(editor),
+                    None,
+                    true,
+                    window,
+                    cx,
+                );
             })
             .unwrap();
         quit_without_finishing_restores(cx).await;
@@ -11242,15 +11254,21 @@ mod tests {
             start_with_a_project_window_that_is_still_restoring(cx).await;
         project_window
             .update(cx, |multi_workspace, window, cx| {
-                multi_workspace.workspace().update(cx, |workspace, cx| {
-                    let project = workspace.project().clone();
-                    let buffer = project.update(cx, |project, cx| {
-                        project.create_local_buffer("", None, false, cx)
-                    });
-                    let editor = cx.new(|cx| Editor::for_buffer(buffer, Some(project), window, cx));
-                    editor.update(cx, |editor, cx| editor.insert("new draft", window, cx));
-                    workspace.add_item_to_active_pane(Box::new(editor), None, true, window, cx);
-                })
+                let workspace = multi_workspace.workspace();
+                let project = workspace.read(cx).project().clone();
+                let buffer = project.update(cx, |project, cx| {
+                    project.create_local_buffer("", None, false, cx)
+                });
+                let editor = cx.new(|cx| Editor::for_buffer(buffer, Some(project), window, cx));
+                editor.update(cx, |editor, cx| editor.insert("new draft", window, cx));
+                workspace::Workspace::add_item_to_active_pane(
+                    &workspace,
+                    Box::new(editor),
+                    None,
+                    true,
+                    window,
+                    cx,
+                );
             })
             .unwrap();
         cx.run_until_parked();

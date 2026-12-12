@@ -784,6 +784,9 @@ fn resolve_outcome_from_selection(
 fn is_thread_activity(event: &AcpThreadEvent) -> bool {
     match event {
         AcpThreadEvent::StatusChanged
+        | AcpThreadEvent::ActivityConfirmedIdle
+        | AcpThreadEvent::ConnectionLost
+        | AcpThreadEvent::SubagentAssociationUpdated
         | AcpThreadEvent::PromptUpdated
         | AcpThreadEvent::NewEntry
         | AcpThreadEvent::EntryUpdated(_)
@@ -799,7 +802,7 @@ fn is_thread_activity(event: &AcpThreadEvent) -> bool {
         | AcpThreadEvent::Refusal => true,
         AcpThreadEvent::SubmissionUpdated(_)
         | AcpThreadEvent::TitleUpdated
-        | AcpThreadEvent::TokenUsageUpdated
+        | AcpThreadEvent::TokenUsageUpdated(_)
         | AcpThreadEvent::LoadError(_)
         | AcpThreadEvent::PromptCapabilitiesUpdated
         | AcpThreadEvent::AvailableCommandsUpdated(_)
@@ -11017,12 +11020,18 @@ pub(crate) mod tests {
         );
 
         // Activating an item in another pane makes `Workspace` refresh the IME position.
-        workspace
-            .update_in(cx, |workspace, window, cx| {
-                let item = cx.new(workspace::item::test::TestItem::new);
-                workspace.add_item(editor_pane, Box::new(item), None, false, false, window, cx);
-            })
-            .unwrap();
+        cx.update(|window, cx| {
+            let item = cx.new(workspace::item::test::TestItem::new);
+            workspace::Workspace::add_item(
+                editor_pane,
+                Box::new(item),
+                None,
+                false,
+                false,
+                window,
+                cx,
+            );
+        });
         cx.update(|window, cx| {
             assert!(window.simulate_next_frame(cx) > 0);
         });

@@ -189,7 +189,7 @@ impl ProfilePreview {
     }
 
     fn apply_profile(profile: SettingsProfile, cx: &mut App) {
-        if let Some(profile_name) = profile_name {
+        if let SettingsProfile::Named(profile_name) = profile {
             // Setting the global recomputes all settings and notifies every
             // language server, so skip it while the query only re-selects it.
             let is_active = cx
@@ -198,7 +198,7 @@ impl ProfilePreview {
             if !is_active {
                 cx.set_global(ActiveSettingsProfileName(profile_name.clone()));
             }
-            return Some(profile_name);
+            return;
         }
 
         if cx.has_global::<ActiveSettingsProfileName>() {

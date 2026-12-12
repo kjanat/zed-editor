@@ -330,16 +330,18 @@ impl GitPanel {
             let workspace_handle = workspace.clone();
             workspace
                 .update(cx, |workspace, cx| {
-                    workspace.toggle_modal(window, cx, |window, cx| {
-                        branch_picker::select_modal(
-                            workspace_handle,
-                            Some(repository),
-                            selected_branch,
-                            on_select,
-                            window,
-                            cx,
-                        )
-                    });
+                    workspace
+                        .toggle_modal(window, cx, |window, cx| {
+                            branch_picker::select_modal(
+                                workspace_handle,
+                                Some(repository),
+                                selected_branch,
+                                on_select,
+                                window,
+                                cx,
+                            )
+                        })
+                        .detach();
                 })
                 .ok();
         });
@@ -601,13 +603,11 @@ impl GitPanel {
             .map(|branch_diff| branch_diff.read(cx).branch_diff_list(cx))
             .or_else(|| self.display_diff_at(&repo, &base_ref, cx));
         let project = self.project.clone();
-        self.workspace
-            .update(cx, |workspace, cx| {
-                BranchDiff::deploy_branch_diff_with_base_ref(
-                    workspace, project, repo, base_ref, list, entry, window, cx,
-                );
-            })
-            .ok();
+        if let Some(workspace) = self.workspace.upgrade() {
+            BranchDiff::deploy_branch_diff_with_base_ref(
+                &workspace, project, repo, base_ref, list, entry, window, cx,
+            );
+        }
     }
 
     /// The active branch diff tab, if it's at the panel's base and already

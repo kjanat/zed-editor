@@ -14082,6 +14082,7 @@ async fn test_remote_folders_keep_chevrons(cx: &mut gpui::TestAppContext) {
         is_dir: true,
         path: path.to_string(),
         inode: id,
+        device: None,
         mtime: Some(client::proto::Timestamp {
             seconds: 0,
             nanos: 0,

@@ -2821,6 +2821,7 @@ mod tests {
         cx: &mut VisualTestContext,
     ) -> NotificationId {
         let request = LanguageServerPromptRequest::test(
+            lsp::LanguageServerId(0),
             level,
             message.to_owned(),
             actions,

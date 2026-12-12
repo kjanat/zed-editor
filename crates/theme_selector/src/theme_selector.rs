@@ -54,8 +54,13 @@ fn toggle_theme_selector(
     let themes_filter = toggle.themes_filter.clone();
     workspace
         .toggle_modal(window, cx, move |window, cx| {
-            let delegate =
-                ThemeSelectorDelegate::new(cx.entity().downgrade(), fs, themes_filter.as_ref(), cx);
+            let delegate = ThemeSelectorDelegate::new(
+                cx.entity().downgrade(),
+                fs,
+                themes_filter.as_ref(),
+                window,
+                cx,
+            );
             ThemeSelector::new(delegate, window, cx)
         })
         .detach();
@@ -75,6 +80,7 @@ fn toggle_icon_theme_selector(
                 cx.entity().downgrade(),
                 fs,
                 themes_filter.as_ref(),
+                window,
                 cx,
             );
             IconThemeSelector::new(delegate, window, cx)

@@ -831,7 +831,7 @@ fn test_remote_command_launcher_survives_local_nushell() -> Result<()> {
 #[test]
 fn test_remote_command_runs_staged_descriptor() -> Result<()> {
     smol::block_on(async {
-        let binary = std::path::Path::new(env!("CARGO_BIN_EXE_remote_server"));
+        let binary = std::path::Path::new(env!("CARGO_BIN_EXE_remote-server"));
         let install = tempfile::tempdir_in(binary.parent().context("the binary has a directory")?)?;
         let installed_binary = install.path().join("remote_server");
         std::fs::hard_link(binary, &installed_binary)?;

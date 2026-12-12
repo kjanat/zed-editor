@@ -5,17 +5,10 @@ use super::{
     AcpDebugLog, AcpDebugMessage, AcpSession, ClientContext, ConfigOptions, FlattenAcpResult as _,
     ForegroundWork, ReadOnlyConfigOptions, UnsupportedVersion, apply_subagent_update,
     drain_foreground_queue, enqueue_notification, enqueue_request, first_class_terminal_auth_task,
-    handle_elicitation, handle_v2_complete_elicitation, map_acp_error,
-    mcp_configurations_for_project, respond_err, respond_result, runtime, session_thread,
-    terminal_auth_task_id, transport, with_v2_client_ingress, work_dirs_from_session_info,
-};
-use super::{
-    AcpDebugLog, AcpDebugMessage, AcpSession, ClientContext, ConfigOptions, FlattenAcpResult as _,
-    ForegroundWork, UnsupportedVersion, drain_foreground_queue, enqueue_notification,
-    enqueue_request, first_class_terminal_auth_task, forward_plugin_load_failures,
-    handle_v2_complete_elicitation, handle_v2_create_elicitation, map_acp_error,
-    mcp_configurations_for_project, respond_err, respond_result, runtime, session_thread,
-    terminal_auth_task_id, transport, with_v2_client_ingress, work_dirs_from_session_info,
+    forward_plugin_load_failures, handle_elicitation, handle_v2_complete_elicitation,
+    map_acp_error, mcp_configurations_for_project, respond_err, respond_result, runtime,
+    session_thread, terminal_auth_task_id, transport, with_v2_client_ingress,
+    work_dirs_from_session_info,
 };
 use acp_thread::{
     AgentConnection, AgentSessionInfo, AgentSessionList, AgentSessionListRequest,
@@ -6976,6 +6969,9 @@ mod tests {
             )]),
         );
         let context = ClientContext {
+            auth_status: Default::default(),
+            pending_session_updates: None,
+            accepts_subagent_updates: false,
             sessions: connection.sessions.clone(),
             session_list: Rc::new(RefCell::new(None)),
             request_elicitations: cx.new(|_| ElicitationStore::default()),
@@ -6994,7 +6990,8 @@ mod tests {
                         project.clone(),
                         PathList::new(&[std::path::Path::new("/a")]),
                         None,
-                        move |_, _, _| {
+                        false,
+                        move |_, _, _, _| {
                             async move {
                                 Ok(SessionConfigResponse {
                                     modes: None,
@@ -7929,7 +7926,7 @@ cat >/dev/null
                 AcpConnection::stdio(
                     AgentId::new("plugin-agent"),
                     project.clone(),
-                    command,
+ResolvedAgentServerCommand::without_installation_lease(command),
                     agent_server_store,
                     None,
                     HashMap::default(),
@@ -7950,7 +7947,7 @@ cat >/dev/null
                 .expect("create scripted session");
             connection.sessions.borrow_mut().insert(
                 acp_v2::SessionId::new("released-thread"),
-                AcpSession {
+AcpSession {subagent_root:None,replay:None,
                     thread: gpui::WeakEntity::new_invalid(),
                     connection: std::rc::Weak::new(),
                     suppress_abort_err: false,
@@ -9004,6 +9001,7 @@ exit 7
         sessions.borrow_mut().insert(
             parent_session_id.clone(),
             AcpSession {
+                connection: std::rc::Weak::new(),
                 thread: parent.downgrade(),
                 subagent_root: None,
                 replay: None,

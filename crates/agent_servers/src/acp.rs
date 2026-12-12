@@ -998,6 +998,7 @@ fn apply_subagent_update(
         session_id,
         AcpSession {
             thread: subagent.downgrade(),
+            connection: std::rc::Weak::new(),
             subagent_root: Some(subagent_root),
             replay,
             suppress_abort_err: false,
@@ -1085,8 +1086,30 @@ fn apply_v2_session_notification(
                 .get_or_insert_with(|| ConfigOptions::new(Rc::new(RefCell::new(Vec::new()))))
                 .clone()
         };
+        let first_options =
+            config_options.config_options.borrow().is_empty() && !update.config_options.is_empty();
         *config_options.config_options.borrow_mut() = update.config_options.clone();
         config_options.tx.borrow_mut().send(()).log_err();
+        if first_options {
+            let connection = sessions
+                .borrow()
+                .get(&notification.session_id)
+                .and_then(|session| session.connection.upgrade());
+            if let Some(connection) = connection {
+                let task = connection.apply_default_config_options(
+                    &notification.session_id,
+                    &config_options,
+                    cx,
+                );
+                if let Some(session) = sessions
+                    .borrow_mut()
+                    .get_mut(&notification.session_id)
+                    .filter(|session| session.thread.entity_id() == thread.entity_id())
+                {
+                    session.default_config_task = Some(task);
+                }
+            }
+        }
     }
     thread.update(cx, |thread, cx| notification.apply(thread, cx))?
 }
@@ -1108,8 +1131,7 @@ fn handle_v2_session_notification(
     {
         session_list.send_info_update(notification.session_id.clone(), update.clone());
     }
-    apply_v2_session_notification(notification, &thread.downgrade(), &context.sessions, cx)
-        .log_err();
+    apply_v2_session_notification(notification, &thread, &context.sessions, cx).log_err();
 }
 
 fn respond_err<T: JsonRpcResponse, P: Protocol>(

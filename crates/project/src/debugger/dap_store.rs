@@ -342,9 +342,11 @@ impl DapStore {
                                     Interactive::No,
                                 )
                             };
-                            Ok(Some((build(proxy)?, build(child_proxy)?)))
+                            Ok(Some((build(proxy), build(child_proxy))))
                         })?;
                         if let Some((command, child_command)) = commands {
+                            let command = command.await?;
+                            let child_command = child_command.await?;
                             return Ok(DebugAdapterBinary {
                                 command: Some(command.program),
                                 arguments: command.args,

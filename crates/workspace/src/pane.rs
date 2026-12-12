@@ -1448,10 +1448,6 @@ impl Pane {
                     } else if insertion_index <= self.active_item_index {
                         self.active_item_index += 1;
                     }
-
-                    if removed_item.item_id() != item.item_id() {
-                        replaces_existing_item_in_pane = true;
-                    }
                 }
 
                 cx.notify();
@@ -3417,11 +3413,6 @@ impl RenderOnce for PaneTab {
                 let single_entry_to_resolve = (item.buffer_kind(cx) == ItemBufferKind::Singleton)
                     .then(|| item.project_entry_ids(cx).get(0).copied())
                     .flatten();
-                let has_multibuffer_items = strip
-                    .items
-                    .iter()
-                    .any(|item| item.buffer_kind(cx) == ItemBufferKind::Multibuffer);
-                let has_clean_items = strip.items.iter().any(|item| !item.is_dirty(cx));
                 let menu_context = item.item_focus_handle(cx);
                 let tab_actions = item.tab_actions(cx);
                 ContextMenu::build(window, cx, move |mut menu, window, cx| {
@@ -5668,7 +5659,7 @@ mod tests {
                     .unwrap();
             }
 
-            let (item, expected_item_id, project_path) = pane.update_in(cx, |pane, window, cx| {
+            let (item, expected_item_id, project_path) = cx.update(|window, cx| {
                 let absolute_path = util::path!("/root/file.bin").as_ref();
                 let (worktree, path) = project.read(cx).find_worktree(absolute_path, cx).unwrap();
                 let project_path = ProjectPath {
@@ -5690,7 +5681,8 @@ mod tests {
                 } else {
                     *original_item_id.get_or_insert(new_item.entity_id())
                 };
-                let item = pane.open_item(
+                let item = Pane::open_item(
+                    &pane,
                     None,
                     project_path.clone(),
                     true,
@@ -5735,8 +5727,16 @@ mod tests {
                 )])
             })
         });
-        pane.update_in(cx, |pane, window, cx| {
-            pane.add_item(Box::new(live.clone()), false, false, None, window, cx);
+        cx.update(|window, cx| {
+            Pane::add_item(
+                &pane,
+                Box::new(live.clone()),
+                false,
+                false,
+                None,
+                window,
+                cx,
+            );
         });
         let entry = |item: &Entity<TestItem>| NavigationEntry {
             item: Arc::new(item.downgrade()),
@@ -10032,9 +10032,9 @@ mod tests {
             })
         });
 
-        pane.update_in(cx, |pane, window, cx| {
+        cx.update(|window, cx| {
             // move pane
-            pane.add_item(first_item, false, false, Some(1), window, cx)
+            Pane::add_item(&pane, first_item, false, false, Some(1), window, cx)
         });
 
         assert_item_labels(&pane, ["B", "A*", "C"], cx);
@@ -10058,25 +10058,25 @@ mod tests {
             workspace.split_pane(pane1.clone(), SplitDirection::Right, window, cx)
         });
 
-        let item_a = pane1.update_in(cx, |pane, window, cx| {
+        let item_a = cx.update(|window, cx| {
             let item = Box::new(cx.new(|cx| {
                 TestItem::new(cx)
                     .with_buffer_kind(ItemBufferKind::Singleton)
                     .with_label("a")
                     .with_project_items(&[TestProjectItem::new(1, "one.txt", cx)])
             }));
-            pane.add_item(item.clone(), false, false, None, window, cx);
+            Pane::add_item(&pane1, item.clone(), false, false, None, window, cx);
             item
         });
 
-        pane2.update_in(cx, |pane, window, cx| {
+        cx.update(|window, cx| {
             let item = Box::new(cx.new(|cx| {
                 TestItem::new(cx)
                     .with_buffer_kind(ItemBufferKind::Singleton)
                     .with_label("b")
                     .with_project_items(&[TestProjectItem::new(1, "one.txt", cx)])
             }));
-            pane.add_item(item.clone(), false, false, None, window, cx);
+            Pane::add_item(&pane2, item.clone(), false, false, None, window, cx);
             item
         });
 

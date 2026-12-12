@@ -20,7 +20,7 @@ use editor::{
     actions::{self},
 };
 use gpui::{
-    AppContext, BackgroundExecutor, Context, EventEmitter, IntoElement, Render, TestUpdateGlobal,
+    AppContext, BackgroundExecutor, Context, EventEmitter, IntoElement, Render, TestAppContext,
     UpdateGlobal, VisualTestContext, WeakEntity, Window, px,
 };
 use project::{

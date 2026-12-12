@@ -3322,7 +3322,7 @@ async fn test_cancelled_headless_install_commits_before_queued_sync(cx: &mut Tes
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             proxy,
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -3453,7 +3453,7 @@ async fn test_headless_sync_recovers_interrupted_publication(cx: &mut TestAppCon
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             proxy,
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -5409,7 +5409,7 @@ async fn extension_store_in(
             http_client.clone(),
             http_client,
             None,
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });

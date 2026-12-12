@@ -875,7 +875,7 @@ async fn manifest_with_defaults(
     mut manifest: ExtensionManifest,
 ) -> Result<ExtensionManifest> {
     let declared = manifest.clone();
-    extension::extension_builder::populate_defaults(&mut manifest, directory, fs.clone()).await?;
+    manifest.populate_defaults(directory, fs.clone()).await?;
     // Legacy defaults clear declarations; retain them so missing explicit resources still fail.
     if manifest.schema_version.is_v0() {
         for path in declared.languages {

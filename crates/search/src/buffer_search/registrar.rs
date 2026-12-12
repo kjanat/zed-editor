@@ -65,13 +65,7 @@ pub fn register_pane_search_actions(div: Div, pane: Entity<Pane>) -> Div {
 /// Register actions for the focused pane.
 impl SearchActionsRegistrar for Workspace {
     fn register_handler<A: Action>(&mut self, callback: impl ActionExecutor<A>) {
-        self.register_action(move |workspace, action: &A, window, cx| {
-            if workspace.has_active_modal(window, cx) && !workspace.hide_modal(window, cx) {
-                cx.propagate();
-                return;
-            }
-
-            let pane = workspace.focused_pane(window, cx);
+        self.register_action_renderer(move |div, _, _, cx| {
             let callback = callback.clone();
             div.on_action(cx.entity_listener(
                 move |workspace: Entity<Workspace>, action: &A, window, cx| {
@@ -83,7 +77,12 @@ impl SearchActionsRegistrar for Workspace {
                         return;
                     }
 
-                    let toolbar = workspace.read(cx).active_pane().read(cx).toolbar().clone();
+                    let toolbar = workspace
+                        .read(cx)
+                        .focused_pane(window, cx)
+                        .read(cx)
+                        .toolbar()
+                        .clone();
                     let Some(search_bar) = toolbar.read(cx).item_of_type::<BufferSearchBar>()
                     else {
                         return;

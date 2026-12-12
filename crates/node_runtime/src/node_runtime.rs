@@ -133,6 +133,16 @@ impl ManagedResource for Npm {
                 && let Ok(instance) = SystemNodeRuntime::detect().await
             {
                 Some(Box::new(instance))
+            } else if context.options.allow_path_lookup
+                && let Ok(instance) = deno_runtime::DenoRuntime::detect().await
+            {
+                Some(Box::new(instance))
+            } else if context.options.allow_path_lookup
+                && let Ok(instance) = bun_runtime::BunRuntime::detect().await
+            {
+                Some(Box::new(instance))
+            } else if cfg!(target_os = "freebsd") {
+                bail!("No usable Node.js, Deno, or Bun runtime on FreeBSD");
             } else if context.options.allow_binary_download {
                 let instance = ManagedNodeRuntime {
                     installation_path: ManagedNodeRuntime::installation_path()?,
@@ -300,6 +310,57 @@ struct NodeRuntimeState {
     shell_env_loaded: Shared<oneshot::Receiver<()>>,
 }
 
+/// Managed npm resources may return a Deno or Bun adapter as the server executable.
+/// Only those adapters need their own directory ahead of the shell PATH for child processes.
+pub fn configure_server_env<S: std::hash::BuildHasher>(
+    binary_path: &Path,
+    environment: &mut HashMap<String, String, S>,
+) -> Result<()> {
+    let Some(parent) = binary_path.parent().and_then(Path::parent) else {
+        return Ok(());
+    };
+    if binary_path.file_name()
+        != Some(std::ffi::OsStr::new(if cfg!(windows) {
+            "node.exe"
+        } else {
+            "node"
+        }))
+        || !(parent == paths::data_dir().join("deno") || parent == paths::data_dir().join("bun"))
+    {
+        return Ok(());
+    }
+    let directory = binary_path
+        .parent()
+        .context("Node adapter has no parent directory")?;
+    let path_key = environment
+        .keys()
+        .find(|key| {
+            if cfg!(windows) {
+                key.eq_ignore_ascii_case("PATH")
+            } else {
+                *key == "PATH"
+            }
+        })
+        .cloned()
+        .unwrap_or_else(|| "PATH".to_string());
+    let existing = environment
+        .get(&path_key)
+        .map(OsString::from)
+        .or_else(|| env::var_os("PATH"))
+        .unwrap_or_default();
+    let path = env::join_paths(
+        std::iter::once(directory.to_path_buf())
+            .chain(env::split_paths(&existing).filter(|entry| entry != directory)),
+    )?;
+    let path = path
+        .into_string()
+        .map_err(|_| anyhow!("Node adapter PATH is not UTF-8"))?;
+    if cfg!(windows) {
+        environment.retain(|key, _| !key.eq_ignore_ascii_case("PATH"));
+    }
+    environment.insert(path_key, path);
+    Ok(())
+}
 impl NodeRuntime {
     pub fn new(
         http: Arc<dyn HttpClient>,
@@ -491,57 +552,6 @@ impl NodeRuntime {
 
     pub async fn binary_path(&self) -> Result<PathBuf> {
         self.instance().await.binary_path()
-    }
-
-    /// Keep child processes on the selected compatibility runtime without initializing Node
-    /// for servers that do not use it.
-    pub async fn configure_server_env<S: std::hash::BuildHasher>(
-        &self,
-        binary_path: &Path,
-        environment: &mut HashMap<String, String, S>,
-    ) -> Result<()> {
-        let state = self.state.lock().await;
-        let Some(adapter) = state
-            .instance
-            .as_ref()
-            .and_then(|runtime| runtime.node_adapter_path())
-        else {
-            return Ok(());
-        };
-        if adapter != binary_path {
-            return Ok(());
-        }
-        let directory = adapter
-            .parent()
-            .context("Node adapter has no parent directory")?;
-        let path_key = environment
-            .keys()
-            .find(|key| {
-                if cfg!(windows) {
-                    key.eq_ignore_ascii_case("PATH")
-                } else {
-                    *key == "PATH"
-                }
-            })
-            .cloned()
-            .unwrap_or_else(|| "PATH".to_string());
-        let existing = environment
-            .get(&path_key)
-            .map(OsString::from)
-            .or_else(|| env::var_os("PATH"))
-            .unwrap_or_default();
-        let path = env::join_paths(
-            std::iter::once(directory.to_path_buf())
-                .chain(env::split_paths(&existing).filter(|entry| entry != directory)),
-        )?;
-        let path = path
-            .into_string()
-            .map_err(|_| anyhow!("Node adapter PATH is not UTF-8"))?;
-        if cfg!(windows) {
-            environment.retain(|key, _| !key.eq_ignore_ascii_case("PATH"));
-        }
-        environment.insert(path_key, path);
-        Ok(())
     }
 
     pub async fn run_npm_subcommand(
@@ -815,10 +825,6 @@ fn npm_version_was_published_before(
 trait NodeRuntimeTrait: Send + Sync {
     fn boxed_clone(&self) -> Box<dyn NodeRuntimeTrait>;
     fn binary_path(&self) -> Result<PathBuf>;
-
-    fn node_adapter_path(&self) -> Option<&Path> {
-        None
-    }
 
     async fn run_npm_subcommand(
         &self,

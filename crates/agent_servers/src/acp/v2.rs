@@ -372,7 +372,10 @@ impl AcpV2Connection {
                 });
         client_runtime.start_io(runtime::finish_connection(connection_future, cleanup), cx);
         let stderr_for_drain = stderr_task.clone();
+        let plugin_failure_task =
+            cx.update(|cx| forward_plugin_load_failures(&debug_log, sessions.clone(), cx));
         *runtime.borrow_mut() = Some(ConnectionRuntime {
+            _plugin_failure_task: plugin_failure_task,
             _client: client_runtime,
             _stderr_task: stderr_task,
             _wait_task: None,
@@ -453,8 +456,6 @@ impl AcpV2Connection {
             .as_ref()
             .is_some_and(|auth| auth.status.is_some())
             .then_some(auth_status);
-        let plugin_failure_task =
-            cx.update(|cx| forward_plugin_load_failures(&debug_log, sessions.clone(), cx));
         let result = Self {
             id,
             connection,
@@ -466,7 +467,6 @@ impl AcpV2Connection {
             debug_log,
             dispatch_tx,
             sessions,
-            _plugin_failure_task: plugin_failure_task,
             pending_session_updates,
             session_owners: Rc::new(RefCell::new(HashMap::default())),
             runtime,

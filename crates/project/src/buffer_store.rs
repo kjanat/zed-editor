@@ -465,6 +465,7 @@ impl LocalBufferStore {
         let version = buffer.version();
         let buffer_id = buffer.remote_id();
         let file = buffer.file().cloned();
+        let mut has_changed_file = old_file.is_some();
         let same_path = file.as_ref().is_some_and(|file| {
             file.worktree_id(cx) == worktree.read(cx).id() && file.path() == &path
         });
@@ -568,7 +569,7 @@ impl LocalBufferStore {
                 }
             })?;
             if has_changed_file {
-                buffer_handle.update(cx, |buffer, cx| buffer.file_updated(new_file, cx));
+                buffer_handle.update(cx, |buffer, cx| buffer.file_updated(new_file.clone(), cx));
             }
             // Report the new path before the save, so that observers like language servers know
             // the document by its new path when they learn about the save.
@@ -798,7 +799,7 @@ impl LocalBufferStore {
             return Task::ready(Err(anyhow!("buffer doesn't have a file")));
         };
         let worktree = file.worktree.clone();
-        self.save_local_buffer(buffer, worktree, file.path.clone(), false, overwrite, cx)
+        self.save_local_buffer(buffer, worktree, file.path.clone(), None, overwrite, cx)
     }
 
     fn save_buffer_as(
@@ -816,7 +817,7 @@ impl LocalBufferStore {
             return Task::ready(Err(anyhow!("no such worktree")));
         };
         let old_file = buffer.read(cx).file().cloned();
-        self.save_local_buffer(buffer, worktree, path.path, true, expected, cx)
+        self.save_local_buffer(buffer, worktree, path.path, Some(old_file), expected, cx)
     }
 
     #[ztracing::instrument(skip_all)]

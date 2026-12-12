@@ -841,9 +841,11 @@ fn open_worktree_picker(
         let project = workspace.project().clone();
         let workspace_handle = workspace.weak_handle();
         let focused_dock = workspace.focused_dock_position(window, cx);
-        workspace.toggle_modal(window, cx, |window, cx| {
-            WorktreePicker::new_modal(project, workspace_handle, focused_dock, window, cx)
-        });
+        workspace
+            .toggle_modal(window, cx, move |window, cx| {
+                WorktreePicker::new_modal(project, workspace_handle, focused_dock, window, cx)
+            })
+            .detach();
     });
 }
 

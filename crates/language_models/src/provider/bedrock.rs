@@ -2497,20 +2497,6 @@ fn deny_tool_use_events(
     })
 }
 
-const MIN_THINKING_BUDGET_TOKENS: u64 = 1024;
-
-/// Matches by Bedrock model ID, so custom entries such as
-/// `us.anthropic.claude-fable-5-1` get the same handling as the built-in model.
-fn converse_reasoning_model(model_id: &str) -> Option<ConverseModel> {
-    [
-        ConverseModel::Gpt6Astra,
-        ConverseModel::ClaudeFable5_1,
-        ConverseModel::ClaudeOpus5_5,
-    ]
-    .into_iter()
-    .find(|model| model_id.ends_with(model.request_id()))
-}
-
 const DEEPSEEK_R1_MODEL_ID: &str = "deepseek.r1-v1:0";
 
 fn prepare_bedrock_content(
@@ -2975,32 +2961,6 @@ pub fn into_bedrock(
             (budget_tokens >= 1_024).then_some(bedrock::Thinking::Enabled {
                 budget_tokens: Some(budget_tokens),
             })
-        }
-        BedrockModelMode::Thinking { budget_tokens } if request.thinking_allowed => {
-            match budget_tokens {
-                // Bedrock rejects a budget at or above `max_tokens`, which a
-                // request cap can push below the mode's fixed budget.
-                Some(budget) if budget >= max_output_tokens => {
-                    let capped = max_output_tokens.saturating_sub(1);
-                    if capped >= MIN_THINKING_BUDGET_TOKENS {
-                        Some(bedrock::Thinking::Enabled {
-                            budget_tokens: Some(capped),
-                        })
-                    } else if model.ends_with(ConverseModel::ClaudeOpus5.request_id()) {
-                        Some(bedrock::Thinking::Disabled)
-                    } else {
-                        None
-                    }
-                }
-                _ => Some(bedrock::Thinking::Enabled { budget_tokens }),
-            }
-        }
-        _ if !request.thinking_allowed
-            && model.ends_with(ConverseModel::ClaudeOpus5.request_id()) =>
-        {
-            // Opus 5 defaults to adaptive thinking, so turning it off requires `disabled`.
-            // <https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html>
-            Some(bedrock::Thinking::Disabled)
         }
         _ if !thinking_allowed && thinks_by_default(model) => Some(bedrock::Thinking::Disabled),
         _ => None,
@@ -5240,51 +5200,6 @@ mod tests {
         cx.executor().advance_clock(CREDENTIALS_LOAD_TIMEOUT);
         let error = pending.await.err().expect("resolution should time out");
         assert!(error.to_string().contains("timed out"), "{error}");
-    }
-
-    #[test]
-    fn test_thinking_budget_fits_under_output_cap() {
-        let thinking_for_cap = |max_output_tokens: Option<u64>| {
-            into_bedrock(
-                LanguageModelRequest {
-                    messages: vec![LanguageModelRequestMessage {
-                        role: Role::User,
-                        content: vec![MessageContent::Text("Hi".into())],
-                        cache: false,
-                        reasoning_details: None,
-                    }],
-                    thinking_allowed: true,
-                    max_output_tokens,
-                    ..Default::default()
-                },
-                "us.anthropic.claude-sonnet-4-5".to_string(),
-                Some(1.0),
-                16_000,
-                BedrockModelMode::Thinking {
-                    budget_tokens: Some(10_000),
-                },
-                true,
-                true,
-                None,
-                None,
-            )
-            .unwrap()
-            .thinking
-        };
-
-        assert!(matches!(
-            thinking_for_cap(None),
-            Some(bedrock::Thinking::Enabled {
-                budget_tokens: Some(10_000)
-            })
-        ));
-        assert!(matches!(
-            thinking_for_cap(Some(4096)),
-            Some(bedrock::Thinking::Enabled {
-                budget_tokens: Some(4095)
-            })
-        ));
-        assert!(thinking_for_cap(Some(512)).is_none());
     }
 
     fn assert_request_thinking(request: &bedrock::Request, expected: Option<&bedrock::Thinking>) {

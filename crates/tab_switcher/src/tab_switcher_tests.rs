@@ -829,8 +829,9 @@ async fn test_open_in_active_pane_lists_multibuffer_and_its_files(cx: &mut gpui:
     });
 
     let pane = workspace.read_with(cx, |workspace, _cx| workspace.active_pane().clone());
-    pane.update_in(cx, |pane, window, cx| {
-        pane.add_item(
+    cx.update(|window, cx| {
+        workspace::Pane::add_item(
+            &pane,
             multibuffer_editor.boxed_clone(),
             true,
             true,
@@ -886,13 +887,18 @@ async fn test_close_by_path_keeps_multibuffers_and_files_apart(cx: &mut gpui::Te
     });
 
     let activate = |item: &dyn ItemHandle, cx: &mut VisualTestContext| {
-        pane.update_in(cx, |pane, window, cx| {
-            pane.add_item(item.boxed_clone(), true, true, None, window, cx)
+        cx.update(|window, cx| {
+            workspace::Pane::add_item(&pane, item.boxed_clone(), true, true, None, window, cx)
         });
     };
     let close_in_all_panes = |cx: &mut VisualTestContext| {
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.close_item_in_all_panes(&CloseItemInAllPanes::default(), window, cx)
+        cx.update(|window, cx| {
+            Workspace::close_item_in_all_panes(
+                &workspace,
+                &CloseItemInAllPanes::default(),
+                window,
+                cx,
+            )
         });
         cx.run_until_parked();
     };

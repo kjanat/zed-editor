@@ -632,8 +632,15 @@ async fn test_open_file_selections_preserve_workspace_and_dirty_items(cx: &mut T
             .await
             .unwrap();
         let dirty_item = cx.new(|cx| TestItem::new(cx).with_dirty(true));
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(dirty_item.clone()), None, true, window, cx);
+        cx.update(|window, cx| {
+            Workspace::add_item_to_active_pane(
+                &workspace,
+                Box::new(dirty_item.clone()),
+                None,
+                true,
+                window,
+                cx,
+            );
         });
         let window_count = cx.update(|_, cx| cx.windows().len());
         let mut expected_paths = vec![PathBuf::from(path!("/root/first.txt"))];

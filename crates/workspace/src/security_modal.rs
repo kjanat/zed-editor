@@ -72,7 +72,7 @@ impl ModalView for SecurityModal {
 
     fn on_dismissed(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         if self.restriction_inherited {
-            return DismissDecision::Dismiss(true);
+            return;
         }
         match self.trusted {
             Some(false) => {
@@ -84,7 +84,6 @@ impl ModalView for SecurityModal {
                     .collect::<Vec<_>>();
                 WorkspaceDb::global(cx)
                     .keep_worktrees_restricted(abs_paths, self.remote_host.clone());
-                DismissDecision::Dismiss(true)
             }
             Some(true) => {
                 telemetry::event!("Trust and Continue", source = "Worktree Trust Modal");

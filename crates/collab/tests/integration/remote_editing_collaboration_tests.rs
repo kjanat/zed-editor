@@ -1025,10 +1025,10 @@ async fn test_ssh_shared_guests_follow_language_server_state(
     let _headless_project = server_cx.new(|cx| {
         HeadlessProject::new(
             HeadlessAppState {
-                session: server_ssh,
+                session: server_ssh.clone(),
                 fs: remote_fs.clone(),
                 http_client: Arc::new(BlockedHttpClient),
-                node_runtime: NodeRuntime::unavailable(),
+                managed_resources: HeadlessProject::create_managed_resources(server_ssh, cx),
                 languages,
                 extension_host_proxy: Arc::new(ExtensionHostProxy::new()),
                 startup_time: std::time::Instant::now(),

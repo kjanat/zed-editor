@@ -5824,12 +5824,10 @@ impl Workspace {
                             return;
                         };
                         let focus_item = workspace.owns_window_chrome();
-                        pane.update(cx, |pane, cx| {
-                            pane.open_item(
-                                entry_id, path, focus_item, true, true, None, window, cx,
-                                build_item,
-                            );
-                        });
+                        Pane::open_item(
+                            &pane, entry_id, path, focus_item, true, true, None, window, cx,
+                            build_item,
+                        );
                     })
                     .ok();
                 return;
@@ -6150,7 +6148,7 @@ impl Workspace {
                     let new_pane = workspace.add_pane(window, cx);
                     workspace
                         .center
-                        .split(&split_off_pane, &new_pane, direction, cx);
+                        .split(&split_off_pane, &new_pane, direction);
                     new_pane
                 })
             }
@@ -6445,7 +6443,7 @@ impl Workspace {
                     let new_pane = workspace.add_pane(window, cx);
                     workspace
                         .center
-                        .split(&workspace.active_pane, &new_pane, action.direction, cx);
+                        .split(&workspace.active_pane, &new_pane, action.direction);
                     new_pane
                 })
             }
@@ -6484,7 +6482,7 @@ impl Workspace {
     ) {
         if let Some(to) = Self::find_pane_in_direction(workspace, direction, cx) {
             workspace.update(cx, |workspace, cx| {
-                workspace.center.swap(&workspace.active_pane, &to, cx);
+                workspace.center.swap(&workspace.active_pane, &to);
                 cx.notify();
             });
         }
@@ -6815,7 +6813,7 @@ impl Workspace {
         };
         let new_pane = workspace.update(cx, |workspace, cx| {
             let new_pane = workspace.add_pane(window, cx);
-            workspace.center.split(&pane, &new_pane, direction, cx);
+            workspace.center.split(&pane, &new_pane, direction);
             cx.notify();
             new_pane
         });
@@ -6846,7 +6844,7 @@ impl Workspace {
                     let new_pane = this.add_pane(window, cx);
                     let nav_history = pane.read(cx).fork_nav_history();
                     new_pane.update(cx, |pane, cx| pane.set_nav_history(nav_history, cx));
-                    this.center.split(&pane, &new_pane, direction, cx);
+                    this.center.split(&pane, &new_pane, direction);
                     cx.notify();
                     new_pane
                 })
@@ -8854,18 +8852,17 @@ impl Workspace {
                                 {
                                     item_ids.push(item.item_id().as_u64() as ItemId);
                                 }
-                                restored_pane.update(cx, |pane, cx| {
-                                    let end = pane.items_len();
-                                    pane.add_item_inner(
-                                        item.boxed_clone(),
-                                        false,
-                                        false,
-                                        false,
-                                        Some(end),
-                                        window,
-                                        cx,
-                                    );
-                                });
+                                let end = restored_pane.read(cx).items_len();
+                                Pane::add_item_inner(
+                                    &restored_pane,
+                                    item.boxed_clone(),
+                                    false,
+                                    false,
+                                    false,
+                                    Some(end),
+                                    window,
+                                    cx,
+                                );
                                 item
                             }
                         };
@@ -10232,7 +10229,8 @@ impl Workspace {
             };
             self.toggle_modal(window, cx, |window, cx| {
                 SecurityModal::new(worktree_store, remote_host, home_dir_task, window, cx)
-            });
+            })
+            .detach();
         }
     }
 }
@@ -22983,20 +22981,25 @@ mod tests {
         };
 
         let item = invalid_item_view(cx);
-        pane_a.update_in(cx, |pane, window, cx| {
-            pane.add_item(Box::new(item), true, true, None, window, cx)
+        cx.update(|window, cx| {
+            Pane::add_item(&pane_a, Box::new(item), true, true, None, window, cx)
         });
 
         let item = invalid_item_view(cx);
-        pane_b.update_in(cx, |pane, window, cx| {
-            pane.add_item(Box::new(item), true, true, None, window, cx)
+        cx.update(|window, cx| {
+            Pane::add_item(&pane_b, Box::new(item), true, true, None, window, cx)
         });
 
         assert_eq!(pane_a.read_with(cx, |pane, _| pane.items_len()), 1);
         assert_eq!(pane_b.read_with(cx, |pane, _| pane.items_len()), 1);
 
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.close_item_in_all_panes(&CloseItemInAllPanes::default(), window, cx)
+        cx.update(|window, cx| {
+            Workspace::close_item_in_all_panes(
+                &workspace,
+                &CloseItemInAllPanes::default(),
+                window,
+                cx,
+            )
         });
         cx.executor().run_until_parked();
 
@@ -24635,11 +24638,25 @@ mod tests {
             )])
         });
         let pane = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item_a.clone()), None, true, window, cx);
+        cx.update(|window, cx| {
+            Workspace::add_item_to_active_pane(
+                &workspace,
+                Box::new(item_a.clone()),
+                None,
+                true,
+                window,
+                cx,
+            );
         });
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item_b.clone()), None, true, window, cx);
+        cx.update(|window, cx| {
+            Workspace::add_item_to_active_pane(
+                &workspace,
+                Box::new(item_b.clone()),
+                None,
+                true,
+                window,
+                cx,
+            );
         });
         workspace.update_in(cx, |workspace, window, cx| {
             workspace.activate_item(&item_a, false, false, window, cx);
@@ -24730,8 +24747,15 @@ mod tests {
                 cx,
             )])
         });
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(item_c.clone()), None, true, window, cx);
+        cx.update(|window, cx| {
+            Workspace::add_item_to_active_pane(
+                &workspace,
+                Box::new(item_c.clone()),
+                None,
+                true,
+                window,
+                cx,
+            );
         });
         for path in [path!("/project/a.rs"), path!("/project/c.rs")] {
             fs.remove_file(Path::new(path), RemoveOptions::default())

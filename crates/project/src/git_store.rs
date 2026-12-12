@@ -72,7 +72,6 @@ use settings::{GitDiffBaseSetting, Settings, SettingsLocation, SettingsStore, Wo
 use smallvec::SmallVec;
 use smol::future::yield_now;
 use std::{
-    cell::RefCell,
     cmp::Ordering,
     collections::{BTreeSet, HashSet, VecDeque, hash_map::Entry},
     ffi::{OsStr, OsString},
@@ -80,7 +79,6 @@ use std::{
     mem,
     ops::Range,
     path::{Path, PathBuf},
-    rc::{Rc, Weak},
     str::FromStr,
     sync::{
         Arc,
@@ -224,57 +222,6 @@ fn pending_hunks(
         .collect()
 }
 
-struct DiffBaseLoad {
-    buffer_id: BufferId,
-    repo_path: RepoPath,
-    kind: DiffBaseLoadKind,
-}
-
-enum DiffBaseLoadKind {
-    /// HEAD and index text.
-    Committed(oneshot::Sender<Result<DiffBasesChange>>),
-    /// Index text.
-    Staged(oneshot::Sender<Result<Option<String>>>),
-}
-
-impl DiffBaseLoad {
-    fn revisions(&self) -> Vec<String> {
-        let path = self.repo_path.as_unix_str();
-        match self.kind {
-            DiffBaseLoadKind::Committed(_) => vec![format!("HEAD:{path}"), format!(":{path}")],
-            DiffBaseLoadKind::Staged(_) => vec![format!(":{path}")],
-        }
-    }
-
-    /// Sends this load's result, given the result of loading its `revisions`.
-    fn finish(self, texts: Result<Vec<Option<Vec<u8>>>>) {
-        match self.kind {
-            DiffBaseLoadKind::Committed(result_tx) => {
-                let result = texts.and_then(|texts| {
-                    let mut texts = texts.into_iter();
-                    let head = texts.next().flatten().map(decode_git_text).transpose()?;
-                    let index = texts.next().flatten().map(decode_git_text).transpose()?;
-                    Ok(if head == index {
-                        DiffBasesChange::SetBoth(head)
-                    } else {
-                        DiffBasesChange::SetEach { index, head }
-                    })
-                });
-                result_tx.send(result).ok();
-            }
-            // Like `GitRepository::load_index_text`, treats an unreadable index entry as a
-            // missing one, so the unstaged diff still opens.
-            DiffBaseLoadKind::Staged(result_tx) => {
-                let index = texts
-                    .context("failed to load index text")
-                    .warn_on_err()
-                    .and_then(|texts| texts.into_iter().next().flatten());
-                result_tx.send(index.map(decode_git_text).transpose()).ok();
-            }
-        }
-    }
-}
-
 /// Loads all groups' revisions with one `git cat-file` process. One unreadable revision fails the
 /// whole batch, so after a failure each group is retried in its own process.
 async fn load_revision_groups(
@@ -317,65 +264,6 @@ async fn load_revision_groups(
         }
     }
     results
-}
-
-async fn load_diff_bases(state: RepositoryState, loads: Vec<DiffBaseLoad>, cx: AsyncApp) {
-    match state {
-        RepositoryState::Local(LocalRepositoryState { backend, .. }) => {
-            // A batch can hold many texts, so decode them off the main thread.
-            cx.background_spawn(async move {
-                let groups = loads.iter().map(DiffBaseLoad::revisions).collect();
-                let results = load_revision_groups(backend.as_ref(), groups).await;
-                for (load, texts) in loads.into_iter().zip(results) {
-                    load.finish(texts);
-                }
-            })
-            .await;
-        }
-        RepositoryState::Remote(RemoteRepositoryState { project_id, client }) => {
-            use proto::open_uncommitted_diff_response::Mode;
-
-            let project_id = project_id.to_proto();
-            for load in loads {
-                let buffer_id = load.buffer_id.to_proto();
-                match load.kind {
-                    DiffBaseLoadKind::Committed(result_tx) => {
-                        let result = async {
-                            let response = client
-                                .request(proto::OpenUncommittedDiff {
-                                    project_id,
-                                    buffer_id,
-                                })
-                                .await?;
-                            let mode =
-                                Mode::try_from(response.mode).ok().context("Invalid mode")?;
-                            Ok(match mode {
-                                Mode::IndexMatchesHead => {
-                                    DiffBasesChange::SetBoth(response.committed_text)
-                                }
-                                Mode::IndexAndHead => DiffBasesChange::SetEach {
-                                    head: response.committed_text,
-                                    index: response.staged_text,
-                                },
-                            })
-                        }
-                        .await;
-                        result_tx.send(result).ok();
-                    }
-                    DiffBaseLoadKind::Staged(result_tx) => {
-                        let result = client
-                            .request(proto::OpenUnstagedDiff {
-                                project_id,
-                                buffer_id,
-                            })
-                            .await
-                            .map(|response| response.staged_text);
-                        result_tx.send(result).ok();
-                    }
-                }
-            }
-        }
-    }
 }
 
 fn decode_git_text(bytes: Vec<u8>) -> Result<String> {
@@ -855,8 +743,6 @@ pub struct Repository {
     job_debug_queue: job_debug_queue::GitJobDebugQueue,
     pending_ops: SumTree<PendingOps>,
     job_id: JobId,
-    // The most recent diff base load job's loads, and `job_id` just after that job was queued.
-    pending_diff_base_loads: (JobId, Weak<RefCell<Vec<DiffBaseLoad>>>),
     askpass_delegates: RemoteAskPassDelegates,
     latest_askpass_id: u64,
     repository_state: Shared<Task<Result<RepositoryState, String>>>,
@@ -6774,7 +6660,6 @@ impl Repository {
         self.job_sender.close_channel();
         self._worker_task = Task::ready(());
         // Loads queued on the old worker are canceled with it, so later loads need a new job.
-        self.pending_diff_base_loads = Default::default();
         self.active_jobs.clear();
         self.job_debug_queue
             .mark_unfinished_complete(job_debug_queue::CompletedJobStatus::Skipped);
@@ -6859,7 +6744,6 @@ impl Repository {
             latest_askpass_id: 0,
             job_sender: mpsc::unbounded().0,
             job_id: 0,
-            pending_diff_base_loads: Default::default(),
             active_jobs: Default::default(),
             job_debug_queue: job_debug_queue::GitJobDebugQueue::new(),
             initial_graph_data: Default::default(),
@@ -6915,7 +6799,6 @@ impl Repository {
             active_jobs: Default::default(),
             job_debug_queue: job_debug_queue::GitJobDebugQueue::new(),
             job_id: 0,
-            pending_diff_base_loads: Default::default(),
             initial_graph_data: Default::default(),
             commit_data: Default::default(),
             commit_data_handler: CommitDataHandlerState::Closed,
@@ -7245,32 +7128,11 @@ impl Repository {
         })
         .ok();
 
-        let revisions = batch
+        let groups = batch
             .iter()
-            .flat_map(|(_, request)| request.revisions())
-            .collect::<Vec<_>>();
-        let revision_count = revisions.len();
-        let mut loaded_per_request = Vec::with_capacity(batch.len());
-        match backend.load_revisions(revisions).await {
-            Ok(loaded) if loaded.len() == revision_count => {
-                let mut loaded = loaded.into_iter();
-                for (_, request) in &batch {
-                    let request_loaded = loaded
-                        .by_ref()
-                        .take(request.revisions().len())
-                        .collect::<Vec<_>>();
-                    loaded_per_request.push(Ok(request_loaded));
-                }
-            }
-            batch_result => {
-                if let Err(error) = batch_result {
-                    log::debug!("batched diff base load failed, loading per file: {error:#}");
-                }
-                for (_, request) in &batch {
-                    loaded_per_request.push(backend.load_revisions(request.revisions()).await);
-                }
-            }
-        }
+            .map(|(_, request)| request.revisions())
+            .collect();
+        let loaded_per_request = load_revision_groups(backend.as_ref(), groups).await;
 
         this.update(cx, |this, cx| {
             for (job_id, _) in &batch {
@@ -10823,28 +10685,6 @@ impl Repository {
             },
         );
         cx.spawn(async move |_| rx.await?)
-    }
-
-    fn queue_diff_base_load(&mut self, load: DiffBaseLoad) {
-        // Joining only the most recently queued job keeps loads ordered with other git jobs.
-        let (next_job_id, loads) = &self.pending_diff_base_loads;
-        if *next_job_id == self.job_id
-            && let Some(loads) = loads.upgrade()
-        {
-            loads.borrow_mut().push(load);
-            return;
-        }
-        // The job owns the only `Rc`, so its loads are canceled if it's dropped without running,
-        // and no load can join once it starts.
-        let loads = Rc::new(RefCell::new(vec![load]));
-        let pending_loads = Rc::downgrade(&loads);
-        let _ = self.send_job("load_diff_bases", None, move |state, cx| async move {
-            let loads = Rc::into_inner(loads)
-                .map(RefCell::into_inner)
-                .unwrap_or_default();
-            load_diff_bases(state, loads, cx).await;
-        });
-        self.pending_diff_base_loads = (self.job_id, pending_loads);
     }
 
     pub fn load_commit_template_text(

@@ -219,7 +219,7 @@ impl BranchDiff {
         };
         let base_ref: SharedString = branch.name().to_owned().into();
         Self::deploy_branch_diff_with_base_ref(
-            &workspace, project, repository, base_ref, None, window, cx,
+            &workspace, project, repository, base_ref, None, None, window, cx,
         );
     }
 
@@ -245,44 +245,38 @@ impl BranchDiff {
                     item.diff.read(cx).branch_diff().entity_id() == expected.entity_id()
                 })
         });
-        if let Some(existing) = existing {
+        let branch_diff = if let Some(existing) = existing {
             workspace.update(cx, |workspace, cx| {
                 workspace.activate_item(&existing, true, true, window, cx);
             });
-            return;
+            existing
+        } else {
+            let view = cx.new(|cx| {
+                Self::new_with_base_ref(
+                    project,
+                    workspace.clone(),
+                    base_ref,
+                    Some(intended_repo),
+                    branch_diff,
+                    window,
+                    cx,
+                )
+            });
+            Workspace::add_item_to_active_pane(
+                workspace,
+                Box::new(view.clone()),
+                None,
+                true,
+                window,
+                cx,
+            );
+            view
+        };
+        if let Some(entry) = entry {
+            branch_diff.update(cx, |branch_diff, cx| {
+                branch_diff.move_to_entry(entry, window, cx)
+            });
         }
-
-        let workspace = workspace.clone();
-        let workspace_weak = workspace.downgrade();
-        window
-            .spawn(cx, async move |cx| {
-                let this = cx
-                    .update(|window, cx| {
-                        Self::new_with_branch_base(
-                            project,
-                            workspace.clone(),
-                            base_ref,
-                            intended_repo,
-                            branch_diff,
-                            window,
-                            cx,
-                        )
-                    })?
-                    .await?;
-                cx.update(|window, cx| {
-                    Workspace::add_item_to_active_pane(
-                        &workspace,
-                        Box::new(this),
-                        None,
-                        true,
-                        window,
-                        cx,
-                    );
-                })
-                .ok();
-                anyhow::Ok(())
-            })
-            .detach_and_notify_err(workspace_weak, window, cx);
     }
 
     #[cfg(any(test, feature = "test-support"))]

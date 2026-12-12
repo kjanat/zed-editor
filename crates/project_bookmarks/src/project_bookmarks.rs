@@ -29,13 +29,15 @@ pub fn init(cx: &mut App) {
                 let project = workspace.project().clone();
                 let workspace_handle = cx.entity().downgrade();
 
-                workspace.toggle_modal(window, cx, move |window, cx| {
-                    let delegate =
-                        ProjectBookmarksDelegate::new(workspace_handle, project.clone(), cx);
-                    let preview = picker_preview::editor_preview(project, window, cx);
-                    Picker::uniform_list_with_preview(delegate, preview, window, cx)
-                        .reopenable(false, cx)
-                })
+                workspace
+                    .toggle_modal(window, cx, move |window, cx| {
+                        let delegate =
+                            ProjectBookmarksDelegate::new(workspace_handle, project.clone(), cx);
+                        let preview = picker_preview::editor_preview(project, window, cx);
+                        Picker::uniform_list_with_preview(delegate, preview, window, cx)
+                            .reopenable(false, cx)
+                    })
+                    .detach();
             });
         },
     )
@@ -220,18 +222,17 @@ impl PickerDelegate for ProjectBookmarksDelegate {
             return;
         };
 
-        let editor = workspace.update(cx, |workspace, cx| {
-            workspace.open_project_item::<editor::Editor>(
-                None,
-                selected_bookmark.buffer.clone(),
-                true,
-                true,
-                true,
-                !secondary,
-                window,
-                cx,
-            )
-        });
+        let editor = Workspace::open_project_item::<editor::Editor>(
+            &workspace,
+            None,
+            selected_bookmark.buffer.clone(),
+            true,
+            true,
+            true,
+            !secondary,
+            window,
+            cx,
+        );
 
         editor.update(cx, |editor, cx| {
             let point = selected_bookmark

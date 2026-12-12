@@ -39,9 +39,8 @@ use crate::kernels::{
 use crate::notebook::MovementDirection;
 use crate::repl_store::ReplStore;
 
-use jupyter_protocol::{ExecuteRequest, JupyterMessage, JupyterMessageContent};
+use jupyter_protocol::{ExecuteRequest, ExecutionState, JupyterMessage, JupyterMessageContent};
 use picker::Picker;
-use runtimelib::{ExecuteRequest, ExecutionState, JupyterMessage, JupyterMessageContent};
 use ui::PopoverMenuHandle;
 use zed_actions::editor::{MoveDown, MoveUp};
 use zed_actions::notebook::{
@@ -119,6 +118,7 @@ fn parse_notebook_text(text: &str) -> Result<nbformat::v4::Notebook> {
             }
             Ok(notebook)
         }
+        Ok(_) => anyhow::bail!("Unsupported notebook version"),
         Err(error) => anyhow::bail!("Failed to parse notebook: {error:?}"),
     }
 }

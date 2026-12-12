@@ -599,7 +599,6 @@ impl Copilot {
     ) -> Entity<Self> {
         use fs::FakeFs;
         use gpui::Subscription;
-        use node_runtime::NodeRuntime;
 
         let node_runtime = cx.new(|_| ManagedResourceStore::default());
         let send_focus_notification = Subscription::new(|| {});

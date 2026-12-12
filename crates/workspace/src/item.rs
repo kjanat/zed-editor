@@ -285,6 +285,8 @@ pub trait Item: Focusable + EventEmitter<Self::Event> + Render + Sized {
         Capability::ReadWrite
     }
 
+    fn toggle_read_only(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
+
     fn read_only_toggle_buffer(&self, _: &App) -> Option<Entity<Buffer>> {
         None
     }
@@ -1180,6 +1182,7 @@ impl<T: Item> ItemHandle for Entity<T> {
 
     fn toggle_read_only(&self, window: &mut Window, cx: &mut App) {
         let Some(buffer) = self.read_only_toggle_buffer(cx) else {
+            self.update(cx, |item, cx| item.toggle_read_only(window, cx));
             return;
         };
         buffer.update(cx, |buffer, cx| {

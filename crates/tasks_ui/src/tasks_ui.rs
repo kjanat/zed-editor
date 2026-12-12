@@ -123,6 +123,7 @@ pub fn init(cx: &mut App) {
                         })
                     {
                         if action.reevaluate_context {
+                            let action = action.clone();
                             let mut original_task = last_scheduled_task.original_task().clone();
                             if let Some(allow_concurrent_runs) = action.allow_concurrent_runs {
                                 original_task.allow_concurrent_runs = allow_concurrent_runs;
@@ -733,10 +734,10 @@ mod tests {
         let editor = cx
             .new_window_entity(|window, cx| Editor::for_buffer(buffer, Some(project), window, cx));
 
-        let contexts = workspace
-            .update_in(cx, |workspace, window, cx| {
-                workspace.add_item_to_center(Box::new(editor), window, cx);
-                task_contexts(workspace, window, cx)
+        let contexts = cx
+            .update(|window, cx| {
+                Workspace::add_item_to_center(&workspace, Box::new(editor), window, cx);
+                task_contexts(&workspace, window, cx)
             })
             .await;
 

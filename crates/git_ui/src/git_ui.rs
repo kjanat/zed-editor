@@ -18,11 +18,11 @@ use gpui::{
 };
 use menu::{Cancel, Confirm};
 use notifications::status_toast::StatusToast;
+use project::ProjectPath;
 use project::git_store::{
     Repository,
     diff_buffer_list::{DiffBase, DiffBufferList},
 };
-use project::{ProjectPath, git_store::Repository};
 use project_diff::ProjectDiff;
 use time::OffsetDateTime;
 use ui::{ButtonLike, ContextMenu, ElevationIndex, PopoverMenuHandle, TintColor, prelude::*};

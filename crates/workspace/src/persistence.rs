@@ -5706,8 +5706,15 @@ mod tests {
 
         let added_item = cx.new(TestItem::new);
         let added_item_id = added_item.entity_id().as_u64();
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.add_item_to_active_pane(Box::new(added_item.clone()), None, true, window, cx);
+        cx.update(|window, cx| {
+            crate::Workspace::add_item_to_active_pane(
+                &workspace,
+                Box::new(added_item.clone()),
+                None,
+                true,
+                window,
+                cx,
+            );
         });
         let buffer = project
             .update(cx, |project, cx| {

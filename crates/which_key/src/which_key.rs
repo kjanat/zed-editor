@@ -131,12 +131,13 @@ pub fn init(cx: &mut App) {
                             return;
                         }
 
-                        let workspace_handle = cx.weak_entity();
-                        workspace
-                            .toggle_modal(window, cx, move |window, cx| {
-                                WhichKeyModal::new(workspace_handle, window, cx)
-                            })
-                            .detach();
+                        let workspace = multi_workspace.workspace().downgrade();
+                        let popup = cx.new(|cx| WhichKeyModal::new(workspace, window, cx));
+                        cx.subscribe(&popup, |multi_workspace, _, _: &DismissEvent, cx| {
+                            multi_workspace.set_pending_bindings_popup(None, cx);
+                        })
+                        .detach();
+                        multi_workspace.set_pending_bindings_popup(Some(popup.into()), cx);
                     })
                     .log_err();
             }));
@@ -353,7 +354,7 @@ mod tests {
         let workspace =
             multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.toggle_modal(window, cx, TestModal::new);
+            workspace.toggle_modal(window, cx, TestModal::new).detach();
         });
         cx.run_until_parked();
 

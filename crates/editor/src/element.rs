@@ -12779,6 +12779,8 @@ mod tests {
     #[test]
     fn test_centered_alignment_does_not_overflow_to_the_left() {
         let short_line = LineWithInvisibles {
+            fragment_index: None,
+            shape_window: None,
             fragments: SmallVec::new(),
             invisibles: Vec::new(),
             len: 0,
@@ -12788,6 +12790,8 @@ mod tests {
             point_diagnostics: Vec::new(),
         };
         let long_line = LineWithInvisibles {
+            fragment_index: None,
+            shape_window: None,
             fragments: SmallVec::new(),
             invisibles: Vec::new(),
             len: 0,
@@ -15038,12 +15042,16 @@ mod tests {
         ) -> gpui::LineLayout {
             let mut layout = self.0.layout_line(text, font_size, runs);
             let mut x = Pixels::ZERO;
-            for glyph in layout.runs.iter_mut().flat_map(|run| run.glyphs.iter_mut()) {
-                if text[glyph.index..].starts_with('i') {
-                    glyph.advance = glyph.advance * 0.25;
+            for run in &mut layout.runs {
+                let mut glyphs = std::mem::take(&mut run.glyphs).into_vec();
+                for glyph in &mut glyphs {
+                    if text[glyph.index..].starts_with('i') {
+                        glyph.advance = glyph.advance * 0.25;
+                    }
+                    glyph.position.x = x;
+                    x += glyph.advance;
                 }
-                glyph.position.x = x;
-                x += glyph.advance;
+                run.glyphs = gpui::ShapedGlyphs::from_vec(glyphs);
             }
             layout.width = x;
             layout

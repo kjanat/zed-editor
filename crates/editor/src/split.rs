@@ -2785,11 +2785,15 @@ mod tests {
         };
 
         let workspace = editor.read_with(cx, |editor, _| editor.workspace.clone());
-        workspace
-            .update_in(cx, |workspace, window, cx| {
-                workspace.add_item_to_center(Box::new(editor.clone()), window, cx);
-            })
-            .expect("workspace should exist");
+        let workspace = workspace.upgrade().expect("workspace should exist");
+        cx.update(|window, cx| {
+            workspace::Workspace::add_item_to_center(
+                &workspace,
+                Box::new(editor.clone()),
+                window,
+                cx,
+            )
+        });
         cx.run_until_parked();
         set_mouse_wheel_zoom(true, cx);
         let position = lhs_position(cx);

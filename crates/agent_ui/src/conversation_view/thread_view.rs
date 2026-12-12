@@ -15061,7 +15061,7 @@ mod tests {
     #[test]
     fn test_agent_thread_feedback_report_goes_to_sentry_feedback() {
         let (event, attachment) = agent_thread_feedback_report(&SubmitAgentThreadFeedbackBody {
-            organization_id: None,
+            organization_id: cloud_api_types::OrganizationId("test".into()),
             agent: "zed".to_string(),
             session_id: "session-1".to_string(),
             parent_session_id: Some("parent-1".to_string()),
@@ -15100,7 +15100,7 @@ mod tests {
     fn test_agent_thread_comments_feedback_report_carries_the_comments() {
         let (event, attachment) =
             agent_thread_comments_feedback_report(&SubmitAgentThreadFeedbackCommentsBody {
-                organization_id: None,
+                organization_id: cloud_api_types::OrganizationId("test".into()),
                 agent: "zed".to_string(),
                 session_id: "session-1".to_string(),
                 comments: "the edit broke my build".to_string(),

@@ -813,9 +813,11 @@ async fn test_project_menu_opens_the_worktree_picker_of_its_group(cx: &mut TestA
     checkout_workspace.update_in(cx, |workspace, window, cx| {
         let project = workspace.project().clone();
         let workspace_handle = workspace.weak_handle();
-        workspace.toggle_modal(window, cx, |window, cx| {
-            WorktreePicker::new_modal(project, workspace_handle, None, window, cx)
-        });
+        workspace
+            .toggle_modal(window, cx, |window, cx| {
+                WorktreePicker::new_modal(project, workspace_handle, None, window, cx)
+            })
+            .detach();
     });
     cx.run_until_parked();
     let stale_picker = checkout_workspace.read_with(cx, |workspace, cx| {
@@ -3050,9 +3052,9 @@ async fn test_header_alignment_with_title_bar_and_tabs(cx: &mut TestAppContext) 
     let title_bar = cx.new(|cx| {
         PlatformTitleBar::new("title-bar", cx).with_multi_workspace(multi_workspace.downgrade())
     });
-    workspace.update_in(cx, |workspace, window, cx| {
+    cx.update(|window, cx| {
         let item = cx.new(TestItem::new);
-        workspace.add_item_to_active_pane(Box::new(item), None, false, window, cx);
+        Workspace::add_item_to_active_pane(&workspace, Box::new(item), None, false, window, cx);
     });
     let window_handle = cx.update(|window, _| window.window_handle());
 

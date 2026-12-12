@@ -1873,15 +1873,16 @@ mod tests {
                 window_cx.run_until_parked();
             }
 
-            main_workspace.update_in(window_cx, |workspace, window, cx| {
+            window_cx.update(|window, cx| {
                 assert!(
-                    workspace
+                    main_workspace
+                        .read(cx)
                         .active_modal::<workspace::security_modal::SecurityModal>(cx)
                         .is_none(),
                     "{worktree_name}"
                 );
                 handle_create_worktree(
-                    workspace,
+                    &main_workspace,
                     &zed_actions::CreateWorktree {
                         worktree_name: Some(worktree_name.to_string()),
                         branch_target: NewWorktreeBranchTarget::CurrentBranch,

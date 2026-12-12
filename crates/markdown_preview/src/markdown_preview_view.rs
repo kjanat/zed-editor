@@ -1259,7 +1259,6 @@ impl MarkdownPreviewView {
             project = Some(project_entity);
         }
 
-        let theme = preview_theme.as_ref().unwrap_or_else(|| cx.theme());
         let markdown_style = MarkdownStyle {
             table_layout: Some(self.settings::<MarkdownPreviewSettings>(cx).table_layout),
             ..MarkdownStyle::themed_with_settings(
@@ -2080,10 +2079,8 @@ impl Item for MarkdownPreviewView {
 impl Render for MarkdownPreviewView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let preview_theme = self.resolve_preview_theme(cx);
-        let bg_color = preview_theme
-            .as_ref()
-            .map(|theme| theme.colors().editor_background)
-            .unwrap_or_else(|| cx.theme().colors().editor_background);
+        let theme = preview_theme.unwrap_or_else(|| cx.theme().clone());
+        let bg_color = theme.colors().editor_background;
         let preview_font_size = self.font_size(cx);
         let hovered_url = self.hovered_url.clone();
         div()
@@ -2540,8 +2537,8 @@ mod tests {
     };
 
     use super::{
-        MarkdownPreviewMode, MarkdownPreviewView, filter_non_rendered_matches, open_preview,
-        open_preview_url, reset_persisted_font_size,
+        MarkdownPreviewMode, MarkdownPreviewView, filter_non_rendered_matches, open_preview_url,
+        reset_persisted_font_size,
     };
 
     #[test]
@@ -3670,9 +3667,12 @@ mod tests {
                     .active_item(cx)
                     .and_then(|item| item.act_as::<Editor>(cx))
                     .unwrap();
-                let preview = workspace.update(cx, |workspace, cx| {
-                    MarkdownPreviewView::create_markdown_view(workspace, editor.clone(), window, cx)
-                });
+                let preview = MarkdownPreviewView::create_markdown_view(
+                    &workspace,
+                    editor.clone(),
+                    window,
+                    cx,
+                );
 
                 assert_eq!(preview.read_only_toggle_buffer(cx), None);
                 preview.toggle_read_only(window, cx);
@@ -4733,10 +4733,13 @@ mod tests {
             ThemeRegistry::global(cx).insert_themes([preview_theme.clone()]);
             settings::SettingsStore::update_global(cx, |store, cx| {
                 store.update_user_settings(cx, |settings| {
-                    settings.markdown_preview.get_or_insert_default().theme =
-                        Some(settings::ThemeSelection::Static(settings::ThemeName(
-                            "PreviewTestTheme".into(),
-                        )));
+                    settings
+                        .project
+                        .markdown_preview
+                        .get_or_insert_default()
+                        .theme = Some(settings::ThemeSelection::Static(settings::ThemeName(
+                        "PreviewTestTheme".into(),
+                    )));
                 });
             });
             preview_theme
@@ -5264,7 +5267,7 @@ mod tests {
             editor.edit([(end..end, "dirty\n")], cx);
         });
         cx.update(|cx| set_auto_preview_enabled(cx, true));
-        let (target_pane, other_pane) = multi_workspace
+        multi_workspace
             .update(cx, |_, window, cx| {
                 Workspace::add_item_to_active_pane(
                     &workspace,

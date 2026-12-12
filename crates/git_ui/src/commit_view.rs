@@ -1746,8 +1746,8 @@ mod tests {
                 .into(),
             is_shallow_boundary: false,
         };
-        let commit_view = workspace.update_in(cx, |workspace, window, cx| {
-            let workspace_entity = cx.entity();
+        let commit_view = cx.update(|window, cx| {
+            let workspace_entity = workspace.clone();
             let commit_view = cx.new(|cx| {
                 CommitView::new(
                     commit,
@@ -1763,7 +1763,8 @@ mod tests {
                     cx,
                 )
             });
-            workspace.add_item_to_active_pane(
+            workspace::Workspace::add_item_to_active_pane(
+                &workspace,
                 Box::new(commit_view.clone()),
                 None,
                 true,
@@ -2028,9 +2029,9 @@ mod tests {
             is_shallow_boundary: false,
         };
 
-        let commit_view = workspace.update_in(cx, |workspace, window, cx| {
-            let workspace_entity = cx.entity();
-            let project = workspace.project().clone();
+        let commit_view = cx.update(|window, cx| {
+            let workspace_entity = workspace.clone();
+            let project = workspace.read(cx).project().clone();
             let options = CommitViewOptions {
                 reveal_file: Some(RepoPath::new("b.txt").unwrap()),
                 ..Default::default()
@@ -2049,9 +2050,15 @@ mod tests {
                 )
             });
 
-            workspace.active_pane().update(cx, |pane, cx| {
-                pane.add_item(Box::new(commit_view.clone()), true, true, None, window, cx);
-            });
+            workspace::Pane::add_item(
+                &workspace.read(cx).active_pane().clone(),
+                Box::new(commit_view.clone()),
+                true,
+                true,
+                None,
+                window,
+                cx,
+            );
 
             commit_view
         });
@@ -2187,9 +2194,9 @@ mod tests {
             is_shallow_boundary: false,
         };
 
-        let commit_view = workspace.update_in(cx, |workspace, window, cx| {
-            let workspace_entity = cx.entity();
-            let project = workspace.project().clone();
+        let commit_view = cx.update(|window, cx| {
+            let workspace_entity = workspace.clone();
+            let project = workspace.read(cx).project().clone();
             let options = CommitViewOptions {
                 reveal_file: Some(RepoPath::new("b.bin").unwrap()),
                 ..Default::default()
@@ -2208,9 +2215,15 @@ mod tests {
                 )
             });
 
-            workspace.active_pane().update(cx, |pane, cx| {
-                pane.add_item(Box::new(commit_view.clone()), true, true, None, window, cx);
-            });
+            workspace::Pane::add_item(
+                &workspace.read(cx).active_pane().clone(),
+                Box::new(commit_view.clone()),
+                true,
+                true,
+                None,
+                window,
+                cx,
+            );
 
             commit_view
         });

@@ -364,17 +364,9 @@ pub(crate) fn open_global_rules(
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        workspace.update_in(cx, |workspace, window, cx| {
-            crate::ui::open_read_only_markdown_buffer(
-                &workspace
-                    .weak_handle()
-                    .upgrade()
-                    .context("workspace was released")?,
-                title,
-                content,
-                window,
-                cx,
-            );
+        let workspace = workspace.upgrade().context("workspace was released")?;
+        cx.update(|window, cx| {
+            crate::ui::open_read_only_markdown_buffer(&workspace, title, content, window, cx);
         })
     })
     .detach_and_notify_err(workspace.weak_handle(), window, cx);
