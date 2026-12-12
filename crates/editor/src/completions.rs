@@ -553,7 +553,9 @@ impl Editor {
         };
 
         let requested_version = buffer_snapshot.version().clone();
-        let line_start = buffer_snapshot.anchor_after(Point::new(buffer_row, 0));
+        let requested_text = buffer_snapshot.as_rope().clone();
+        let prefix = buffer_snapshot.point_to_offset(Point::new(buffer_row, 0))
+            ..text::ToOffset::to_offset(&buffer_position, &buffer_snapshot);
         let snippet_sort_order = EditorSettings::get_global(cx).snippet_sort_order;
 
         let id = post_inc(&mut self.next_completion_id);
@@ -634,7 +636,36 @@ impl Editor {
             let mut display_options = CompletionDisplayOptions::default();
             let mut shown = false;
             let mut previous = None::<Rc<RefCell<Box<[Completion]>>>>;
-            while let Some(batch) = batches.next().await {
+            let mut local_pending = true;
+            while let Some(mut batch) = batches.next().await {
+                // Rank snippets and the first server response together when they arrive
+                // within one frame. Never wait for a second server to build the menu.
+                if local_pending && !shown && load_provider_completions {
+                    let mut frame = cx
+                        .background_executor()
+                        .timer(Duration::from_millis(8))
+                        .fuse();
+                    loop {
+                        let has_provider =
+                            batch.iter().any(|item| !matches!(item, Batch::Local(..)));
+                        let local = batch.iter().find_map(|item| match item {
+                            Batch::Local(words, snippets) => {
+                                Some(!words.is_empty() || !snippets.is_empty())
+                            }
+                            _ => None,
+                        });
+                        if local == Some(false) || (local.is_some() && has_provider) {
+                            break;
+                        }
+                        futures::select_biased! {
+                            _ = frame => break,
+                            next = batches.next().fuse() => match next {
+                                Some(next) => batch.extend(next),
+                                None => break,
+                            }
+                        }
+                    }
+                }
                 let mut additions = Vec::new();
                 for result in batch {
                     match result {
@@ -648,6 +679,7 @@ impl Editor {
                         }
                         Batch::Finished => providers_finished = true,
                         Batch::Local(words, snippets) => {
+                            local_pending = false;
                             if completion_settings.words == WordsCompletionMode::Fallback {
                                 fallback = words;
                             } else {
@@ -741,12 +773,28 @@ impl Editor {
                                 .head()
                                 .to_offset(&snapshot)
                                 != position.to_offset(&snapshot)
-                            || buffer.read(cx).has_edits_since_in_range(
-                                &requested_version,
-                                line_start..buffer_position,
-                            )
                         {
                             return false;
+                        }
+                        drop(snapshot);
+                        // Replacing the receiver can leave both the dot and cursor intact.
+                        // Compare the line prefix only after edits, allowing lines to move.
+                        let current = buffer.read(cx);
+                        if current.version() != requested_version {
+                            let point = text::ToPoint::to_point(&buffer_position, current);
+                            if !current
+                                .bytes_in_range(Point::new(point.row, 0)..point)
+                                .eq(requested_text.bytes_in_range(prefix.clone()))
+                            {
+                                if shown
+                                    && editor.with_completions_menu_matching_id(id, |menu| {
+                                        menu.is_some()
+                                    })
+                                {
+                                    editor.hide_context_menu(window, cx);
+                                }
+                                return false;
+                            }
                         }
                     }
                     if shown {

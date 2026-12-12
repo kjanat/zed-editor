@@ -25421,7 +25421,12 @@ async fn test_progressive_completions_preserve_selection_and_respect_dismissal(
         });
     });
     let mut cx = EditorTestContext::new(cx).await;
-    for dismiss in [true, false] {
+    enum Action {
+        Dismiss,
+        ChangeExpression,
+        Accept,
+    }
+    for action in [Action::Dismiss, Action::ChangeExpression, Action::Accept] {
         cx.set_state("customer.ˇ");
         let (tx, rx) = mpsc::unbounded();
         cx.update_editor(|editor, window, cx| {
@@ -25435,11 +25440,38 @@ async fn test_progressive_completions_preserve_selection_and_respect_dismissal(
         cx.update_editor(|editor, window, cx| {
             assert!(editor.has_visible_completions_menu());
             editor.context_menu_next(&ContextMenuNext, window, cx);
-            if dismiss {
-                editor.hide_context_menu(window, cx);
+            match action {
+                Action::Dismiss => {
+                    editor.hide_context_menu(window, cx);
+                }
+                Action::ChangeExpression => {
+                    editor.buffer.update(cx, |buffer, cx| {
+                        buffer.edit([(Point::new(0, 0)..Point::new(0, 8), "supplier")], None, cx);
+                    });
+                }
+                Action::Accept => {}
             }
         });
-        if dismiss {
+        if matches!(action, Action::ChangeExpression) {
+            // The cursor and the dot are still in exactly the same place.
+            if tx.unbounded_send(vec!["address"]).is_ok() {
+                cx.run_until_parked();
+            }
+            cx.assert_editor_state("supplier.ˇ");
+            cx.editor(|editor, _, _| {
+                if let Some(CodeContextMenu::Completions(menu)) =
+                    editor.context_menu.borrow().as_ref()
+                {
+                    assert!(
+                        !completion_menu_entries(menu)
+                            .iter()
+                            .any(|entry| entry == "address")
+                    );
+                }
+            });
+            continue;
+        }
+        if matches!(action, Action::Dismiss) {
             cx.run_until_parked();
             assert!(tx.unbounded_send(vec!["address"]).is_err());
             cx.editor(|editor, _, _| assert!(!editor.has_visible_completions_menu()));
