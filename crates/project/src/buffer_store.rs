@@ -1277,9 +1277,7 @@ impl BufferStore {
         cx: &mut Context<Self>,
     ) -> Task<Result<()>> {
         match &self.state {
-            BufferStoreState::Local(this) => {
-                this.save_buffer_as(buffer, path, expected, cx)
-            }
+            BufferStoreState::Local(this) => this.save_buffer_as(buffer, path, expected, cx),
             BufferStoreState::Remote(this) => {
                 let old_file = buffer.read(cx).file().cloned();
                 let task =
