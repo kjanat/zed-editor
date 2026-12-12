@@ -21,7 +21,7 @@ const NPM_PACKAGE: &str = "npm:npm@10.9.4/npm";
 #[derive(Clone, Debug)]
 pub(super) struct DenoRuntime {
     deno: PathBuf,
-    node: PathBuf,
+    pub(super) node: std::sync::Arc<Path>,
     scratch_dir: PathBuf,
 }
 
@@ -69,7 +69,7 @@ impl DenoRuntime {
         validate_adapter_versions(&output.stdout, &version)?;
         Ok(Self {
             deno,
-            node,
+            node: node.into(),
             scratch_dir,
         })
     }
@@ -138,7 +138,7 @@ impl NodeRuntimeTrait for DenoRuntime {
     }
 
     fn binary_path(&self) -> Result<PathBuf> {
-        Ok(self.node.clone())
+        Ok(self.node.to_path_buf())
     }
 
     async fn run_npm_subcommand(
@@ -260,7 +260,7 @@ mod tests {
         smol::block_on(async {
             let runtime = DenoRuntime {
                 deno: PathBuf::from("deno"),
-                node: PathBuf::from("adapter/node"),
+                node: PathBuf::from("adapter/node").into(),
                 scratch_dir: PathBuf::from("runtime"),
             };
             let proxy = Url::parse("http://localhost:8080")?;

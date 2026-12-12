@@ -20,7 +20,7 @@ const NPM_PACKAGE: &str = "npm@10.9.4";
 #[derive(Clone, Debug)]
 pub(super) struct BunRuntime {
     bun: PathBuf,
-    node: PathBuf,
+    pub(super) node: std::sync::Arc<Path>,
     scratch_dir: PathBuf,
 }
 
@@ -66,7 +66,7 @@ impl BunRuntime {
         validate_adapter_versions(&output.stdout, &version)?;
         Ok(Self {
             bun,
-            node,
+            node: node.into(),
             scratch_dir,
         })
     }
@@ -118,7 +118,7 @@ impl NodeRuntimeTrait for BunRuntime {
     }
 
     fn binary_path(&self) -> Result<PathBuf> {
-        Ok(self.node.clone())
+        Ok(self.node.to_path_buf())
     }
 
     async fn run_npm_subcommand(
@@ -187,11 +187,12 @@ impl NodeRuntimeTrait for BunRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{NODE_CA_CERTS_ENV_VAR, configure_server_env};
+    use crate::{NODE_CA_CERTS_ENV_VAR, NodeAdapters};
 
-    #[test]
-    fn direct_launch_preserves_shell_path_and_selects_adapter_for_children() -> Result<()> {
-        let directory = paths::data_dir().join("bun").join("1.3.0-1234567890abcdef");
+    #[gpui::test]
+    async fn direct_launch_preserves_shell_path_and_selects_adapter_for_children() -> Result<()> {
+        let adapters = NodeAdapters::default();
+        let directory = PathBuf::from("adapter");
         let node = directory.join(if cfg!(windows) { "node.exe" } else { "node" });
         let original = env::join_paths(["old-node", "shell-tools"])?
             .into_string()
@@ -200,12 +201,26 @@ mod tests {
             ("PATH".to_string(), original.clone()),
             ("CUSTOM".to_string(), "preserved".to_string()),
         ]);
-        configure_server_env(Path::new("other-runtime/node"), &mut environment)?;
+        adapters
+            .configure_server_env(Path::new("other-runtime/node"), &mut environment)
+            .await?;
         assert_eq!(environment["PATH"], original);
-        configure_server_env(Path::new("other-server"), &mut environment)?;
+        adapters
+            .configure_server_env(Path::new("other-server"), &mut environment)
+            .await?;
         assert_eq!(environment["PATH"], original);
-        configure_server_env(&node, &mut environment)?;
-        configure_server_env(&node, &mut environment)?;
+        adapters
+            .configure_server_env(&node, &mut environment)
+            .await?;
+        assert_eq!(environment["PATH"], original);
+        let selected = std::sync::Arc::<Path>::from(node.clone());
+        adapters.register(&selected).await;
+        adapters
+            .configure_server_env(&node, &mut environment)
+            .await?;
+        adapters
+            .configure_server_env(&node, &mut environment)
+            .await?;
         assert_eq!(
             env::split_paths(&environment["PATH"]).collect::<Vec<_>>(),
             [
@@ -216,7 +231,9 @@ mod tests {
         );
         assert_eq!(environment["CUSTOM"], "preserved");
         environment.insert("PATH".into(), String::new());
-        configure_server_env(&node, &mut environment)?;
+        adapters
+            .configure_server_env(&node, &mut environment)
+            .await?;
         assert_eq!(
             env::split_paths(&environment["PATH"]).next(),
             Some(directory.clone())
@@ -225,7 +242,9 @@ mod tests {
         {
             environment.remove("PATH");
             environment.insert("Path".into(), original);
-            configure_server_env(&node, &mut environment)?;
+            adapters
+                .configure_server_env(&node, &mut environment)
+                .await?;
             assert!(!environment.contains_key("PATH"));
             assert_eq!(
                 env::split_paths(&environment["Path"]).next(),
@@ -241,7 +260,9 @@ mod tests {
             let expected = std::iter::once(directory.clone())
                 .chain(env::split_paths(&first_path).filter(|entry| entry != directory.as_path()))
                 .collect::<Vec<_>>();
-            configure_server_env(&node, &mut environment)?;
+            adapters
+                .configure_server_env(&node, &mut environment)
+                .await?;
             assert_eq!(
                 environment
                     .keys()
@@ -254,6 +275,10 @@ mod tests {
                 expected
             );
         }
+        drop(selected);
+        let mut unrelated = HashMap::new();
+        adapters.configure_server_env(&node, &mut unrelated).await?;
+        assert!(unrelated.is_empty());
         Ok(())
     }
 
@@ -303,7 +328,7 @@ mod tests {
         smol::block_on(async {
             let runtime = BunRuntime {
                 bun: PathBuf::from("bun"),
-                node: PathBuf::from("adapter/node"),
+                node: PathBuf::from("adapter/node").into(),
                 scratch_dir: PathBuf::from("runtime"),
             };
             let proxy = Url::parse("http://localhost:8080")?;

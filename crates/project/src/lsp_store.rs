@@ -826,6 +826,7 @@ impl LocalLspStore {
         wait_until_worktree_trust: Option<watch::Receiver<bool>>,
         cx: &mut App,
     ) -> Task<Result<LanguageServerBinary>> {
+        let node_adapters = cx.default_global::<node_runtime::NodeAdapters>().clone();
         if let Some(settings) = &settings.binary
             && let Some(path) = settings.path.as_ref().map(PathBuf::from)
         {
@@ -852,7 +853,7 @@ impl LocalLspStore {
                 }
                 let path = delegate.resolve_relative_path(path);
                 let mut env = delegate.shell_env().await;
-                node_runtime::configure_server_env(&path, &mut env)?;
+                node_adapters.configure_server_env(&path, &mut env).await?;
                 env.extend(settings.env.unwrap_or_default());
 
                 Ok(LanguageServerBinary {
@@ -976,7 +977,9 @@ impl LocalLspStore {
             let mut shell_env = delegate.shell_env().await;
 
             shell_env.extend(binary.env.unwrap_or_default());
-            node_runtime::configure_server_env(&binary.path, &mut shell_env)?;
+            node_adapters
+                .configure_server_env(&binary.path, &mut shell_env)
+                .await?;
 
             if let Some(settings) = settings.binary.as_ref() {
                 if let Some(arguments) = &settings.arguments {
@@ -7454,7 +7457,7 @@ impl LspStore {
                             virtual_document_server
                                 .as_ref()
                                 .map(|(server_name, _)| server_name.clone()),
-                            delegate.clone(),
+                            delegate,
                             cx,
                         )
                         .collect::<Vec<_>>();
