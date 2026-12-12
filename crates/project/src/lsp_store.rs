@@ -9103,28 +9103,102 @@ impl LspStore {
         context: CompletionContext,
         cx: &mut Context<Self>,
     ) -> Task<Result<Vec<CompletionResponse>>> {
+        let responses = self.completion_responses(buffer, position, context, cx);
+        cx.spawn(async move |_, _| futures::TryStreamExt::try_collect(responses).await)
+    }
+
+    pub(crate) fn completion_responses(
+        &mut self,
+        buffer: &Entity<Buffer>,
+        position: Anchor,
+        context: CompletionContext,
+        cx: &mut Context<Self>,
+    ) -> futures::stream::LocalBoxStream<'static, Result<CompletionResponse>> {
         let buffer = buffer.clone();
-        self.when_ready(
-            ReadinessScope::every_server(&buffer, "textDocument/completion"),
-            cx,
-            move |store, cx| store.completions_ready(&buffer, position, context, cx),
+        let (tx, rx) = futures::channel::mpsc::unbounded();
+        let task = self.when_ready(ReadinessScope::Runtime, cx, move |store, cx| {
+            let scope = ReadinessScope::every_server(&buffer, "textDocument/completion");
+            if matches!(store.readiness(&scope, cx), Ok(Readiness::Ready)) {
+                return store.completions_ready(
+                    &buffer,
+                    position,
+                    &context,
+                    &mut HashSet::default(),
+                    &tx,
+                    cx,
+                );
+            }
+            let buffer_id = buffer.read(cx).remote_id().to_proto();
+            let remote = store.upstream_client().is_some();
+            // The readiness barrier tells us when discovery is over. While it is
+            // pending, registrations on either the host or client can start a query.
+            let (changed, changes) = async_channel::bounded(1);
+            let subscription =
+                cx.subscribe(&cx.entity(), move |_, _, event, _| {
+                    let relevant = match event {
+                        LspStoreEvent::LanguageServerAdded(..) => remote,
+                        LspStoreEvent::LanguageServerUpdate {
+                            message:
+                                proto::update_language_server::Variant::RegisteredForBuffer(update),
+                            ..
+                        } => update.buffer_id == buffer_id,
+                        _ => false,
+                    };
+                    if relevant {
+                        // One pending notification covers all newly registered servers.
+                        changed.try_send(()).ok();
+                    }
+                });
+            let mut ready = store
+                .when_ready(scope, cx, |_, _| Task::ready(Ok(())))
+                .fuse();
+            cx.spawn(async move |this, cx| {
+                let mut queried = HashSet::default();
+                let mut batches = Vec::new();
+                loop {
+                    let finished = futures::future::FusedFuture::is_terminated(&ready);
+                    let batch = this.update(cx, |store, cx| {
+                        store.completions_ready(&buffer, position, &context, &mut queried, &tx, cx)
+                    })?;
+                    batches.push(batch);
+                    if finished {
+                        break;
+                    }
+                    select_biased! {
+                        result = ready => result?,
+                        change = changes.recv().fuse() => change?,
+                    }
+                }
+                drop(subscription);
+                futures::future::try_join_all(batches).await?;
+                Ok(())
+            })
+        });
+        // The stream owns the task so dismissing the menu cancels pending requests.
+        futures::stream::select(
+            rx.map(Ok),
+            futures::stream::once(task)
+                .filter_map(|result| futures::future::ready(result.err().map(Err))),
         )
+        .boxed_local()
     }
 
     fn completions_ready(
         &self,
         buffer: &Entity<Buffer>,
         position: Anchor,
-        context: CompletionContext,
+        context: &CompletionContext,
+        queried: &mut HashSet<LanguageServerId>,
+        tx: &futures::channel::mpsc::UnboundedSender<CompletionResponse>,
         cx: &mut Context<Self>,
-    ) -> Task<Result<Vec<CompletionResponse>>> {
+    ) -> Task<Result<()>> {
         let language_registry = self.languages.clone();
 
         if let Some((upstream_client, project_id)) = self.upstream_client() {
             let snapshot = buffer.read(cx).snapshot();
             let offset = position.to_offset(&snapshot);
             let scope = snapshot.language_scope_at(offset);
-            let capable_lsps = self.all_capable_for_proto_request(
+            let mut capable_lsps = self.all_capable_for_proto_request(
                 buffer,
                 "textDocument/completion",
                 |server_name, capabilities| {
@@ -9139,71 +9213,68 @@ impl LspStore {
                 },
                 cx,
             );
+            capable_lsps.retain(|(id, _)| queried.insert(*id));
             if capable_lsps.is_empty() {
-                return Task::ready(Ok(Vec::new()));
+                return Task::ready(Ok(()));
             }
 
             let requested_token = RequestedCompletionToken::new(position, &snapshot);
             let language = buffer.read(cx).language().cloned();
 
             let buffer = buffer.clone();
+            let tx = tx.clone();
+            let context = context.clone();
 
             cx.spawn(async move |this, cx| {
-                let requests = join_all(
-                    capable_lsps
-                        .into_iter()
-                        .map(|(id, server_name)| {
-                            let request = GetCompletions {
-                                position,
-                                context: context.clone(),
-                                server_id: Some(id),
-                            };
-                            let buffer = buffer.clone();
-                            let language = language.clone();
-                            let lsp_adapter = language.as_ref().and_then(|language| {
-                                let adapters = language_registry.lsp_adapters(&language.name());
-                                adapters
-                                    .iter()
-                                    .find(|adapter| adapter.name() == server_name)
-                                    .or_else(|| adapters.first())
-                                    .cloned()
-                            });
-                            let upstream_client = upstream_client.clone();
-                            let response = this
-                                .update(cx, |this, cx| {
-                                    this.send_lsp_proto_request(
-                                        buffer,
-                                        upstream_client,
-                                        project_id,
-                                        request,
-                                        cx,
-                                    )
-                                })
-                                .log_err();
-                            async move {
-                                let response = response?.await.log_err()?;
-
-                                let completions = populate_labels_for_completions(
-                                    response.completions,
-                                    language,
-                                    lsp_adapter,
+                let requests = capable_lsps
+                    .into_iter()
+                    .map(|(id, server_name)| {
+                        let request = GetCompletions {
+                            position,
+                            context: context.clone(),
+                            server_id: Some(id),
+                        };
+                        let buffer = buffer.clone();
+                        let language = language.clone();
+                        let lsp_adapter = language.as_ref().and_then(|language| {
+                            let adapters = language_registry.lsp_adapters(&language.name());
+                            adapters
+                                .iter()
+                                .find(|adapter| adapter.name() == server_name)
+                                .or_else(|| adapters.first())
+                                .cloned()
+                        });
+                        let upstream_client = upstream_client.clone();
+                        let response = this
+                            .update(cx, |this, cx| {
+                                this.send_lsp_proto_request(
+                                    buffer,
+                                    upstream_client,
+                                    project_id,
+                                    request,
+                                    cx,
                                 )
-                                .await;
+                            })
+                            .log_err();
+                        async move {
+                            let response = response?.await.log_err()?;
 
-                                Some(CompletionResponse {
-                                    completions,
-                                    display_options: CompletionDisplayOptions::default(),
-                                    is_incomplete: response.is_incomplete,
-                                })
-                            }
-                        })
-                        .collect::<Vec<_>>(),
-                );
-                let mut responses = requests.await.into_iter().flatten().collect::<Vec<_>>();
-                buffer.read_with(cx, |buffer, _| {
-                    requested_token.retain_valid_completions(&mut responses, &buffer.snapshot())
-                });
-                Ok(responses)
+                            let completions = populate_labels_for_completions(
+                                response.completions,
+                                language,
+                                lsp_adapter,
+                            )
+                            .await;
+
+                            Some(CompletionResponse {
+                                completions,
+                                display_options: CompletionDisplayOptions::default(),
+                                is_incomplete: response.is_incomplete,
+                            })
+                        }
+                    })
+                    .collect::<FuturesUnordered<_>>();
+                forward_completions(requests, tx, requested_token, buffer, cx).await
             })
         } else if let Some(local) = self.as_local() {
             let snapshot = buffer.read(cx).snapshot();
@@ -9214,7 +9285,7 @@ impl LspStore {
                 .completions
                 .clone();
             if !completion_settings.lsp {
-                return Task::ready(Ok(Vec::new()));
+                return Task::ready(Ok(()));
             }
 
             let request = GetCompletions {
@@ -9236,9 +9307,15 @@ impl LspStore {
                             .unwrap_or(true)
                     })
                     .map(|(_, server)| server.server_id())
+                    .filter(|id| queried.insert(*id))
                     .collect()
             });
 
+            if server_ids.is_empty() {
+                return Task::ready(Ok(()));
+            }
+            let tx = tx.clone();
+            let context = context.clone();
             let buffer = buffer.clone();
             let lsp_timeout = completion_settings.lsp_fetch_timeout_ms;
             let lsp_timeout = if lsp_timeout > 0 {
@@ -9311,13 +9388,7 @@ impl LspStore {
                     })
                 });
 
-                let responses: Vec<Option<CompletionResponse>> = join_all(futures).await;
-
-                let mut responses = responses.into_iter().flatten().collect::<Vec<_>>();
-                buffer.read_with(cx, |buffer, _| {
-                    requested_token.retain_valid_completions(&mut responses, &buffer.snapshot())
-                });
-                Ok(responses)
+                forward_completions(futures.collect::<FuturesUnordered<_>>(), tx, requested_token, buffer, cx).await
             })
         } else {
             Task::ready(Err(anyhow!("No upstream client or local language server")))
@@ -14692,6 +14763,21 @@ impl LspStore {
         self.runtime().starts_servers()
     }
 
+    pub fn starting_language_servers(&self) -> impl Iterator<Item = &LanguageServerName> {
+        self.as_local().into_iter().flat_map(|local| {
+            local
+                .language_server_ids
+                .iter()
+                .filter_map(|(seed, server)| {
+                    matches!(
+                        local.language_servers.get(&server.id),
+                        Some(LanguageServerState::Starting { .. })
+                    )
+                    .then_some(&seed.name)
+                })
+        })
+    }
+
     pub fn inactive_language_servers(
         &self,
     ) -> impl Iterator<Item = (WorktreeId, &LanguageServerName, &InactiveLanguageServer)> {
@@ -18945,6 +19031,29 @@ pub struct WorkspaceRefreshTask {
     current_request_token: Option<String>,
     #[allow(dead_code)]
     task: Task<()>,
+}
+
+async fn forward_completions(
+    mut responses: impl futures::Stream<Item = Option<CompletionResponse>> + Unpin,
+    tx: futures::channel::mpsc::UnboundedSender<CompletionResponse>,
+    requested_token: RequestedCompletionToken,
+    buffer: Entity<Buffer>,
+    cx: &mut AsyncApp,
+) -> Result<()> {
+    while let Some(response) = responses.next().await {
+        if let Some(mut response) = response {
+            buffer.read_with(cx, |buffer, _| {
+                requested_token.retain_valid_completions(
+                    std::slice::from_mut(&mut response),
+                    &buffer.snapshot(),
+                )
+            });
+            if tx.unbounded_send(response).is_err() {
+                break;
+            }
+        }
+    }
+    Ok(())
 }
 
 pub enum LanguageServerState {

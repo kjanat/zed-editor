@@ -771,7 +771,7 @@ pub struct CompletionResponse {
     pub is_incomplete: bool,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct CompletionDisplayOptions {
     pub dynamic_width: bool,
 }
@@ -5043,6 +5043,25 @@ impl Project {
                 lsp_store.linked_edits(&buffer, position, cx)
             })
         })
+    }
+
+    pub fn completion_responses(
+        &mut self,
+        buffer: &Entity<Buffer>,
+        position: text::Anchor,
+        context: CompletionContext,
+        cx: &mut Context<Self>,
+    ) -> futures::stream::LocalBoxStream<'static, Result<CompletionResponse>> {
+        let position = buffer.read(cx).anchor_after(position);
+        let lease = self.acquire_runtime_activity_lease(cx);
+        let responses = self.lsp_store.update(cx, |store, cx| {
+            store.completion_responses(buffer, position, context, cx)
+        });
+        futures::stream::unfold((responses, lease), |(mut responses, lease)| async move {
+            let response = responses.next().await?;
+            Some((response, (responses, lease)))
+        })
+        .boxed_local()
     }
 
     pub fn completions<T: ToOffset>(

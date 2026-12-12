@@ -25346,6 +25346,127 @@ async fn test_completion_with_explicit_replace_range(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn test_progressive_completions_preserve_selection_and_respect_dismissal(
+    cx: &mut TestAppContext,
+) {
+    struct ProgressiveProvider(RefCell<Option<mpsc::UnboundedReceiver<Vec<&'static str>>>>);
+
+    impl CompletionProvider for ProgressiveProvider {
+        fn completions(
+            &self,
+            _: &Entity<Buffer>,
+            _: text::Anchor,
+            _: CompletionContext,
+            _: &mut Window,
+            _: &mut App,
+        ) -> Task<anyhow::Result<Vec<CompletionResponse>>> {
+            Task::ready(Ok(Vec::new()))
+        }
+
+        fn completion_batches(
+            &self,
+            _: &Entity<Buffer>,
+            position: text::Anchor,
+            _: CompletionContext,
+            _: &mut Window,
+            _: &mut App,
+        ) -> futures::stream::LocalBoxStream<'static, anyhow::Result<Vec<CompletionResponse>>>
+        {
+            self.0
+                .borrow_mut()
+                .take()
+                .unwrap()
+                .map(move |names| {
+                    Ok(vec![CompletionResponse {
+                        completions: names
+                            .into_iter()
+                            .map(|name| Completion {
+                                replace_range: position..position,
+                                new_text: name.into(),
+                                label: CodeLabel::plain(name.to_string(), None),
+                                source: CompletionSource::Custom,
+                                documentation: None,
+                                icon_path: None,
+                                icon_color: None,
+                                match_start: None,
+                                snippet_deduplication_key: None,
+                                insert_text_mode: None,
+                                confirm: None,
+                                group: None,
+                            })
+                            .collect(),
+                        display_options: Default::default(),
+                        is_incomplete: false,
+                    }])
+                })
+                .boxed_local()
+        }
+
+        fn is_completion_trigger(
+            &self,
+            _: &Entity<Buffer>,
+            _: text::Anchor,
+            _: &str,
+            _: bool,
+            _: &mut Context<Editor>,
+        ) -> bool {
+            false
+        }
+    }
+
+    init_test(cx, |settings| {
+        settings.defaults.completions = Some(CompletionSettingsContent {
+            words: Some(WordsCompletionMode::Disabled),
+            ..Default::default()
+        });
+    });
+    let mut cx = EditorTestContext::new(cx).await;
+    for dismiss in [true, false] {
+        cx.set_state("customer.ˇ");
+        let (tx, rx) = mpsc::unbounded();
+        cx.update_editor(|editor, window, cx| {
+            editor.set_completion_provider(Some(Rc::new(ProgressiveProvider(RefCell::new(Some(
+                rx,
+            ))))));
+            editor.show_completions(&ShowCompletions, window, cx);
+        });
+        tx.unbounded_send(vec!["name", "phone"]).unwrap();
+        cx.run_until_parked();
+        cx.update_editor(|editor, window, cx| {
+            assert!(editor.has_visible_completions_menu());
+            editor.context_menu_next(&ContextMenuNext, window, cx);
+            if dismiss {
+                editor.hide_context_menu(window, cx);
+            }
+        });
+        if dismiss {
+            cx.run_until_parked();
+            assert!(tx.unbounded_send(vec!["address"]).is_err());
+            cx.editor(|editor, _, _| assert!(!editor.has_visible_completions_menu()));
+            continue;
+        }
+        tx.unbounded_send(vec!["address"]).unwrap();
+        cx.run_until_parked();
+        cx.update_editor(|editor, window, cx| {
+            {
+                let menu = editor.context_menu.borrow();
+                let Some(CodeContextMenu::Completions(menu)) = menu.as_ref() else {
+                    panic!("missing menu")
+                };
+                assert_eq!(completion_menu_entries(menu), ["name", "phone", "address"]);
+                assert_eq!(menu.selected_item, 1);
+            }
+            editor
+                .confirm_completion(&ConfirmCompletion::default(), window, cx)
+                .unwrap()
+                .detach_and_log_err(cx);
+        });
+        cx.run_until_parked();
+        cx.assert_editor_state("customer.phoneˇ");
+    }
+}
+
+#[gpui::test]
 async fn test_completion_confirm_callback_updates_editor(cx: &mut TestAppContext) {
     struct EditorUpdatingConfirmProvider {
         editor: WeakEntity<Editor>,

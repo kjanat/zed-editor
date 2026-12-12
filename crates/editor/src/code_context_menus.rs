@@ -312,6 +312,32 @@ pub struct CompletionMatchResults {
     preselected_candidate: Option<usize>,
 }
 
+impl CompletionMatchResults {
+    pub fn is_empty(&self) -> bool {
+        self.filter_matches.is_empty()
+    }
+
+    pub fn preserve_visible_entries(&mut self, menu: &CompletionsMenu) {
+        let entries = menu.entries.borrow();
+        self.preselected_candidate = entries
+            .get(menu.selected_item)
+            .and_then(CompletionMenuEntry::as_match)
+            .map(|mat| mat.candidate_id);
+        let mut visible = entries
+            .iter()
+            .filter_map(CompletionMenuEntry::as_match)
+            .cloned()
+            .collect::<Vec<_>>();
+        let previous_count = menu.completions.borrow().len();
+        visible.extend(
+            self.filter_matches
+                .drain(..)
+                .filter(|mat| mat.candidate_id >= previous_count),
+        );
+        self.filter_matches = visible;
+    }
+}
+
 /// The state for a second fuzzy match against the displayed label, used to
 /// render match highlights when the filter text differs from the label.
 struct LabelMatchState {
