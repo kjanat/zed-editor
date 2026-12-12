@@ -48,10 +48,11 @@ sessions, including the Agent Panel and Inline Assistant.
    > on improving this, but suggest in the meantime opening only specific
    > projects, or subfolders of very large mono-repos.
 
-For simple cases where you don't need any SSH arguments, you can run `zed
-ssh://[<user>@]<host>[:<port>]/<path>` to open a remote folder/file directly.
-The CLI also accepts the scp style `zed ssh://[<user>@]<host>:~/project` or `zed
-ssh://[<user>@]<host>:/absolute/path`. If you'd like to hotlink into an SSH
+For simple cases where you don't need any SSH arguments, you can run
+`zed ssh://[<user>@]<host>[:<port>]/<path>` to open a remote folder/file
+directly. The CLI also accepts the scp style
+`zed ssh://[<user>@]<host>:~/project` or
+`zed ssh://[<user>@]<host>:/absolute/path`. If you'd like to hotlink into an SSH
 project, use a link of the format: `zed://ssh/[<user>@]<host>[:<port>]/<path>`.
 
 ## Supported platforms
@@ -60,7 +61,7 @@ The remote machine must be able to run Zed's server. The following platforms
 should work, though note that we have not exhaustively tested every Linux
 distribution:
 
-- macOS Catalina or later (Intel or Apple Silicon)
+- macOS 12.0 (Monterey) or later (Intel or Apple Silicon)
 - Linux (x86_64 or arm64, we do not yet support 32-bit platforms)
 - Windows (x86_64 or arm64)
 
@@ -123,10 +124,10 @@ There are two additional Zed-specific options per connection,
 }
 ```
 
-If you use the command line to open a connection to a host by doing `zed
-ssh://192.168.1.10/~/.vimrc`, then extra options are read from your settings
-file by finding the first connection that matches the host/username/port of the
-URL on the command line.
+If you use the command line to open a connection to a host by doing
+`zed ssh://192.168.1.10/~/.vimrc`, then extra options are read from your
+settings file by finding the first connection that matches the
+host/username/port of the URL on the command line.
 
 Additionally it's worth noting that while you can pass a password on the command
 line `zed ssh://user:password@host/~`, we do not support writing a password to
@@ -240,8 +241,15 @@ When opening a remote project there are three relevant settings locations:
 - The project settings (in `.zed/settings.json` or `.editorconfig` of your
   project)
 
-Both the local Zed and the server Zed read the project settings, but they are
-not aware of the other's main settings file.
+Both the local Zed and the server Zed read supported project settings. Zed
+forwards your local user settings to the server, where server settings override
+them.
+
+Git auto-fetch runs on the server and sends updated branch information to your
+local Zed window. Enable `git.auto_fetch` in your user settings or the server's
+settings. Git settings are not read from project `.zed/settings.json` files. See
+[Auto Fetch](./reference/all-settings.md#auto-fetch) for configuration and
+credential requirements.
 
 Which settings file you should use depends on the kind of setting you want to
 make:
@@ -311,7 +319,7 @@ download our prebuilt versions from
 
 ```bash
 cargo build --release --package remote_server
-llvm-objcopy --strip-debug target/release/remote_server
+llvm-objcopy --strip-debug target/release/remote-server
 ```
 
 Stripping debug symbols matches the packaging step in
@@ -327,7 +335,7 @@ for x86-64 Linux, that looks like:
 
 ```bash
 RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --package remote_server --target x86_64-unknown-linux-musl
-llvm-objcopy --strip-debug target/x86_64-unknown-linux-musl/release/remote_server
+llvm-objcopy --strip-debug target/x86_64-unknown-linux-musl/release/remote-server
 ```
 
 If you do this, you must upload it to

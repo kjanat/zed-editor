@@ -75,6 +75,7 @@ struct TelemetryState {
     worktrees_with_project_type_events_sent: HashSet<WorktreeId>,
 
     os_name: String,
+    desktop_environment: Option<String>,
     app_version: String,
     os_version: Option<String>,
 
@@ -104,7 +105,36 @@ static DOTNET_PROJECT_FILES_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(global\.json|Directory\.Build\.props|.*\.(csproj|fsproj|vbproj|sln))$").unwrap()
 });
 
-pub fn os_name() -> String {
+/// Returns the OS name, including the display server the platform connected to.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "freebsd")),
+    expect(unused_variables)
+)]
+pub fn os_name(cx: &App) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        "macOS".to_string()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        format!("Linux {}", cx.compositor_name())
+    }
+    #[cfg(target_os = "freebsd")]
+    {
+        format!("FreeBSD {}", cx.compositor_name())
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        "Windows".to_string()
+    }
+}
+
+/// Returns the OS name, guessing the display server from the environment.
+///
+/// Prefer [`os_name`] once an [`App`] exists; the platform may connect to a
+/// different display server than the environment suggests.
+pub fn guessed_os_name() -> String {
     #[cfg(target_os = "macos")]
     {
         "macOS".to_string()
@@ -207,7 +237,10 @@ impl Telemetry {
             worktrees_with_project_type_events_sent: HashSet::new(),
 
             os_version: None,
-            os_name: os_name(),
+            os_name: os_name(cx),
+            desktop_environment: cx
+                .graphical_environment()
+                .and_then(|environment| environment.desktop_environment()),
             app_version: release_channel::AppVersion::global(cx).to_string(),
             subscribers: Vec::new(),
         }));
@@ -368,7 +401,7 @@ impl Telemetry {
         state.session_id = Some(session_id);
         state.commit_sha = AppCommitSha::try_global(cx).map(|sha| sha.full());
         state.app_version = release_channel::AppVersion::global(cx).to_string();
-        state.os_name = os_name();
+        state.os_name = os_name(cx);
     }
 
     pub fn metrics_enabled(self: &Arc<Self>) -> bool {
@@ -394,28 +427,6 @@ impl Telemetry {
         state.metrics_id.clone_from(&metrics_id);
         state.is_staff = Some(is_staff);
         drop(state);
-    }
-
-    pub fn report_assistant_event(self: &Arc<Self>, event: AssistantEventData) {
-        let event_type = match event.phase {
-            AssistantPhase::Response => "Assistant Responded",
-            AssistantPhase::Invoked => "Assistant Invoked",
-            AssistantPhase::Accepted => "Assistant Response Accepted",
-            AssistantPhase::Rejected => "Assistant Response Rejected",
-        };
-
-        telemetry::event!(
-            event_type,
-            conversation_id = event.conversation_id,
-            kind = event.kind,
-            phase = event.phase,
-            message_id = event.message_id,
-            model = event.model,
-            model_provider = event.model_provider,
-            response_latency = event.response_latency,
-            error_message = event.error_message,
-            language_name = event.language_name,
-        );
     }
 
     pub fn log_edit_event(self: &Arc<Self>, environment: &'static str, is_via_ssh: bool) {

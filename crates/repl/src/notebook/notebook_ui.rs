@@ -39,6 +39,7 @@ use crate::kernels::{
 use crate::notebook::MovementDirection;
 use crate::repl_store::ReplStore;
 
+use jupyter_protocol::{ExecuteRequest, JupyterMessage, JupyterMessageContent};
 use picker::Picker;
 use runtimelib::{ExecuteRequest, ExecutionState, JupyterMessage, JupyterMessageContent};
 use ui::PopoverMenuHandle;
@@ -62,10 +63,7 @@ enum SelectionMode {
     SelectAndMove,
 }
 
-pub(crate) const MAX_TEXT_BLOCK_WIDTH: f32 = 9999.0;
-pub(crate) const SMALL_SPACING_SIZE: f32 = 8.0;
 pub(crate) const MEDIUM_SPACING_SIZE: f32 = 12.0;
-pub(crate) const LARGE_SPACING_SIZE: f32 = 16.0;
 pub(crate) const GUTTER_WIDTH: f32 = 19.0;
 pub(crate) const CODE_BLOCK_INSET: f32 = MEDIUM_SPACING_SIZE;
 pub(crate) const CONTROL_SIZE: f32 = 20.0;
@@ -955,7 +953,7 @@ impl NotebookEditor {
         cx: &mut Context<Self>,
     ) {
         if let Kernel::RunningKernel(kernel) = &self.kernel {
-            let interrupt_request = runtimelib::InterruptRequest {};
+            let interrupt_request = jupyter_protocol::InterruptRequest {};
             let message: JupyterMessage = interrupt_request.into();
             kernel.request_tx().try_send(message).ok();
             cx.notify();
@@ -1274,6 +1272,7 @@ impl NotebookEditor {
 
     fn add_code_block(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let new_cell_id: CellId = Uuid::new_v4().into();
+        let languages = self.languages.clone();
         let notebook_language = self.notebook_language.clone();
         let metadata: nbformat::v4::CellMetadata =
             serde_json::from_str("{}").expect("empty object should parse");
@@ -1284,6 +1283,7 @@ impl NotebookEditor {
                 new_cell_id.clone(),
                 metadata,
                 String::new(),
+                languages,
                 notebook_language,
                 window,
                 cx,
@@ -1810,7 +1810,7 @@ impl NotebookEditor {
 
 impl Render for NotebookEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut key_context = KeyContext::new_with_defaults();
+        let mut key_context = KeyContext::new_with_defaults(cx.platform_info().os);
         key_context.add("NotebookEditor");
         key_context.set(
             "notebook_mode",
@@ -2363,6 +2363,19 @@ impl KernelSession for NotebookEditor {
         self.kernel = Kernel::ErroredLaunch(error_message);
         self.abandon_executions(cx);
         cx.notify();
+    }
+}
+
+fn upgrade_notebook(notebook: nbformat::Notebook) -> anyhow::Result<nbformat::v4::Notebook> {
+    match notebook {
+        nbformat::Notebook::V4(notebook) => Ok(notebook),
+        nbformat::Notebook::V4QuirksMode(notebook) => {
+            log::warn!("Repairing notebook cell IDs: {:?}", notebook.quirks());
+            Ok(notebook.repair())
+        }
+        nbformat::Notebook::Legacy(notebook) => nbformat::upgrade_legacy_notebook(notebook),
+        nbformat::Notebook::V3(notebook) => nbformat::upgrade_v3_notebook(notebook),
+        _ => anyhow::bail!("Unsupported notebook format"),
     }
 }
 
@@ -3191,6 +3204,39 @@ mod tests {
             return None;
         };
         cell.read(cx).execution_count()
+    }
+
+    #[test]
+    fn test_upgrade_notebook_repairs_missing_cell_ids() -> anyhow::Result<()> {
+        let mut value: serde_json::Value = serde_json::from_str(NOTEBOOK_WITH_ONE_CODE_CELL)?;
+        value["cells"][0]
+            .as_object_mut()
+            .context("cell is not an object")?
+            .remove("id");
+        let notebook = nbformat::parse_notebook(&serde_json::to_string(&value)?)?;
+        assert!(matches!(notebook, nbformat::Notebook::V4QuirksMode(_)));
+        let repaired = upgrade_notebook(notebook)?;
+        let serialized = nbformat::serialize_notebook(&nbformat::Notebook::V4(repaired))?;
+        assert!(matches!(
+            nbformat::parse_notebook(&serialized)?,
+            nbformat::Notebook::V4(_)
+        ));
+        let saved: serde_json::Value = serde_json::from_str(&serialized)?;
+        assert_eq!(saved["cells"][0]["source"], value["cells"][0]["source"]);
+        assert!(
+            saved["cells"][0]["id"]
+                .as_str()
+                .is_some_and(|id| !id.is_empty())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_upgrade_notebook_preserves_cell_ids() -> anyhow::Result<()> {
+        let notebook = upgrade_notebook(nbformat::parse_notebook(NOTEBOOK_WITH_ONE_CODE_CELL)?)?;
+        let value = serde_json::to_value(notebook)?;
+        assert_eq!(value["cells"][0]["id"], "cell-one");
+        Ok(())
     }
 
     /// When the configured interpreter doesn't exist (e.g. Python isn't installed),

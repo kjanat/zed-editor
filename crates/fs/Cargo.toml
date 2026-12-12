@@ -5,9 +5,6 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
-[package.metadata.cargo-shear]
-ignored = ["async-std"]
-
 [features]
 test-support = ["git/test-support", "gpui/test-support", "util/test-support"]
 
@@ -34,7 +31,6 @@ libc.workspace          = true
 log.workspace           = true
 notify                  = "9.0.0-rc.4"
 parking_lot.workspace   = true
-path.workspace          = true
 paths.workspace         = true
 proto.workspace         = true
 rope.workspace          = true
@@ -58,7 +54,6 @@ gpui = { workspace = true, features = ["test-support"] }
 unicode-normalization = "0.1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-async-std.workspace     = true
 dunce.workspace         = true
 is_executable.workspace = true
 windows.workspace       = true

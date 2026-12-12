@@ -7,11 +7,9 @@ description: "Configure TypeScript language support in Zed, including language s
 
 TypeScript and TSX support are available natively in Zed.
 
-- Tree-sitter:
-  [tree-sitter/tree-sitter-typescript](https://github.com/tree-sitter/tree-sitter-typescript)
+- Tree-sitter: [tree-sitter/tree-sitter-typescript](https://github.com/tree-sitter/tree-sitter-typescript)
 - Language Server: [yioneko/vtsls](https://github.com/yioneko/vtsls)
-- Alternate Language Server:
-  [typescript-language-server/typescript-language-server](https://github.com/typescript-language-server/typescript-language-server)
+- Alternate Language Server: [typescript-language-server/typescript-language-server](https://github.com/typescript-language-server/typescript-language-server)
 - Debug Adapter: [vscode-js-debug](https://github.com/microsoft/vscode-js-debug)
 
 <!--
@@ -20,10 +18,8 @@ TBD: Document the difference between Language servers
 
 ## Language servers
 
-By default Zed uses [vtsls](https://github.com/yioneko/vtsls) for TypeScript,
-TSX, and JavaScript files. Configure language servers in Settings ({#kb
-zed::OpenSettings}) under Languages > TypeScript/TSX/JavaScript, or add to your
-settings file:
+By default Zed uses [vtsls](https://github.com/yioneko/vtsls) for TypeScript, TSX, and JavaScript files.
+Configure language servers in Settings ({#kb zed::OpenSettings}) under Languages > TypeScript/TSX/JavaScript, or add to your settings file:
 
 ```json [settings]
 {
@@ -41,9 +37,7 @@ settings file:
 }
 ```
 
-Prettier will also be used for TypeScript files by default. To disable this,
-configure in Settings ({#kb zed::OpenSettings}) under Languages > TypeScript, or
-add to your settings file:
+Prettier will also be used for TypeScript files by default. To disable this, configure in Settings ({#kb zed::OpenSettings}) under Languages > TypeScript, or add to your settings file:
 
 ```json [settings]
 {
@@ -58,10 +52,7 @@ add to your settings file:
 
 ## Using the Tailwind CSS Language Server with TypeScript
 
-To get all the features (autocomplete, linting, etc.) from the
-[Tailwind CSS language server](https://github.com/tailwindlabs/tailwindcss-intellisense/tree/HEAD/packages/tailwindcss-language-server#readme)
-in vanilla TypeScript files (`.ts`), you can customize the `classRegex` field
-under it in your `settings.json`:
+To get all the features (autocomplete, linting, etc.) from the [Tailwind CSS language server](https://github.com/tailwindlabs/tailwindcss-intellisense/tree/HEAD/packages/tailwindcss-language-server#readme) in vanilla TypeScript files (`.ts`), you can customize the `classRegex` field under it in your `settings.json`:
 
 ```json [settings]
 {
@@ -89,8 +80,7 @@ under it in your `settings.json`:
 
 ## Large projects
 
-`vtsls` may run out of memory on very large projects. We default the limit to
-8192 (8 GiB) vs. the default of 3072 but this may not be sufficient for you:
+`vtsls` may run out of memory on very large projects. We default the limit to 8192 (8 GiB) vs. the default of 3072 but this may not be sufficient for you:
 
 ```json [settings]
 {
@@ -109,11 +99,9 @@ under it in your `settings.json`:
 
 ## Inlay Hints
 
-Zed sets the following initialization options to make the language server send
-back inlay hints (that is, when Zed has inlay hints enabled in the settings).
+Zed sets the following initialization options to make the language server send back inlay hints (that is, when Zed has inlay hints enabled in the settings).
 
-You can override these settings in your Zed `settings.json` when using
-`typescript-language-server`:
+You can override these settings in your Zed `settings.json` when using `typescript-language-server`:
 
 ```json [settings]
 {
@@ -136,9 +124,7 @@ You can override these settings in your Zed `settings.json` when using
 }
 ```
 
-See
-[typescript-language-server inlayhints documentation](https://github.com/typescript-language-server/typescript-language-server?tab=readme-ov-file#inlay-hints-textdocumentinlayhint)
-for more information.
+See [typescript-language-server inlayhints documentation](https://github.com/typescript-language-server/typescript-language-server?tab=readme-ov-file#inlay-hints-textdocumentinlayhint) for more information.
 
 When using `vtsls`:
 
@@ -205,9 +191,7 @@ When using `vtsls`:
 
 ## Code Lens
 
-Zed enables references and implementations code lenses for `vtsls` by default.
-These show reference counts and implementation counts above functions, classes,
-and interfaces. To use them, enable the `code_lens` setting:
+Zed enables references and implementations code lenses for `vtsls` by default. These show reference counts and implementation counts above functions, classes, and interfaces. To use them, enable the `code_lens` setting:
 
 ```json [settings]
 {
@@ -256,38 +240,27 @@ Zed supports debugging TypeScript code out of the box with `vscode-js-debug`.
 The following can be debugged without writing additional configuration:
 
 - Tasks from `package.json`
-- Tests written using several popular frameworks (Jest, Mocha, Vitest, Jasmine,
-  Bun, Node)
+- Tests written using several popular frameworks (Jest, Mocha, Vitest, Jasmine, Node)
 
-Run {#action debugger::Start} ({#kb debugger::Start}) to see a contextual list
-of these [predefined debug tasks](../debugger.md).
+Run {#action debugger::Start} ({#kb debugger::Start}) to see a contextual list of these [predefined debug tasks](../debugger.md).
 
-> **Note:** Bun test is automatically detected when `@types/bun` is present in
-> `package.json`.
+> **Note:** Bun test is automatically detected when `@types/bun` is present in `package.json`. Detected Bun tests can be run as tasks but not debugged, because `vscode-js-debug` does not support the WebKit Inspector Protocol that Bun uses.
 
-> **Note:** Node test is automatically detected when `@types/node` is present in
-> `package.json` (requires Node.js 20+).
+> **Note:** Node test is automatically detected when `@types/node` is present in `package.json` (requires Node.js 20+).
 
-As for all languages, configurations from `.vscode/launch.json` are also
-available for debugging in Zed.
+As for all languages, configurations from `.vscode/launch.json` are also available for debugging in Zed.
 
-If your use-case isn't covered by any of these, you can take full control by
-adding debug configurations to `.zed/debug.json`. See below for example
-configurations.
+If your use-case isn't covered by any of these, you can take full control by adding debug configurations to `.zed/debug.json`. See below for example configurations.
 
 ### Configuring JavaScript debug tasks
 
-JavaScript debugging is more complicated than for other languages because there
-are two different environments: Node.js and the browser. `vscode-js-debug`
-exposes a `type` field, that you can use to specify the environment, either
-`node` or `chrome`.
+JavaScript debugging is more complicated than for other languages because there are two different environments: Node.js and the browser. `vscode-js-debug` exposes a `type` field, that you can use to specify the environment, either `node` or `chrome`.
 
 - [vscode-js-debug configuration documentation](https://github.com/microsoft/vscode-js-debug/blob/main/OPTIONS.md)
 
 ### Attach debugger to a server running in web browser (`npx serve`)
 
-Given an externally-run web server (e.g., with `npx serve` or `npx live-server`)
-one can attach to it and open it with a browser.
+Given an externally-run web server (e.g., with `npx serve` or `npx live-server`) one can attach to it and open it with a browser.
 
 ```json [debug]
 [
@@ -310,6 +283,5 @@ one can attach to it and open it with a browser.
 
 ## See also
 
-- [Zed Yarn documentation](./yarn.md) for a walkthrough of configuring your
-  project to use Yarn.
+- [Zed Yarn documentation](./yarn.md) for a walkthrough of configuring your project to use Yarn.
 - [Zed Deno documentation](./deno.md)

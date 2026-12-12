@@ -22,7 +22,6 @@ name    = "layout_line"
 [dependencies]
 anyhow.workspace               = true
 bytemuck.workspace             = true
-collections.workspace          = true
 cosmic-text                    = "0.19.0"
 etagere.workspace              = true
 gpui.workspace                 = true
@@ -35,6 +34,7 @@ profiling.workspace            = true
 raw-window-handle.workspace    = true
 smallvec.workspace             = true
 swash.workspace                = true
+ttf-parser                     = "0.25"
 unicode-bidi.workspace         = true
 unicode-segmentation.workspace = true
 
@@ -46,8 +46,8 @@ font-kit = { workspace = true, optional = true }
 criterion.workspace = true
 gpui                = { workspace = true, features = ["bench-support"] }
 image.workspace     = true
-# Validate shaders with the same Naga revision that wgpu uses at runtime.
-naga                = { git = "https://github.com/gfx-rs/wgpu", rev = "3b3506ea31154edc04de64debda0e780cba2639c", features = ["wgsl-in"] }
+# Validate shaders with the same Naga version that wgpu uses at runtime.
+naga                = { version = "31.0.1", features = ["wgsl-in"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 wgpu = { workspace = true, features = ["gles", "metal", "std", "vulkan", "webgpu", "wgsl"] }
@@ -56,8 +56,9 @@ wgpu = { workspace = true, features = ["gles", "metal", "std", "vulkan", "webgpu
 wgpu = { workspace = true, default-features = true }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
-web-sys = { workspace = true, features = ["HtmlCanvasElement"] }
-wgpu    = { workspace = true, features = ["webgl"] }
+js-sys.workspace = true
+web-sys          = { workspace = true, features = ["HtmlCanvasElement"] }
+wgpu             = { workspace = true, features = ["webgl"] }
 
 [lints]
 workspace = true

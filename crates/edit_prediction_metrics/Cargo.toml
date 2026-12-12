@@ -5,6 +5,10 @@ edition.workspace = true
 license           = "GPL-3.0-or-later"
 publish.workspace = true
 
+[[bin]]
+name = "edit-prediction-metrics"
+path = "src/main.rs"
+
 [features]
 tree-sitter = ["dep:tree-sitter"]
 

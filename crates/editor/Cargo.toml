@@ -62,14 +62,12 @@ log.workspace                   = true
 lsp.workspace                   = true
 markdown.workspace              = true
 menu.workspace                  = true
-mos-text-layout.workspace       = true
 multi_buffer.workspace          = true
 ordered-float.workspace         = true
 parking_lot.workspace           = true
 pretty_assertions               = { workspace = true, optional = true }
 project.workspace               = true
 proptest                        = { workspace = true, optional = true }
-proptest-derive                 = { workspace = true, optional = true }
 rand.workspace                  = true
 regex.workspace                 = true
 rope.workspace                  = true
@@ -88,12 +86,10 @@ theme.workspace                 = true
 theme_settings.workspace        = true
 tree-sitter-c                   = { workspace = true, optional = true }
 tree-sitter-html                = { workspace = true, optional = true }
-tree-sitter-python              = { workspace = true, optional = true }
 tree-sitter-rust                = { workspace = true, optional = true }
 tree-sitter-typescript          = { workspace = true, optional = true }
 ui.workspace                    = true
 ui_input.workspace              = true
-unicode-bidi.workspace          = true
 unicode-script.workspace        = true
 unicode-segmentation.workspace  = true
 unindent                        = { workspace = true, optional = true }
@@ -105,6 +101,12 @@ vim_mode_setting.workspace      = true
 workspace.workspace             = true
 zed_actions.workspace           = true
 ztracing.workspace              = true
+
+[dependencies.mos-text-layout]
+workspace = true
+
+[dependencies.unicode-bidi]
+workspace = true
 
 [dev-dependencies]
 assets.workspace            = true

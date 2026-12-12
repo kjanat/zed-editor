@@ -6,7 +6,7 @@ use crate::{
 use anyhow::{Context as _, Result, anyhow};
 use client::Client;
 use collections::{HashMap, HashSet, hash_map};
-use futures::{Future, FutureExt as _, StreamExt as _, channel::oneshot, future::Shared};
+use futures::{FutureExt as _, StreamExt as _, channel::oneshot, future::Shared};
 use gpui::{
     App, AppContext as _, AsyncApp, Context, Entity, EventEmitter, Subscription, Task, TaskExt,
     WeakEntity,
@@ -35,7 +35,6 @@ use worktree::{
 /// A set of open buffers.
 pub struct BufferStore {
     state: BufferStoreState,
-    #[allow(clippy::type_complexity)]
     loading_buffers: HashMap<ProjectPath, Shared<Task<Result<Entity<Buffer>, Arc<anyhow::Error>>>>>,
     #[allow(clippy::type_complexity)]
     pending_saves: HashMap<
@@ -446,12 +445,14 @@ impl RemoteBufferStore {
 }
 
 impl LocalBufferStore {
+    /// `old_file` is given when saving the buffer to a new path, holding the file the buffer had
+    /// before, if any.
     fn save_local_buffer(
         &self,
         buffer_handle: Entity<Buffer>,
         worktree: Entity<Worktree>,
         path: Arc<RelPath>,
-        mut has_changed_file: bool,
+        old_file: Option<Option<Arc<dyn language::File>>>,
         overwrite: Option<proto::File>,
         cx: &mut Context<BufferStore>,
     ) -> Task<Result<()>> {
@@ -566,6 +567,16 @@ impl LocalBufferStore {
                         .log_err();
                 }
             })?;
+            if has_changed_file {
+                buffer_handle.update(cx, |buffer, cx| buffer.file_updated(new_file, cx));
+            }
+            // Report the new path before the save, so that observers like language servers know
+            // the document by its new path when they learn about the save.
+            if let Some(old_file) = old_file {
+                this.update(cx, |this, cx| {
+                    this.did_change_buffer_file_path(buffer_handle.clone(), old_file, cx)
+                })?;
+            }
             buffer_handle.update(cx, |buffer, cx| {
                 buffer.did_save_with_file(version.clone(), new_file, cx);
             });
@@ -804,6 +815,7 @@ impl LocalBufferStore {
         else {
             return Task::ready(Err(anyhow!("no such worktree")));
         };
+        let old_file = buffer.read(cx).file().cloned();
         self.save_local_buffer(buffer, worktree, path.path, true, expected, cx)
     }
 
@@ -1263,28 +1275,37 @@ impl BufferStore {
         expected: Option<proto::File>,
         cx: &mut Context<Self>,
     ) -> Task<Result<()>> {
-        let old_file = buffer.read(cx).file().cloned();
-        let task = match &self.state {
+        match &self.state {
             BufferStoreState::Local(this) => {
                 this.save_buffer_as(buffer.clone(), path, expected, cx)
             }
             BufferStoreState::Remote(this) => {
-                this.save_remote_buffer(buffer.clone(), Some(path.to_proto()), expected, cx)
-            }
-        };
-        cx.spawn(async move |this, cx| {
-            task.await?;
-            this.update(cx, |this, cx| {
-                old_file.clone().and_then(|file| {
-                    this.path_to_buffer_id.remove(&ProjectPath {
-                        worktree_id: file.worktree_id(cx),
-                        path: file.path().clone(),
+                let old_file = buffer.read(cx).file().cloned();
+                let task =
+                    this.save_remote_buffer(buffer.clone(), Some(path.to_proto()), expected, cx);
+                cx.spawn(async move |this, cx| {
+                    task.await?;
+                    this.update(cx, |this, cx| {
+                        this.did_change_buffer_file_path(buffer, old_file, cx)
                     })
-                });
+                })
+            }
+        }
+    }
 
-                cx.emit(BufferStoreEvent::BufferChangedFilePath { buffer, old_file });
-            })
-        })
+    fn did_change_buffer_file_path(
+        &mut self,
+        buffer: Entity<Buffer>,
+        old_file: Option<Arc<dyn language::File>>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(file) = &old_file {
+            self.path_to_buffer_id.remove(&ProjectPath {
+                worktree_id: file.worktree_id(cx),
+                path: file.path().clone(),
+            });
+        }
+        cx.emit(BufferStoreEvent::BufferChangedFilePath { buffer, old_file });
     }
 
     fn add_buffer(&mut self, buffer_entity: Entity<Buffer>, cx: &mut Context<Self>) -> Result<()> {
@@ -1350,23 +1371,6 @@ impl BufferStore {
 
     pub(crate) fn is_searchable(&self, id: &BufferId) -> bool {
         !self.non_searchable_buffers.contains(&id)
-    }
-
-    pub fn loading_buffers(
-        &self,
-    ) -> impl Iterator<Item = (&ProjectPath, impl Future<Output = Result<Entity<Buffer>>>)> {
-        self.loading_buffers.iter().map(|(path, task)| {
-            let task = task.clone();
-            (path, async move {
-                task.await.map_err(|e| {
-                    if e.error_code() != ErrorCode::Internal {
-                        anyhow!(e.error_code())
-                    } else {
-                        anyhow!("{e}")
-                    }
-                })
-            })
-        })
     }
 
     pub fn buffer_id_for_project_path(&self, project_path: &ProjectPath) -> Option<&BufferId> {

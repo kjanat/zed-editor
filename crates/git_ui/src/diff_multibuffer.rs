@@ -317,30 +317,6 @@ impl DiffMultibuffer {
         self.move_to_path(path_key, window, cx)
     }
 
-    pub(crate) fn move_to_project_path(
-        &mut self,
-        project_path: &ProjectPath,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(git_repo) = self.branch_diff.read(cx).repo() else {
-            return;
-        };
-        let Some(repo_path) = git_repo
-            .read(cx)
-            .project_path_to_repo_path(project_path, cx)
-        else {
-            return;
-        };
-        let status = git_repo
-            .read(cx)
-            .status_for_path(&repo_path)
-            .map(|entry| entry.status)
-            .unwrap_or(FileStatus::Untracked);
-        let path_key = project_diff_path_key(&git_repo.read(cx), &repo_path, status, cx);
-        self.move_to_path(path_key, window, cx)
-    }
-
     pub(crate) fn move_to_beginning(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.editor.update(cx, |editor, cx| {
             editor.rhs_editor().update(cx, |editor, cx| {
@@ -714,11 +690,16 @@ impl DiffMultibuffer {
 
     #[instrument(skip(this, cx))]
     pub(crate) async fn refresh(this: WeakEntity<Self>, cx: &mut AsyncWindowContext) -> Result<()> {
-        let (mut entries, requested_path) = this.update(cx, |this, cx| {
-            let (repo, buffers_to_load) = this.branch_diff.update(cx, |branch_diff, cx| {
-                let load_buffers = branch_diff.load_buffers(cx);
-                (branch_diff.repo().cloned(), load_buffers)
-            });
+        let (mut entries, list_was_loading, requested_path) = this.update(cx, |this, cx| {
+            let (repo, buffers_to_load, list_was_loading) =
+                this.branch_diff.update(cx, |branch_diff, cx| {
+                    let load_buffers = branch_diff.load_buffers(cx);
+                    (
+                        branch_diff.repo().cloned(),
+                        load_buffers,
+                        branch_diff.is_awaiting_tree_diff(),
+                    )
+                });
             let mut previous_paths = this
                 .multibuffer
                 .read(cx)
@@ -770,7 +751,7 @@ impl DiffMultibuffer {
             this.buffer_subscriptions
                 .retain(|repo_path, _| live_repo_paths.contains(repo_path));
 
-            (entries, this.pending_scroll.clone())
+            (entries, list_was_loading, this.pending_scroll.clone())
         })?;
 
         // Ordered, so excerpts don't shift under the reader as later files arrive. The requested
@@ -837,7 +818,11 @@ impl DiffMultibuffer {
                         .update(cx, |editor, cx| editor.fold_buffers(buffers_to_fold, cx));
                 });
             }
-            this.pending_scroll.take();
+            // A list still loading had no files to scroll to, so the scroll
+            // waits for the refresh that brings them.
+            if !list_was_loading {
+                this.pending_scroll.take();
+            }
             cx.notify();
         })?;
 
@@ -1034,16 +1019,18 @@ impl Render for DiffMultibuffer {
                 )
             })
             .when(is_empty && !is_loading, |el| {
+                let keybinding_focus_handle = self.focus_handle(cx);
                 let remote_button = if let Some(panel) = self
                     .workspace
                     .upgrade()
                     .and_then(|workspace| workspace.read(cx).panel::<GitPanel>(cx))
                 {
-                    panel.update(cx, |panel, cx| panel.render_remote_button(cx))
+                    panel.update(cx, |panel, cx| {
+                        panel.render_remote_button(keybinding_focus_handle.clone(), None, cx)
+                    })
                 } else {
                     None
                 };
-                let keybinding_focus_handle = self.focus_handle(cx);
                 el.child(
                     v_flex()
                         .gap_1()

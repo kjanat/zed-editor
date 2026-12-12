@@ -22,7 +22,6 @@ use gpui::{App, AppContext as _, AsyncApp, Context, Entity, Task, WeakEntity};
 use http_client::HttpClient;
 use language::{LanguageConfig, LanguageName, LanguageQueries, LoadedLanguage};
 use lsp::LanguageServerName;
-use node_runtime::NodeRuntime;
 use util::ResultExt as _;
 
 use crate::{
@@ -71,7 +70,7 @@ impl HeadlessExtensionStore {
         http_client: Arc<dyn HttpClient>,
         extension_dir: PathBuf,
         extension_host_proxy: Arc<ExtensionHostProxy>,
-        node_runtime: NodeRuntime,
+        managed_resources: Entity<managed_resources::ManagedResourceStore>,
         cx: &mut App,
     ) -> Entity<Self> {
         cx.new(|cx| {
@@ -100,7 +99,7 @@ impl HeadlessExtensionStore {
                 wasm_host: WasmHost::new(
                     fs.clone(),
                     http_client.clone(),
-                    node_runtime,
+                    managed_resources,
                     extension_host_proxy.clone(),
                     extension_dir.join("work"),
                     cx,
@@ -374,8 +373,9 @@ impl HeadlessExtensionStore {
         let current = self.loaded_extensions.get(&extension_id).cloned();
 
         let mut removal_tasks = Vec::new();
+        let mut languages_to_remove = Vec::new();
+        let mut registrations = Vec::new();
         if let Some(previous) = previous {
-            let mut languages_to_remove = Vec::new();
             for (language, _) in &previous.languages {
                 if current.as_ref().is_some_and(|current| {
                     current.languages.iter().any(|(name, _)| name == language)
@@ -384,12 +384,11 @@ impl HeadlessExtensionStore {
                 }
                 match self.surviving_language_config(language) {
                     Some((provider, config)) => {
-                        register_language_from_config(&self.proxy, provider, config)
+                        registrations.push(language_registration_from_config(provider, config))
                     }
                     None => languages_to_remove.push(language.clone()),
                 }
             }
-            self.proxy.remove_languages(&languages_to_remove, &[]);
 
             for (server_name, language) in &previous.language_servers {
                 removal_tasks.push(self.proxy.remove_language_server(language, server_name, cx));
@@ -455,7 +454,10 @@ impl HeadlessExtensionStore {
 
         if let Some(current) = &current {
             for (_, config) in &current.languages {
-                register_language_from_config(&self.proxy, extension_id.clone(), config.clone());
+                registrations.push(language_registration_from_config(
+                    extension_id.clone(),
+                    config.clone(),
+                ));
             }
             if let Some(wasm_extension) = &current.wasm_extension {
                 for (server_name, language) in &current.language_servers {
@@ -482,6 +484,8 @@ impl HeadlessExtensionStore {
             }
         }
 
+        self.proxy
+            .update_languages(&languages_to_remove, &[], registrations);
         removal_tasks
     }
 
@@ -832,18 +836,17 @@ fn notify_extensions_changed(cx: &mut App) {
     }
 }
 
-fn register_language_from_config(
-    proxy: &ExtensionHostProxy,
+fn language_registration_from_config(
     extension_id: Arc<str>,
     config: LanguageConfig,
-) {
-    proxy.register_language(
+) -> language::LanguageRegistration {
+    language::LanguageRegistration {
         extension_id,
-        config.name.clone(),
-        None,
-        config.matcher.clone(),
-        config.hidden,
-        Arc::new(move || {
+        name: config.name.clone(),
+        grammar_name: None,
+        matcher: config.matcher.clone(),
+        hidden: config.hidden,
+        load: Arc::new(move || {
             let config = config.clone();
             async move {
                 Ok(LoadedLanguage {
@@ -856,5 +859,5 @@ fn register_language_from_config(
             }
             .boxed()
         }),
-    );
+    }
 }

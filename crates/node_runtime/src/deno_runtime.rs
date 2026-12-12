@@ -176,6 +176,7 @@ impl NodeRuntimeTrait for DenoRuntime {
         subcommand: &str,
         args: &[&str],
     ) -> Result<NpmCommand> {
+        let directory = crate::npm_command_directory(prefix_dir, &self.scratch_dir).await?;
         let mut command_args = [
             "run",
             "-A",
@@ -188,7 +189,7 @@ impl NodeRuntimeTrait for DenoRuntime {
         .to_vec();
         command_args.extend(build_npm_command_args(
             None,
-            prefix_dir,
+            Some(&directory),
             &self.scratch_dir.join("npm-cache"),
             None,
             None,
@@ -197,6 +198,7 @@ impl NodeRuntimeTrait for DenoRuntime {
             args,
         ));
         Ok(NpmCommand {
+            current_dir: directory,
             path: self.deno.clone(),
             args: command_args,
             env: deno_npm_environment(&self.node, proxy),

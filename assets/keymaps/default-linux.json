@@ -1,4 +1,5 @@
-[ // Standard Linux bindings
+[
+	// Standard Linux bindings
 	{
 		"bindings": {
 			"home": "menu::SelectFirst",
@@ -336,6 +337,7 @@
 			"ctrl-alt-'": "agent::ToggleThinkingEffortMenu",
 			"ctrl-'": "agent::CycleThinkingEffort",
 			"ctrl-alt-.": "agent::ToggleFastMode",
+			"ctrl-alt-]": "agent::CycleResponseSpeed",
 		},
 	},
 	{
@@ -399,6 +401,7 @@
 			"shift-backspace": "agent::ArchiveSelectedThread",
 		},
 	},
+
 	{
 		"context": "BufferSearchBar",
 		"bindings": {
@@ -529,7 +532,8 @@
 			"alt-r": "search::ToggleRegex",
 			"ctrl-k shift-enter": "pane::TogglePinTab",
 		},
-	}, // Bindings from VS Code
+	},
+	// Bindings from VS Code
 	{
 		"context": "Editor",
 		"bindings": {
@@ -769,6 +773,8 @@
 		"bindings": {
 			"ctrl-tab": "agents_sidebar::ToggleThreadSwitcher",
 			"ctrl-shift-tab": ["agents_sidebar::ToggleThreadSwitcher", { "select_last": true }],
+			"ctrl-up": "menu::SelectPrevious",
+			"ctrl-down": "menu::SelectNext",
 		},
 	},
 	{
@@ -797,7 +803,8 @@
 			"left": "app_menu::ActivateMenuLeft",
 			"right": "app_menu::ActivateMenuRight",
 		},
-	}, // Bindings from Sublime Text
+	},
+	// Bindings from Sublime Text
 	{
 		"context": "Editor",
 		"bindings": {
@@ -815,7 +822,8 @@
 			"ctrl-alt-shift-right": "editor::SelectToNextSubwordEnd",
 			"ctrl-alt-shift-f": "editor::SelectToNextSubwordEnd",
 		},
-	}, // Bindings from Atom
+	},
+	// Bindings from Atom
 	{
 		"context": "Pane",
 		"bindings": {
@@ -824,7 +832,8 @@
 			"ctrl-k left": "pane::SplitLeft",
 			"ctrl-k right": "pane::SplitRight",
 		},
-	}, // Bindings that should be unified with bindings for more general actions
+	},
+	// Bindings that should be unified with bindings for more general actions
 	{
 		"context": "Editor && renaming",
 		"bindings": {
@@ -858,7 +867,8 @@
 		"bindings": {
 			"shift-tab": "editor::PreviousSnippetTabstop",
 		},
-	}, // Bindings for accepting edit predictions
+	},
+	// Bindings for accepting edit predictions
 	//
 	// alt-l is provided as an alternative to tab/alt-tab. and will be displayed in the UI. This is
 	// because alt-tab may not be available, as it is often used for window switching.
@@ -900,7 +910,29 @@
 			"up": "editor::SignatureHelpPrevious",
 			"down": "editor::SignatureHelpNext",
 		},
-	}, // Custom bindings
+	},
+	{
+		"context": "Editor && DebuggerHover",
+		"bindings": {
+			"escape": "editor::Cancel",
+			"left": "editor::DebuggerHoverCollapseSelected",
+			"down": "editor::DebuggerHoverSelectNext",
+			"up": "editor::DebuggerHoverSelectPrevious",
+			"right": "editor::DebuggerHoverExpandSelected",
+		},
+	},
+	{
+		"context": "DebuggerHoverMenu",
+		"bindings": {
+			"enter": "menu::Confirm",
+			"escape": "menu::Cancel",
+			"up": "menu::SelectPrevious",
+			"down": "menu::SelectNext",
+			"home": "menu::SelectFirst",
+			"end": "menu::SelectLast",
+		},
+	},
+	// Custom bindings
 	{
 		"bindings": {
 			"ctrl-alt-shift-f": "workspace::FollowNextCollaborator",
@@ -1676,6 +1708,31 @@
 			"down": ["tabular_data::MoveFocusedCell", { "direction": "down" }],
 			"left": ["tabular_data::MoveFocusedCell", { "direction": "left" }],
 			"right": ["tabular_data::MoveFocusedCell", { "direction": "right" }],
+			"pageup": ["tabular_data::MoveFocusedCell", { "direction": "up", "unit": "page" }],
+			"pagedown": ["tabular_data::MoveFocusedCell", { "direction": "down", "unit": "page" }],
+			"home": ["tabular_data::MoveFocusedCell", { "direction": "left", "unit": "edge" }],
+			"end": ["tabular_data::MoveFocusedCell", { "direction": "right", "unit": "edge" }],
+			"ctrl-up": ["tabular_data::MoveFocusedCell", { "direction": "up", "unit": "edge" }],
+			"ctrl-down": ["tabular_data::MoveFocusedCell", { "direction": "down", "unit": "edge" }],
+			"ctrl-left": ["tabular_data::MoveFocusedCell", { "direction": "left", "unit": "edge" }],
+			"ctrl-right": ["tabular_data::MoveFocusedCell", { "direction": "right", "unit": "edge" }],
+			"ctrl-home": ["tabular_data::MoveFocusedCell", { "direction": "up", "unit": "edge" }],
+			"ctrl-end": ["tabular_data::MoveFocusedCell", { "direction": "down", "unit": "edge" }],
+			"shift-up": ["tabular_data::ExtendSelection", { "direction": "up" }],
+			"shift-down": ["tabular_data::ExtendSelection", { "direction": "down" }],
+			"shift-left": ["tabular_data::ExtendSelection", { "direction": "left" }],
+			"shift-right": ["tabular_data::ExtendSelection", { "direction": "right" }],
+			"shift-pageup": ["tabular_data::ExtendSelection", { "direction": "up", "unit": "page" }],
+			"shift-pagedown": ["tabular_data::ExtendSelection", { "direction": "down", "unit": "page" }],
+			"shift-home": ["tabular_data::ExtendSelection", { "direction": "left", "unit": "edge" }],
+			"shift-end": ["tabular_data::ExtendSelection", { "direction": "right", "unit": "edge" }],
+			"ctrl-shift-up": ["tabular_data::ExtendSelection", { "direction": "up", "unit": "edge" }],
+			"ctrl-shift-down": ["tabular_data::ExtendSelection", { "direction": "down", "unit": "edge" }],
+			"ctrl-shift-left": ["tabular_data::ExtendSelection", { "direction": "left", "unit": "edge" }],
+			"ctrl-shift-right": ["tabular_data::ExtendSelection", { "direction": "right", "unit": "edge" }],
+			"ctrl-shift-home": ["tabular_data::ExtendSelection", { "direction": "up", "unit": "edge" }],
+			"ctrl-shift-end": ["tabular_data::ExtendSelection", { "direction": "down", "unit": "edge" }],
+			"escape": "tabular_data::ClearSelection",
 		},
-	}
+	},
 ]

@@ -157,12 +157,13 @@ impl NodeRuntimeTrait for BunRuntime {
         args: &[&str],
     ) -> Result<NpmCommand> {
         // Preserve npm's flags and output contract; Bun only bootstraps and runs the npm CLI.
+        let directory = crate::npm_command_directory(prefix_dir, &self.scratch_dir).await?;
         let mut command_args = ["x", "--bun", "--package", NPM_PACKAGE, "npm"]
             .map(String::from)
             .to_vec();
         command_args.extend(build_npm_command_args(
             None,
-            prefix_dir,
+            Some(&directory),
             &self.scratch_dir.join("npm-cache"),
             None,
             None,
@@ -171,6 +172,7 @@ impl NodeRuntimeTrait for BunRuntime {
             args,
         ));
         Ok(NpmCommand {
+            current_dir: directory,
             path: self.bun.clone(),
             args: command_args,
             env: bun_npm_environment(&self.node, proxy),
@@ -194,7 +196,11 @@ mod tests {
     #[test]
     fn direct_launch_preserves_shell_path_and_selects_adapter_for_children() -> Result<()> {
         smol::block_on(async {
-            let runtime = NodeRuntime::unavailable();
+            let runtime = NodeRuntime::new(
+                std::sync::Arc::new(http_client::BlockedHttpClient),
+                None,
+                watch::channel(None).1,
+            );
             let node = PathBuf::from("adapter/node");
             let original = env::join_paths(["old-node", "shell-tools"])?
                 .into_string()
@@ -207,7 +213,7 @@ mod tests {
                 .configure_server_env(&node, &mut environment)
                 .await?;
             assert_eq!(environment["PATH"], original);
-            runtime.0.lock().await.instance = Some(Box::new(BunRuntime {
+            runtime.state.lock().await.instance = Some(Box::new(BunRuntime {
                 bun: PathBuf::from("bun"),
                 node: node.clone(),
                 scratch_dir: PathBuf::from("runtime"),

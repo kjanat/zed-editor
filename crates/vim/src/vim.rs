@@ -75,10 +75,6 @@ struct Number(usize);
 
 #[derive(Clone, Deserialize, JsonSchema, PartialEq, Action)]
 #[action(namespace = vim)]
-struct SelectRegister(String);
-
-#[derive(Clone, Deserialize, JsonSchema, PartialEq, Action)]
-#[action(namespace = vim)]
 #[serde(deny_unknown_fields)]
 struct PushObject {
     around: bool,
@@ -188,8 +184,6 @@ actions!(
         Tab,
         /// Inserts a newline.
         Enter,
-        /// Selects inner text object.
-        InnerObject,
         /// Maximizes the current pane.
         MaximizePane,
         /// Resets all pane sizes to default.
@@ -996,6 +990,9 @@ impl Vim {
                     }
                     _ => {
                         vim.update_editor(cx, |_, editor, cx| editor.paste(&Paste, window, cx));
+                        if vim.mode == Mode::HelixSelect {
+                            vim.switch_mode(Mode::HelixNormal, true, window, cx);
+                        }
                     }
                 },
             );
@@ -1069,9 +1066,12 @@ impl Vim {
     }
 
     pub fn pane(&self, window: &Window, cx: &Context<Self>) -> Option<Entity<Pane>> {
-        let pane = self
-            .workspace(window, cx)
-            .map(|workspace| workspace.read(cx).focused_pane(window, cx))?;
+        let workspace = self.workspace(window, cx)?;
+        Self::pane_with_focus(workspace.read(cx), window, cx)
+    }
+
+    fn pane_with_focus(workspace: &Workspace, window: &Window, cx: &App) -> Option<Entity<Pane>> {
+        let pane = workspace.focused_pane(window, cx);
         // `focused_pane` falls back to the center pane when a dock panel
         // without its own pane (e.g. the Agent panel) has focus. Guard
         // against that so vim search/match commands don't steal focus.
