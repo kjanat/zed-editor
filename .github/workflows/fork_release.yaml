@@ -68,16 +68,7 @@ jobs:
                 name: tag, draft: true, prerelease: !/^v[0-9]/.test(tag), generate_release_notes: true,
               })).data;
             }
-            const assetParams = { ...context.repo, release_id: release.id };
-            const assets = await github.paginate(github.rest.repos.listReleaseAssets, { ...assetParams, per_page: 100 });
-            for (const asset of assets.filter(asset => asset.name === 'notes.json')) {
-              await github.rest.repos.deleteReleaseAsset({ ...context.repo, asset_id: asset.id });
-            }
-            const data = Buffer.from(JSON.stringify({ title: release.name || release.tag_name, release_notes: release.body ?? '' }));
-            await github.rest.repos.uploadReleaseAsset({
-              ...assetParams, name: 'notes.json', label: 'Release notes (JSON)', data,
-              headers: { 'content-type': 'application/json', 'content-length': data.length },
-            });
+            if (!release.draft || release.id !== 479852021) throw new Error("Expected the existing v3.0.0 draft");
 
   bundle_linux:
     name: Bundle for Linux
@@ -230,7 +221,7 @@ jobs:
     needs: create_draft_release
     strategy:
       fail-fast: false
-      matrix: { include: [{ arch: x86_64, runner: windows-2025-vs2026 }, { arch: aarch64, runner: windows-11-vs2026-arm }] }
+      matrix: { include: [{ arch: aarch64, runner: windows-11-vs2026-arm }] }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     cancel-timeout-minutes: 1
@@ -270,7 +261,7 @@ jobs:
       - name: Upload to the draft release
         if: *PushOrUpload
         env: { GH_TOKEN: *TOKEN, arch: "${{ matrix.arch }}", tag: *TAG }
-        run: gh release upload "${tag}" --clobber
+        run: gh release upload "${tag}"
           "target/Zed-${arch}.exe#Zed for Windows (${arch}, installer)"
           "target/zed-remote-server-windows-${arch}.zip#Zed remote server for Windows (${arch})"
           "target/zed-windows-${arch}.dbg.zip#Debug symbols for Windows (${arch}, PDB)"
@@ -315,7 +306,7 @@ jobs:
       - name: Upload to the draft release
         if: *PushOrUpload
         env: { GH_TOKEN: *TOKEN, tag: *TAG }
-        run: gh release upload "${tag}" --clobber "zed-remote-server-freebsd-x86_64.gz#Zed remote server for FreeBSD (x86_64)"
+        run: gh release upload "${tag}" "zed-remote-server-freebsd-x86_64.gz#Zed remote server for FreeBSD (x86_64)"
 
   bwrap_linux:
     name: Build static bubblewrap for Linux
