@@ -18,9 +18,10 @@ pub async fn run_database_migrations(
 
     let mut connection = sqlx::AnyConnection::connect(database_options.get_url()).await?;
 
-    connection.ensure_migrations_table().await?;
+    const MIGRATIONS_TABLE: &str = "_sqlx_migrations";
+    connection.ensure_migrations_table(MIGRATIONS_TABLE).await?;
     let applied_migrations: HashMap<_, _> = connection
-        .list_applied_migrations()
+        .list_applied_migrations(MIGRATIONS_TABLE)
         .await?
         .into_iter()
         .map(|migration| (migration.version, migration))
@@ -37,7 +38,7 @@ pub async fn run_database_migrations(
                 );
             }
             None => {
-                let elapsed = connection.apply(&migration).await?;
+                let elapsed = connection.apply(MIGRATIONS_TABLE, &migration).await?;
                 new_migrations.push((migration, elapsed));
             }
         }

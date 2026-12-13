@@ -2,6 +2,7 @@ use crate::db::ExtensionId;
 use cloud_api_types::ExtensionProvides;
 use collections::BTreeSet;
 use sea_orm::entity::prelude::*;
+use sea_orm::sea_query::ExprTrait;
 use time::PrimitiveDateTime;
 
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]

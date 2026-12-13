@@ -34,13 +34,7 @@ impl TestDb {
                 env!("CARGO_MANIFEST_DIR"),
                 "/migrations.sqlite/20221109000000_test_schema.sql"
             ));
-            db.pool
-                .execute(sea_orm::Statement::from_string(
-                    db.pool.get_database_backend(),
-                    sql,
-                ))
-                .await
-                .unwrap();
+            db.pool.execute_unprepared(sql).await.unwrap();
             db.initialize_notification_kinds().await.unwrap();
             db
         });
@@ -129,13 +123,7 @@ impl Drop for TestDb {
                             pg_stat_activity.datname = current_database() AND
                             pid <> pg_backend_pid();
                     ";
-                db.pool
-                    .execute(sea_orm::Statement::from_string(
-                        db.pool.get_database_backend(),
-                        query,
-                    ))
-                    .await
-                    .log_err();
+                db.pool.execute_unprepared(query).await.log_err();
                 sqlx::Postgres::drop_database(db.options.get_url())
                     .await
                     .log_err();

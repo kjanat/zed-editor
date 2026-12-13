@@ -18,7 +18,7 @@ use sea_orm::{
     FromQueryResult, IntoActiveModel, IsolationLevel, JoinType, QueryOrder, QuerySelect, Statement,
     TransactionTrait,
     entity::prelude::*,
-    sea_query::{Alias, Expr, OnConflict},
+    sea_query::{Alias, Expr, ExprTrait, OnConflict},
 };
 use semver::Version;
 use serde::{Deserialize, Serialize};

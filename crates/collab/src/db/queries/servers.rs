@@ -92,7 +92,6 @@ impl Database {
 
     pub async fn clear_old_worktree_entries(&self, server_id: ServerId) -> Result<()> {
         self.transaction(|tx| async move {
-            use sea_orm::Statement;
             use sea_orm::sea_query::{Expr, Query};
 
             loop {
@@ -100,11 +99,9 @@ impl Database {
                     .from_table(worktree_entry::Entity)
                     .and_where(
                         Expr::tuple([
-                            Expr::col((worktree_entry::Entity, worktree_entry::Column::ProjectId))
-                                .into(),
-                            Expr::col((worktree_entry::Entity, worktree_entry::Column::WorktreeId))
-                                .into(),
-                            Expr::col((worktree_entry::Entity, worktree_entry::Column::Id)).into(),
+                            Expr::col((worktree_entry::Entity, worktree_entry::Column::ProjectId)),
+                            Expr::col((worktree_entry::Entity, worktree_entry::Column::WorktreeId)),
+                            Expr::col((worktree_entry::Entity, worktree_entry::Column::Id)),
                         ])
                         .in_subquery(
                             Query::select()
@@ -128,15 +125,7 @@ impl Database {
                     )
                     .to_owned();
 
-                let statement = Statement::from_sql_and_values(
-                    tx.get_database_backend(),
-                    delete_query
-                        .to_string(sea_orm::sea_query::PostgresQueryBuilder)
-                        .as_str(),
-                    vec![],
-                );
-
-                let result = tx.execute(statement).await?;
+                let result = tx.execute(&delete_query).await?;
                 if result.rows_affected() == 0 {
                     break;
                 }
@@ -149,8 +138,7 @@ impl Database {
                         Expr::tuple([Expr::col((
                             project_repository_statuses::Entity,
                             project_repository_statuses::Column::ProjectId,
-                        ))
-                        .into()])
+                        ))])
                         .in_subquery(
                             Query::select()
                                 .columns([(
@@ -172,15 +160,7 @@ impl Database {
                     )
                     .to_owned();
 
-                let statement = Statement::from_sql_and_values(
-                    tx.get_database_backend(),
-                    delete_query
-                        .to_string(sea_orm::sea_query::PostgresQueryBuilder)
-                        .as_str(),
-                    vec![],
-                );
-
-                let result = tx.execute(statement).await?;
+                let result = tx.execute(&delete_query).await?;
                 if result.rows_affected() == 0 {
                     break;
                 }

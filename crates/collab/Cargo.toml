@@ -60,12 +60,13 @@ sea-orm                    = { workspace = true, features = [
   "macros",
   "runtime-tokio-rustls",
   "sqlx-postgres",
+  "stream",
   "with-chrono",
   "with-json",
   "with-time",
   "with-uuid"
 ] }
-sea-orm-macros             = "=1.1.10"
+sea-orm-macros             = "=2.0.4"
 semver.workspace           = true
 serde.workspace            = true
 serde_json.workspace       = true
