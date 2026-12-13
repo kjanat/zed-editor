@@ -13,7 +13,7 @@ on:
         options:     [patch, minor, major]
         default:     patch
       upload:
-        description: Upload onto the tag's release; off tests only whether the builds work
+        description: Upload to the release. Turn off to save the builds as workflow artifacts instead.
         type:        boolean
         default:     true
       tag:     { description: Release tag (overrides bump),             type: string,  required: false }
@@ -157,10 +157,19 @@ jobs:
         if: *PushOrUpload
         uses: &attest actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: |
+          subject-path: &LinuxAssets |
             target/release/zed-linux-${{ matrix.arch }}.tar.gz
             target/zed-remote-server-linux-${{ matrix.arch }}.gz
             target/zed-linux-${{ matrix.arch }}.dbg.tar.gz
+      - name: Save dry-run assets
+        if: &DryRun github.event_name == 'workflow_dispatch' && !inputs.upload
+        uses: &uploadArtifact actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zed-linux-${{ matrix.arch }}
+          path: *LinuxAssets
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
       - &DiskUsage
         name: Show disk usage
         if: always()
@@ -211,10 +220,19 @@ jobs:
         if: *PushOrUpload
         uses: *attest
         with:
-          subject-path: |
+          subject-path: &MacAssets |
             target/${{ matrix.target }}/release/Zed-${{ matrix.arch }}.dmg
             target/zed-remote-server-macos-${{ matrix.arch }}.gz
             target/zed-macos-${{ matrix.arch }}.dwarf.tar.gz
+      - name: Save dry-run assets
+        if: *DryRun
+        uses: *uploadArtifact
+        with:
+          name: zed-macos-${{ matrix.arch }}
+          path: *MacAssets
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
       - *DiskUsage
       - name: Upload to the draft release
         if: *PushOrUpload
@@ -259,10 +277,19 @@ jobs:
         if: *PushOrUpload
         uses: *attest
         with:
-          subject-path: |
+          subject-path: &WindowsAssets |
             target/Zed-${{ matrix.arch }}.exe
             target/zed-remote-server-windows-${{ matrix.arch }}.zip
             target/zed-windows-${{ matrix.arch }}.dbg.zip
+      - name: Save dry-run assets
+        if: *DryRun
+        uses: *uploadArtifact
+        with:
+          name: zed-windows-${{ matrix.arch }}
+          path: *WindowsAssets
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
       - name: Show disk usage
         if: always()
         shell: pwsh
@@ -311,7 +338,16 @@ jobs:
       - name: Attest build provenance
         if: *PushOrUpload
         uses: *attest
-        with: { subject-path: zed-remote-server-freebsd-x86_64.gz }
+        with: { subject-path: &FreeBSDAsset zed-remote-server-freebsd-x86_64.gz }
+      - name: Save dry-run assets
+        if: *DryRun
+        uses: *uploadArtifact
+        with:
+          name: zed-remote-server-freebsd-x86_64
+          path: *FreeBSDAsset
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
       - name: Upload to the draft release
         if: *PushOrUpload
         env: { GH_TOKEN: *TOKEN, tag: *TAG }
@@ -341,7 +377,16 @@ jobs:
       - name: Attest build provenance
         if: *PushOrUpload
         uses: *attest
-        with: { subject-path: "bwrap-linux-${{ matrix.arch }}.gz" }
+        with: { subject-path: &BwrapAsset "bwrap-linux-${{ matrix.arch }}.gz" }
+      - name: Save dry-run assets
+        if: *DryRun
+        uses: *uploadArtifact
+        with:
+          name: bwrap-linux-${{ matrix.arch }}
+          path: *BwrapAsset
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
       - name: Upload to the draft release
         if: *PushOrUpload
         env: { GH_TOKEN: *TOKEN, tag: *TAG, arch: "${{ matrix.arch }}" }
@@ -349,7 +394,7 @@ jobs:
 
   pacman_repo:
     name: Build the pacman packages and repository
-    if: github.repository == 'kjanat/zed-editor' && !failure() && !cancelled() && startsWith(needs.create_draft_release.outputs.tag, 'v') && (github.event_name == 'push' || inputs.pacman) && (github.event_name == 'push' || inputs.upload)
+    if: github.repository == 'kjanat/zed-editor' && !failure() && !cancelled() && startsWith(needs.create_draft_release.outputs.tag, 'v') && (github.event_name == 'push' || (inputs.pacman && (inputs.linux || inputs.upload)))
     needs: [create_draft_release, bundle_linux]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -362,8 +407,13 @@ jobs:
       - uses: *mise
       - name: Install Arch packaging tools
         run: mise bootstrap packages apply --update --yes
-      - name: Download the Linux tarballs
-        run: gh release download "${tag}" --pattern zed-linux-x86_64.tar.gz --pattern zed-linux-aarch64.tar.gz
+      - name: Download the Linux tarballs from the release
+        if: *PushOrUpload
+        run: gh release download "${tag}" --dir release --pattern zed-linux-x86_64.tar.gz --pattern zed-linux-aarch64.tar.gz
+      - name: Download the Linux builds from this dry run
+        if: *DryRun
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: zed-linux-*, merge-multiple: true }
       - name: Build the packages
         run: |
           version="${tag#v}"
@@ -372,7 +422,7 @@ jobs:
             mkdir -p "${build}"
             sed "s/@VERSION@/${version}/" script/pacman/PKGBUILD.in > "${build}/PKGBUILD"
             cp script/pacman/zed.sh "${build}/"
-            cp "zed-linux-${arch}.tar.gz" "${build}/"
+            cp "release/zed-linux-${arch}.tar.gz" "${build}/"
             cat > "${build}/makepkg.conf" <<EOF
           if [ -f /etc/makepkg.conf ]; then source /etc/makepkg.conf; fi
           CARCH="${arch}"
@@ -395,12 +445,21 @@ jobs:
         if: *PushOrUpload
         uses: *attest
         with:
-          subject-path: |
+          subject-path: &PacmanAssets |
             zed-kjanat-*.pkg.tar.zst
             zed-kjanat.db
             zed-kjanat.files
             zed-kjanat-aarch64.db
             zed-kjanat-aarch64.files
+      - name: Save dry-run assets
+        if: *DryRun
+        uses: *uploadArtifact
+        with:
+          name: zed-pacman
+          path: *PacmanAssets
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
       - name: Upload to the draft release
         if: *PushOrUpload
         run: gh release upload "${tag}" --clobber
