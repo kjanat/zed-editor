@@ -11,9 +11,4 @@ notes="$2"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 "${script_dir}/linkify.py" "${notes}"
-gh release edit "${tag}" --notes-file "${notes}"
-
-asset_dir="$(mktemp -d)"
-trap 'rm -r "${asset_dir}"' EXIT
-gh release view "${tag}" --json name,body --jq '{title: .name, release_notes: .body}' >"${asset_dir}/notes.json"
-gh release upload "${tag}" --clobber "${asset_dir}/notes.json#Release notes (JSON)"
+python3 "${script_dir}/downloads.py" "${tag}" "${notes}"

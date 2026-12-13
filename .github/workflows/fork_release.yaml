@@ -100,29 +100,17 @@ jobs:
             }
             core.setOutput('tag', tag);
             if (!push && String(inputs.upload) !== 'true') return;
-            let release;
             try {
-              ({ data: release } = await github.rest.repos.getReleaseByTag({ ...context.repo, tag }));
+              await github.rest.repos.getReleaseByTag({ ...context.repo, tag });
             } catch (error) {
               if (error.status !== 404) throw error;
-              release = (await github.paginate(github.rest.repos.listReleases, { ...context.repo, per_page: 100 }))
+              const release = (await github.paginate(github.rest.repos.listReleases, { ...context.repo, per_page: 100 }))
                 .find(candidate => candidate.draft && candidate.tag_name === tag);
-              release ??= (await github.rest.repos.createRelease({
+              if (!release) await github.rest.repos.createRelease({
                 ...context.repo, tag_name: tag, target_commitish: context.sha,
                 name: tag, draft: true, prerelease: !/^v[0-9]/.test(tag), generate_release_notes: true,
-              })).data;
+              });
             }
-            const assetParams = { ...context.repo, release_id: release.id };
-            const assets = await github.paginate(github.rest.repos.listReleaseAssets, { ...assetParams, per_page: 100 });
-            if (!full && assets.some(asset => asset.name === 'notes.json')) return;
-            for (const asset of assets.filter(asset => asset.name === 'notes.json')) {
-              await github.rest.repos.deleteReleaseAsset({ ...context.repo, asset_id: asset.id });
-            }
-            const data = Buffer.from(JSON.stringify({ title: release.name || release.tag_name, release_notes: release.body ?? '' }));
-            await github.rest.repos.uploadReleaseAsset({
-              ...assetParams, name: 'notes.json', label: 'Release notes (JSON)', data,
-              headers: { 'content-type': 'application/json', 'content-length': data.length },
-            });
 
   bundle_linux:
     name: Bundle for Linux
@@ -190,7 +178,7 @@ jobs:
         run: mise run bundle-linux
       - name: Collect the debug symbols
         env: { arch: "${{ matrix.arch }}" }
-        run: tar -czf "target/zed-linux-${arch}.dbg.tar.gz"
+        run: tar -czf "target/zed.symbols-linux-${arch}.dbg.tar.gz"
           -C "${PWD}/target/${arch}-unknown-linux-gnu/release" zed.dbg
           -C "${PWD}/target/${arch}-unknown-linux-musl/release" remote_server.dbg
       - name: Upload the debug symbols to Sentry
@@ -206,7 +194,7 @@ jobs:
           subject-path: &LinuxAssets |
             target/release/zed-linux-${{ matrix.arch }}.tar.gz
             target/zed-remote-server-linux-${{ matrix.arch }}.gz
-            target/zed-linux-${{ matrix.arch }}.dbg.tar.gz
+            target/zed.symbols-linux-${{ matrix.arch }}.dbg.tar.gz
       - name: Save dry-run assets
         if: &DryRun github.event_name == 'workflow_dispatch' && !inputs.upload
         uses: &uploadArtifact actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -230,7 +218,7 @@ jobs:
         run: gh release upload "${tag}" --clobber="${CLOBBER}"
           "target/release/zed-linux-${arch}.tar.gz#Zed for Linux (${arch}, tar.gz)"
           "target/zed-remote-server-linux-${arch}.gz#Zed remote server for Linux (${arch})"
-          "target/zed-linux-${arch}.dbg.tar.gz#Debug symbols for Linux (${arch}, DWARF)"
+          "target/zed.symbols-linux-${arch}.dbg.tar.gz#Debug symbols for Linux (${arch}, DWARF)"
 
   bundle_mac:
     name: Bundle for macOS
@@ -257,7 +245,7 @@ jobs:
         run: mise run bundle-mac "${target}"
       - name: Collect the debug symbols
         env: { target: "${{ matrix.arch }}-apple-darwin", arch: "${{ matrix.arch }}" }
-        run: tar -czf "target/zed-macos-${arch}.dwarf.tar.gz" -C "target/${target}/release" zed.dwarf remote_server.dwarf
+        run: tar -czf "target/zed.symbols-macos-${arch}.dwarf.tar.gz" -C "target/${target}/release" zed.dwarf remote_server.dwarf
       - name: Upload the debug symbols to Sentry
         if: *PushOrUpload
         env: { SENTRY_AUTH_TOKEN: *SENTRY_TOKEN, target: "${{ matrix.arch }}-apple-darwin" }
@@ -271,7 +259,7 @@ jobs:
           subject-path: &MacAssets |
             target/${{ matrix.arch }}-apple-darwin/release/Zed-${{ matrix.arch }}.dmg
             target/zed-remote-server-macos-${{ matrix.arch }}.gz
-            target/zed-macos-${{ matrix.arch }}.dwarf.tar.gz
+            target/zed.symbols-macos-${{ matrix.arch }}.dwarf.tar.gz
       - name: Save dry-run assets
         if: *DryRun
         uses: *uploadArtifact
@@ -288,7 +276,7 @@ jobs:
         run: gh release upload "${tag}" --clobber="${CLOBBER}"
           "target/${target}/release/Zed-${arch}.dmg#Zed for macOS (${arch}, DMG)"
           "target/zed-remote-server-macos-${arch}.gz#Zed remote server for macOS (${arch})"
-          "target/zed-macos-${arch}.dwarf.tar.gz#Debug symbols for macOS (${arch}, DWARF)"
+          "target/zed.symbols-macos-${arch}.dwarf.tar.gz#Debug symbols for macOS (${arch}, DWARF)"
 
   bundle_windows:
     name: Bundle for Windows
@@ -317,7 +305,7 @@ jobs:
         env: { arch: "${{ matrix.arch }}" }
         run: archives=(target/"${arch}"-pc-windows-msvc/release/zed-*.dbg.zip);
           [[ ${#archives[@]} -eq 1 && -f "${archives[0]}" ]];
-          mv "${archives[0]}" "target/zed-windows-${arch}.dbg.zip"
+          mv "${archives[0]}" "target/zed.symbols-windows-${arch}.dbg.zip"
       - name: Upload the debug symbols to Sentry
         if: *PushOrUpload
         env: { SENTRY_AUTH_TOKEN: *SENTRY_TOKEN, arch: "${{ matrix.arch }}" }
@@ -333,7 +321,7 @@ jobs:
           subject-path: &WindowsAssets |
             target/Zed-${{ matrix.arch }}.exe
             target/zed-remote-server-windows-${{ matrix.arch }}.zip
-            target/zed-windows-${{ matrix.arch }}.dbg.zip
+            target/zed.symbols-windows-${{ matrix.arch }}.dbg.zip
       - name: Save dry-run assets
         if: *DryRun
         uses: *uploadArtifact
@@ -353,7 +341,7 @@ jobs:
         run: gh release upload "${tag}" --clobber="${CLOBBER}"
           "target/Zed-${arch}.exe#Zed for Windows (${arch}, installer)"
           "target/zed-remote-server-windows-${arch}.zip#Zed remote server for Windows (${arch})"
-          "target/zed-windows-${arch}.dbg.zip#Debug symbols for Windows (${arch}, PDB)"
+          "target/zed.symbols-windows-${arch}.dbg.zip#Debug symbols for Windows (${arch}, PDB)"
 
   remote_server_freebsd:
     name: Build the FreeBSD remote server
@@ -427,11 +415,11 @@ jobs:
         run: nix build nixpkgs#pkgsStatic.bubblewrap -L;
           cp result/bin/bwrap "bwrap-linux-${arch}";
           chmod 755 "bwrap-linux-${arch}";
-          gzip -f --stdout --best "bwrap-linux-${arch}" > "bwrap-linux-${arch}.gz"
+          gzip -f --stdout --best "bwrap-linux-${arch}" > "zed.tools-bwrap-linux-${arch}.gz"
       - name: Attest build provenance
         if: *PushOrUpload
         uses: *attest
-        with: { subject-path: &BwrapAsset "bwrap-linux-${{ matrix.arch }}.gz" }
+        with: { subject-path: &BwrapAsset "zed.tools-bwrap-linux-${{ matrix.arch }}.gz" }
       - name: Save dry-run assets
         if: *DryRun
         uses: *uploadArtifact
@@ -444,7 +432,7 @@ jobs:
       - name: Upload to the draft release
         if: *PushOrUpload
         env: { CLOBBER: *clobber, GH_TOKEN: *TOKEN, tag: *TAG, arch: "${{ matrix.arch }}" }
-        run: gh release upload "${tag}" --clobber="${CLOBBER}" "bwrap-linux-${arch}.gz#Static bubblewrap (${arch})"
+        run: gh release upload "${tag}" --clobber="${CLOBBER}" "zed.tools-bwrap-linux-${arch}.gz#Static bubblewrap (${arch})"
 
   pacman_repo:
     name: Build the pacman packages and repository
@@ -526,10 +514,23 @@ jobs:
           "${repo}.db#Pacman repo database (${arch})"
           "${repo}.files#Pacman repo file list (${arch})"
 
+  downloads:
+    name: Organize release downloads
+    if: github.repository == 'kjanat/zed-editor' && !failure() && !cancelled() && (github.event_name == 'push' || inputs.upload)
+    needs: [create_draft_release, bundle_linux, bundle_mac, bundle_windows, remote_server_freebsd, bwrap_linux, pacman_repo]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - *checkout
+      - name: Update the download table and in-app release notes
+        env: { GH_REPO: *REPO, GH_TOKEN: *TOKEN, tag: *TAG }
+        run: python3 script/release-notes/downloads.py "${tag}"
+
   publish:
     name: Publish the release
     if: github.repository == 'kjanat/zed-editor' && needs.create_draft_release.outputs.full == 'true' && (github.event_name == 'push' || inputs.upload)
-    needs: [create_draft_release, bundle_linux, bundle_mac, bundle_windows, remote_server_freebsd, bwrap_linux, pacman_repo]
+    needs: [create_draft_release, downloads]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     cancel-timeout-minutes: 1
