@@ -5458,6 +5458,61 @@ fn installed_version(
 }
 
 #[gpui::test]
+async fn test_case_alias_cannot_replace_or_remove_an_extension(cx: &mut TestAppContext) {
+    use crate::extension_transaction::{ExtensionPublisher, PreparedExtension};
+
+    for (directory, name) in [
+        ("sources", "Foo"),
+        ("sources", "Foo.toml"),
+        ("installed", "Foo"),
+    ] {
+        let fs = FakeFs::new(cx.executor());
+        fs.set_case_sensitive(false);
+        let root = Path::new("/extensions");
+        let entry = root.join(directory).join(name);
+        fs.insert_tree(
+            root,
+            json!({ (directory): { (name): "original" }, "index.json": "cached" }),
+        )
+        .await;
+        let publisher = ExtensionPublisher::new(
+            fs.clone(),
+            root.join("staging"),
+            root.join("sources"),
+            root.join("index.json"),
+            root.join("installed"),
+            cx.executor(),
+        );
+        publisher
+            .check_git_install_paths("Foo")
+            .await
+            .expect("exact ID");
+        let error = publisher
+            .check_git_install_paths("foo")
+            .await
+            .expect_err("case alias");
+        assert!(error.to_string().contains("collides"), "{error:#}");
+        let error = publisher
+            .publish("foo", PreparedExtension::Remove)
+            .await
+            .expect_err("alias removal");
+        assert!(error.to_string().contains("collides"), "{error:#}");
+        assert_eq!(fs.load(&entry).await.expect("original entry"), "original");
+        assert_eq!(
+            fs.load(&root.join("index.json"))
+                .await
+                .expect("original index"),
+            "cached"
+        );
+        fs.set_case_sensitive(true);
+        publisher
+            .check_git_install_paths("foo")
+            .await
+            .expect("distinct ID");
+    }
+}
+
+#[gpui::test]
 async fn test_git_source_namespace_collisions_preserve_existing_install(cx: &mut TestAppContext) {
     for (existing_id, colliding_id) in [("foo", "foo.toml"), ("foo.toml", "foo")] {
         let (_tree, extensions_dir, store, _debounce) = git_extension_store(cx).await;

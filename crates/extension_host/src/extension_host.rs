@@ -500,6 +500,7 @@ async fn build_git_source(
     checkout_commit: Option<&str>,
 ) -> Result<PathBuf> {
     publisher.recover().await?;
+    publisher.check_git_install_paths(extension_id).await?;
     let prepared = prepare_git_source(
         executor,
         fs.clone(),
@@ -2391,6 +2392,7 @@ impl ExtensionStore {
             .unwrap_or_default();
         cx.background_spawn(async move {
             validate_git_install(&extension_id, &source)?;
+            publisher.check_git_install_paths(&extension_id).await?;
             let checkout_commit = if !auto_update
                 && indexed_source.as_ref().is_none_or(|installed| installed.matches(&source))
             {
