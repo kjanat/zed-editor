@@ -1,6 +1,5 @@
 use crate::api::CloudflareIpCountryHeader;
 use crate::{AppState, Error, Result};
-use anyhow::anyhow;
 use axum::{
     Extension, Router, TypedHeader,
     body::Bytes,
@@ -72,37 +71,38 @@ pub async fn post_events(
         ))?;
     };
 
-    let checksum_matched = checksum == expected;
+    if checksum != expected {
+        return Err(Error::http(
+            StatusCode::BAD_REQUEST,
+            "invalid event checksum".into(),
+        ));
+    }
 
-    let request_body: telemetry_events::EventRequestBody =
-        serde_json::from_slice(&body).map_err(|err| {
-            log::error!("can't parse event json: {err}");
-            Error::Internal(anyhow!(err))
-        })?;
+    let request_body: EventRequestBody = serde_json::from_slice(&body)
+        .map_err(|_| Error::http(StatusCode::BAD_REQUEST, "invalid event JSON".into()))?;
 
     let Some(last_event) = request_body.events.last() else {
         return Err(Error::http(StatusCode::BAD_REQUEST, "no events".into()))?;
     };
     let country_code = country_code_header.map(|h| h.to_string());
 
-    let first_event_at = chrono::Utc::now()
-        - chrono::Duration::milliseconds(last_event.milliseconds_since_first_event);
+    let now = chrono::Utc::now();
+    let first_event_at = Duration::try_milliseconds(last_event.milliseconds_since_first_event)
+        .and_then(|elapsed| now.checked_sub_signed(elapsed))
+        .ok_or_else(|| Error::http(StatusCode::BAD_REQUEST, "invalid event timestamp".into()))?;
 
     if let Some(kinesis_client) = app.kinesis_client.clone()
         && let Some(stream) = app.config.kinesis_stream.clone()
     {
         let mut request = kinesis_client.put_records().stream_name(stream);
         let mut has_records = false;
-        for row in for_snowflake(
-            request_body.clone(),
-            first_event_at,
-            country_code.clone(),
-            checksum_matched,
-        ) {
+        let partition_key = request_body.system_id.clone().unwrap_or_default();
+        for row in for_snowflake(request_body, first_event_at, country_code) {
+            let row = row?;
             if let Some(data) = serde_json::to_vec(&row).log_err() {
                 request = request.records(
                     aws_sdk_kinesis::types::PutRecordsRequestEntry::builder()
-                        .partition_key(request_body.system_id.clone().unwrap_or_default())
+                        .partition_key(&partition_key)
                         .data(data.into())
                         .build()
                         .unwrap(),
@@ -132,11 +132,13 @@ fn for_snowflake(
     body: EventRequestBody,
     first_event_at: chrono::DateTime<chrono::Utc>,
     country_code: Option<String>,
-    checksum_matched: bool,
-) -> impl Iterator<Item = SnowflakeRow> {
+) -> impl Iterator<Item = Result<SnowflakeRow>> {
     body.events.into_iter().map(move |event| {
-        let timestamp =
-            first_event_at + Duration::milliseconds(event.milliseconds_since_first_event);
+        let timestamp = Duration::try_milliseconds(event.milliseconds_since_first_event)
+            .and_then(|elapsed| first_event_at.checked_add_signed(elapsed))
+            .ok_or_else(|| {
+                Error::http(StatusCode::BAD_REQUEST, "invalid event timestamp".into())
+            })?;
         let (event_type, mut event_properties) = match &event.event {
             Event::Flexible(e) => (
                 e.event_type.clone(),
@@ -160,7 +162,7 @@ fn for_snowflake(
                 body.release_channel.clone().into(),
             );
             map.insert("signed_in".to_string(), event.signed_in.into());
-            map.insert("checksum_matched".to_string(), checksum_matched.into());
+            map.insert("checksum_matched".to_string(), true.into());
             if let Some(country_code) = country_code.as_ref() {
                 map.insert("country".to_string(), country_code.clone().into());
             }
@@ -175,7 +177,7 @@ fn for_snowflake(
             })
         });
 
-        SnowflakeRow {
+        Ok(SnowflakeRow {
             time: timestamp,
             user_id: body.metrics_id.clone(),
             device_id: body.system_id.clone(),
@@ -183,7 +185,7 @@ fn for_snowflake(
             event_properties,
             user_properties,
             insert_id: Some(Uuid::new_v4().to_string()),
-        }
+        })
     })
 }
 

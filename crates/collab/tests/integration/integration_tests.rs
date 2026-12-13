@@ -61,6 +61,61 @@ fn init_logger() {
     zlog::init_test();
 }
 
+#[gpui::test]
+async fn test_telemetry_validates_checksum_and_event_body(executor: BackgroundExecutor) {
+    use axum::{
+        Extension,
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use collab::api::events;
+    use tower::ServiceExt as _;
+
+    let server = TestServer::start(executor).await;
+    let mut app = TestServer::build_app_state(
+        &server.test_db,
+        &server.test_livekit_server,
+        server.app_state.executor.clone(),
+    )
+    .await;
+    Arc::get_mut(&mut app)
+        .unwrap()
+        .config
+        .zed_client_checksum_seed = Some("test".into());
+    let router = events::router().layer(Extension(app.clone()));
+    let payload = |elapsed: i64| {
+        json!({
+            "os_name": "Linux",
+            "app_version": "1.0.0",
+            "architecture": "x86_64",
+            "events": [{
+                "signed_in": false,
+                "milliseconds_since_first_event": elapsed,
+                "type": "Flexible",
+                "event_type": "start",
+                "event_properties": {}
+            }]
+        })
+        .to_string()
+    };
+    let valid = payload(0);
+    let invalid_time = payload(i64::MAX);
+    for (body, checksummed_body, expected) in [
+        (valid.as_str(), valid.as_str(), StatusCode::OK),
+        (&valid, "different body", StatusCode::BAD_REQUEST),
+        ("{", "{", StatusCode::BAD_REQUEST),
+        (&invalid_time, &invalid_time, StatusCode::BAD_REQUEST),
+    ] {
+        let checksum = events::calculate_json_checksum(app.clone(), &checksummed_body).unwrap();
+        let request = Request::post("/telemetry/events")
+            .header("x-zed-checksum", hex::encode(checksum))
+            .body(Body::from(body.to_owned()))
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), expected);
+    }
+}
+
 #[gpui::test(iterations = 10)]
 async fn test_database_failure_during_client_reconnection(
     executor: BackgroundExecutor,
