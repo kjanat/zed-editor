@@ -420,6 +420,26 @@ fn test_parking_panics() {
 }
 
 #[test]
+fn test_root_io_registration_does_not_starve_timers() {
+    TestScheduler::once(async |scheduler| {
+        scheduler.allow_parking();
+        let mut timer = std::pin::pin!(scheduler.timer(Duration::from_millis(1)));
+        let mut registration: Option<Waker> = None;
+        future::poll_fn(|cx| {
+            if let Some(previous) = &registration {
+                // A readiness source wakes the displaced waiter when its identity changes.
+                assert!(previous.will_wake(cx.waker()));
+            } else {
+                registration = Some(cx.waker().clone());
+                cx.waker().wake_by_ref();
+            }
+            timer.as_mut().poll(cx)
+        })
+        .await;
+    });
+}
+
+#[test]
 fn test_block_with_parking() {
     let config = TestSchedulerConfig {
         allow_parking: true,
