@@ -2,14 +2,18 @@
 ---
 name: Release
 run-name: >-
-  Release ${{ github.event_name == 'push' && github.ref_name || inputs.tag || format('{0} bump', inputs.bump) }}
-  ${{ inputs.linux && inputs.linux != 'none' && format('linux/{0}', inputs.linux) || '' }}
-  ${{ inputs.mac && inputs.mac != 'none' && format('mac/{0}', inputs.mac) || '' }}
-  ${{ inputs.windows && inputs.windows != 'none' && format('windows/{0}', inputs.windows) || '' }}
-  ${{ inputs.freebsd && 'freebsd' || '' }}
-  ${{ inputs.bwrap && inputs.bwrap != 'none' && format('bwrap/{0}', inputs.bwrap) || '' }}
-  ${{ inputs.pacman && inputs.pacman != 'none' && (inputs.pacman != 'match-linux' || inputs.linux != 'none') && format('pacman/{0}', inputs.pacman) || '' }}
-  ${{ github.event_name == 'workflow_dispatch' && !inputs.upload && '(dry run)' || '' }}
+  Release ${{ case(github.event_name == 'push', github.ref_name, format(
+    '{0}{1}{2}{3}{4}{5}{6}{7}',
+    case(inputs.tag != '', inputs.tag, format('{0} bump', inputs.bump)),
+    case(inputs.linux == 'none', '', format(' linux/{0}', inputs.linux)),
+    case(inputs.mac == 'none', '', format(' mac/{0}', inputs.mac)),
+    case(inputs.windows == 'none', '', format(' windows/{0}', inputs.windows)),
+    case(inputs.freebsd, ' freebsd', ''),
+    case(inputs.bwrap == 'none', '', format(' bwrap/{0}', inputs.bwrap)),
+    case(inputs.pacman == 'none', '', inputs.pacman != 'match-linux', format(' pacman/{0}', inputs.pacman),
+         inputs.linux != 'none', format(' pacman/{0}', inputs.linux), ''),
+    case(inputs.upload, '', ' (dry run)')
+  )) }}
 on:
   push: { tags: [v*] }
   # pretty-yaml-ignore
@@ -45,7 +49,7 @@ defaults: { run: { shell: "bash -euxo pipefail {0}" } }
 env: { MISE_ENV: github-actions, SENTRY_CLI: "npm:@sentry/cli@3.8.0" }
 jobs:
   create_draft_release:
-    name: Create the draft release for ${{ github.event_name == 'workflow_dispatch' && (inputs.tag || format('{0} bump', inputs.bump || 'patch')) || github.ref_name || '' }}
+    name: Resolve release tag and build targets
     if: github.repository == 'kjanat/zed-editor'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -128,7 +132,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: ${{ fromJSON(needs.create_draft_release.outputs.linux) }}
-    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    runs-on: ${{ case(matrix.arch == 'aarch64', 'ubuntu-26.04-arm', 'ubuntu-26.04') }}
     timeout-minutes: 180
     cancel-timeout-minutes: 1
     permissions: { contents: write, id-token: write, attestations: write }
@@ -294,7 +298,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: ${{ fromJSON(needs.create_draft_release.outputs.windows) }}
-    runs-on: ${{ matrix.arch == 'aarch64' && 'windows-11-vs2026-arm' || 'windows-2025-vs2026' }}
+    runs-on: ${{ case(matrix.arch == 'aarch64', 'windows-11-vs2026-arm', 'windows-2025-vs2026') }}
     timeout-minutes: 180
     cancel-timeout-minutes: 1
     permissions: { contents: write, id-token: write, attestations: write }
@@ -406,7 +410,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: ${{ fromJSON(needs.create_draft_release.outputs.bwrap) }}
-    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    runs-on: ${{ case(matrix.arch == 'aarch64', 'ubuntu-26.04-arm', 'ubuntu-26.04') }}
     timeout-minutes: 60
     cancel-timeout-minutes: 1
     permissions: { contents: write, id-token: write, attestations: write }
@@ -457,7 +461,7 @@ jobs:
       GH_TOKEN: *TOKEN
       tag: *TAG
       arch: ${{ matrix.arch }}
-      repo: ${{ matrix.arch == 'aarch64' && 'zed-kjanat-aarch64' || 'zed-kjanat' }}
+      repo: ${{ case(matrix.arch == 'aarch64', 'zed-kjanat-aarch64', 'zed-kjanat') }}
     steps:
       - *checkout
       - uses: *mise
