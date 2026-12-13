@@ -781,8 +781,8 @@ async fn find_existing_control_master(
 
     if !output.status.success() {
         log::debug!(
-            "ssh -G failed for {}, skipping ControlMaster reuse",
-            connection_options.connection_string()
+            "ssh -G failed with {}, skipping ControlMaster reuse",
+            output.status
         );
         return None;
     }

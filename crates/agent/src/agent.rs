@@ -3375,7 +3375,7 @@ impl acp_thread::AgentConnection for NativeAgentConnection {
     }
 
     fn cancel(&self, session_id: &acp_v2::SessionId, cx: &mut App) -> Result<()> {
-        log::info!("Cancelling on session: {}", session_id);
+        log::info!("Cancelling agent session");
         self.0.update(cx, |agent, _cx| {
             agent.cancel_session(session_id);
         });

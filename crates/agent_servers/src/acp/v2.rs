@@ -2718,7 +2718,7 @@ mod tests {
             thread.read_with(cx, |thread, _| {
                 let [acp_thread::AgentThreadEntry::SessionMessage(message)] = thread.entries()
                 else {
-                    panic!("expected one session message in {}", thread.session_id());
+                    panic!("expected one session message in the transcript");
                 };
                 assert_eq!(message.sender_session_id, Some("session".into()));
                 assert_eq!(message.recipient_session_id, Some("child".into()));

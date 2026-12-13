@@ -7708,7 +7708,7 @@ pub(crate) mod tests {
                 let session_id = thread.read(cx).session_id().clone();
                 let thread_view = view
                     .thread_view(&session_id)
-                    .unwrap_or_else(|| panic!("missing view for {session_id}"));
+                    .expect("each descendant should have a thread view");
                 assert_eq!(&thread_view.read(cx).thread, thread);
             }
         });
@@ -7962,8 +7962,10 @@ pub(crate) mod tests {
                     .expect("spawn tool call should exist");
                 SubagentCardState::for_subagent_tool_call(tool_call, Some(subagent.read(cx)), cx)
             });
-            let subagent_id = subagent.read_with(cx, |subagent, _| subagent.session_id().clone());
-            assert_eq!(state.status, expected, "{id} with {subagent_id}");
+            assert_eq!(
+                state.status, expected,
+                "unexpected status for {id} tool call"
+            );
         }
     }
 
@@ -22416,8 +22418,7 @@ pub(crate) mod tests {
             ] {
                 assert_eq!(
                     view.session_participant_label(&acp_v2::SessionId::new(session_id), cx),
-                    expected.map(SharedString::from),
-                    "{session_id}"
+                    expected.map(SharedString::from)
                 );
             }
         });

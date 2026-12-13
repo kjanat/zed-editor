@@ -11019,10 +11019,7 @@ fn handle_session_notification(
     let (thread, session_modes, config_opts_data) = {
         let sessions = ctx.sessions.borrow();
         let Some(session) = sessions.get(&session_id) else {
-            log::warn!(
-                "Received session notification for unknown session: {:?}",
-                session_id
-            );
+            log::warn!("Received notification for an unknown session");
             return;
         };
         if session.subagent_root.is_some()
@@ -11073,7 +11070,7 @@ fn handle_session_notification(
     if let acp::SessionUpdate::SessionInfoUpdate(info_update) = &notification.update
         && let Some(session_list) = ctx.session_list.borrow().as_ref()
     {
-        session_list.send_info_update(session_id.clone(), info_update.clone());
+        session_list.send_info_update(session_id, info_update.clone());
     }
 
     // Abandoned loads can keep replaying until their wire operation settles.
@@ -11089,16 +11086,20 @@ fn handle_session_notification(
     ) && !ctx.accepts_subagent_updates
     {
         log::warn!(
-            "Ignoring a subagents update for {session_id:?}: Zed did not advertise the subagents capability"
+            "Ignoring a subagent update because Zed did not advertise the subagents capability"
         );
         return;
     }
 
     if let acp::SessionUpdate::SubagentUpdate(update) = notification.update {
-        if let Err(error) =
-            cx.update(|cx| apply_v1_subagent_update(&strong_thread, update, &ctx.sessions, cx))
+        if cx
+            .update(|cx| apply_v1_subagent_update(&strong_thread, update, &ctx.sessions, cx))
+            .is_err()
         {
-            log::error!("Failed to apply subagent update for {session_id:?}: {error:?}");
+            log::error!(
+                "Failed to apply subagent update to thread {:?}",
+                strong_thread.entity_id()
+            );
         }
         return;
     }
@@ -11149,8 +11150,9 @@ fn handle_session_notification(
         .flatten_acp()
     {
         log::error!(
-            "Failed to handle session update for {:?}: {err:?}",
-            session_id
+            "Failed to handle session update for thread {:?} (ACP error {:?})",
+            strong_thread.entity_id(),
+            err.code
         );
     }
 
