@@ -5458,6 +5458,61 @@ fn installed_version(
 }
 
 #[gpui::test]
+async fn test_case_alias_cannot_replace_or_remove_an_extension(cx: &mut TestAppContext) {
+    use crate::extension_transaction::{ExtensionPublisher, PreparedExtension};
+
+    for (directory, name) in [
+        ("sources", "Foo"),
+        ("sources", "Foo.toml"),
+        ("installed", "Foo"),
+    ] {
+        let fs = FakeFs::new(cx.executor());
+        fs.set_case_sensitive(false);
+        let root = Path::new("/extensions");
+        let entry = root.join(directory).join(name);
+        fs.insert_tree(
+            root,
+            json!({ (directory): { (name): "original" }, "index.json": "cached" }),
+        )
+        .await;
+        let publisher = ExtensionPublisher::new(
+            fs.clone(),
+            root.join("staging"),
+            root.join("sources"),
+            root.join("index.json"),
+            root.join("installed"),
+            cx.executor(),
+        );
+        publisher
+            .check_git_install_paths("Foo")
+            .await
+            .expect("exact ID");
+        let error = publisher
+            .check_git_install_paths("foo")
+            .await
+            .expect_err("case alias");
+        assert!(error.to_string().contains("collides"), "{error:#}");
+        let error = publisher
+            .publish("foo", PreparedExtension::Remove)
+            .await
+            .expect_err("alias removal");
+        assert!(error.to_string().contains("collides"), "{error:#}");
+        assert_eq!(fs.load(&entry).await.expect("original entry"), "original");
+        assert_eq!(
+            fs.load(&root.join("index.json"))
+                .await
+                .expect("original index"),
+            "cached"
+        );
+        fs.set_case_sensitive(true);
+        publisher
+            .check_git_install_paths("foo")
+            .await
+            .expect("distinct ID");
+    }
+}
+
+#[gpui::test]
 async fn test_git_source_namespace_collisions_preserve_existing_install(cx: &mut TestAppContext) {
     for (existing_id, colliding_id) in [("foo", "foo.toml"), ("foo.toml", "foo")] {
         let (_tree, extensions_dir, store, _debounce) = git_extension_store(cx).await;
@@ -9235,39 +9290,37 @@ async fn test_git_update_rejects_invalid_theme_resources(cx: &mut TestAppContext
 
 #[gpui::test]
 async fn test_git_update_rejects_invalid_snippets(cx: &mut TestAppContext) {
+    let (_tree, extensions_dir, store, _debounce) = git_extension_store(cx).await;
+    let remote = GitExtensionRemote::new("git-extension", None);
+    let resources = remote.seed.join("snippets");
+    std::fs::create_dir(&resources).expect("snippet directory");
+    let valid_snippets = r#"{
+        // Match the loader's JSONC support.
+        "Hello": {"prefix": "hello", "body": ["Hello ${1:World}", "$0"],},
+    }"#;
+    for name in ["rust.json", "global.json"] {
+        std::fs::write(resources.join(name), valid_snippets).expect("valid snippets");
+    }
+    let declaration = "snippets = [\"snippets/rust.json\", \"snippets/global.json\"]\n";
+    remote.publish_with_manifest("git-extension", "0.1.1", declaration);
+    store
+        .update(cx, |store, cx| {
+            store.install_git_extension("git-extension".into(), remote.source(), cx)
+        })
+        .await
+        .expect("valid snippets install without a snippet proxy");
+    let installed_snippets = extensions_dir.join("installed/git-extension/snippets/global.json");
+    let original_snippets = std::fs::read(&installed_snippets).expect("installed snippet bytes");
+    let original_source = installed_source(&store, "git-extension", cx);
+    let record_path = extensions_dir.join("sources/git-extension.toml");
+    let original_record = std::fs::read(&record_path).expect("source record");
+
     for replacement in [
         Some("{"),
         Some(r#"{"Bad": {"body": 123}}"#),
         Some(r#"{"Bad": {"body": "${1"}}"#),
         None,
     ] {
-        let (_tree, extensions_dir, store, _debounce) = git_extension_store(cx).await;
-        let remote = GitExtensionRemote::new("git-extension", None);
-        let resources = remote.seed.join("snippets");
-        std::fs::create_dir(&resources).expect("snippet directory");
-        let valid_snippets = r#"{
-            // Match the loader's JSONC support.
-            "Hello": {"prefix": "hello", "body": ["Hello ${1:World}", "$0"],},
-        }"#;
-        for name in ["rust.json", "global.json"] {
-            std::fs::write(resources.join(name), valid_snippets).expect("valid snippets");
-        }
-        let declaration = "snippets = [\"snippets/rust.json\", \"snippets/global.json\"]\n";
-        remote.publish_with_manifest("git-extension", "0.1.1", declaration);
-        store
-            .update(cx, |store, cx| {
-                store.install_git_extension("git-extension".into(), remote.source(), cx)
-            })
-            .await
-            .expect("valid snippets install without a snippet proxy");
-        let installed_snippets =
-            extensions_dir.join("installed/git-extension/snippets/global.json");
-        let original_snippets =
-            std::fs::read(&installed_snippets).expect("installed snippet bytes");
-        let original_source = installed_source(&store, "git-extension", cx);
-        let record_path = extensions_dir.join("sources/git-extension.toml");
-        let original_record = std::fs::read(&record_path).expect("source record");
-
         let broken_path = resources.join("global.json");
         match replacement {
             Some(contents) => std::fs::write(&broken_path, contents).expect("broken snippets"),
@@ -9279,7 +9332,7 @@ async fn test_git_update_rejects_invalid_snippets(cx: &mut TestAppContext) {
             .await
             .expect("update reports snippet failure");
 
-        let failures = git_failures(&store, cx);
+        let failures = store.update(cx, |store, _| store.take_git_extension_failures());
         let failure = failures.first().expect("git failure notification");
         assert_eq!(failures.len(), 1);
         assert!(failure.message.contains("global.json"), "{failure:?}");

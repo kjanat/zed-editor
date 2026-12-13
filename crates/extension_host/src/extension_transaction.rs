@@ -3,6 +3,7 @@ use fs::{Fs, RemoveOptions, RenameOptions};
 #[cfg(test)]
 use futures::lock::MutexGuard;
 use futures::{
+    StreamExt as _,
     channel::oneshot,
     lock::{Mutex, OwnedMutexGuard},
 };
@@ -342,6 +343,38 @@ impl ExtensionPublisher {
         .await
     }
 
+    pub(super) async fn check_git_install_paths(&self, extension_id: &str) -> Result<()> {
+        let _guard = self.lock_for_read().await?;
+        self.exact_metadata(&git_source_dir(&self.sources_dir, extension_id))
+            .await?;
+        self.exact_metadata(&git_source_record_path(&self.sources_dir, extension_id))
+            .await?;
+        self.exact_metadata(&self.installed_dir.join(extension_id))
+            .await?;
+        Ok(())
+    }
+
+    async fn exact_metadata(&self, path: &Path) -> Result<Option<fs::Metadata>> {
+        let Some(metadata) = self.fs.metadata(path).await? else {
+            return Ok(None);
+        };
+        // A case-insensitive lookup can resolve another extension's entry.
+        // Canonicalizing the path would follow installed symlinks into the checkout.
+        let parent = path
+            .parent()
+            .context("missing extension parent directory")?;
+        let mut entries = self.fs.read_dir(parent).await?;
+        while let Some(entry) = entries.next().await {
+            if entry?.file_name() == path.file_name() {
+                return Ok(Some(metadata));
+            }
+        }
+        anyhow::bail!(
+            "extension path collides with another spelling: {}",
+            path.display()
+        )
+    }
+
     async fn publish_inner(&self, extension_id: &str, candidate: &PreparedExtension) -> Result<()> {
         anyhow::ensure!(
             is_single_path_component(extension_id),
@@ -356,8 +389,9 @@ impl ExtensionPublisher {
         let checkout = git_source_dir(&self.sources_dir, extension_id);
         let installed = self.installed_dir.join(extension_id);
         let record_path = git_source_record_path(&self.sources_dir, extension_id);
-        let checkout_metadata = self.fs.metadata(&checkout).await?;
-        let record_metadata = self.fs.metadata(&record_path).await?;
+        // Recheck under the publication lock after concurrent builds finish.
+        let checkout_metadata = self.exact_metadata(&checkout).await?;
+        let record_metadata = self.exact_metadata(&record_path).await?;
         anyhow::ensure!(
             checkout_metadata
                 .as_ref()
@@ -374,7 +408,7 @@ impl ExtensionPublisher {
         );
         let state = GitSourceBackupState {
             checkout_existed: checkout_metadata.is_some(),
-            installed_existed: self.fs.metadata(&installed).await?.is_some(),
+            installed_existed: self.exact_metadata(&installed).await?.is_some(),
             record: if record_metadata.is_some() {
                 Some(self.fs.load(&record_path).await?)
             } else {

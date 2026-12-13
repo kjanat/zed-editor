@@ -436,6 +436,7 @@ impl ReplStore {
         cx: &mut Context<Self>,
     ) {
         self.kernel_specifications = specs;
+        self.kernelspecs_initialized = true;
         cx.notify();
     }
 }

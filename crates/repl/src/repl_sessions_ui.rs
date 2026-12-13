@@ -465,6 +465,7 @@ mod tests {
         assert!(cx.update(|cx| store.read(cx).has_python_kernelspecs(worktree_id)));
     }
 
+    // Windows CI runs this test in 20 separate processes because nextest checks for leaks at exit.
     #[gpui::test]
     async fn test_sessions_action_opens_beside_items_that_read_their_containers(
         cx: &mut TestAppContext,
@@ -479,7 +480,13 @@ mod tests {
         fs.insert_tree(path!("/project"), serde_json::json!({ "main.txt": "" }))
             .await;
         let project = project::Project::test(fs.clone(), [path!("/project").as_ref()], cx).await;
-        cx.update(|cx| crate::init(fs, cx));
+        cx.update(|cx| {
+            crate::init(fs, cx);
+            // Rendering the Sessions page would otherwise launch Python and WSL discovery.
+            ReplStore::global(cx).update(cx, |store, cx| {
+                store.set_kernel_specs_for_testing(Vec::new(), cx);
+            });
+        });
 
         let (multi_workspace, cx) = cx
             .add_window_view(|window, cx| workspace::MultiWorkspace::test_new(project, window, cx));

@@ -307,8 +307,14 @@ jobs:
           filter_args=()
           if [[ -n "${TEST_FILTER}" ]]; then
             filter_args=(-E "${TEST_FILTER}")
+          elif [[ "${RUNNER_OS}" == Windows && ( -z "${PACKAGE_ARGS}" || " ${PACKAGE_ARGS} " == *" -p repl "* ) ]]; then
+            # Reuse the suite's build and give nextest a separate process exit for each leak check.
+            sessions_test='package(=repl) and test(=repl_sessions_ui::tests::test_sessions_action_opens_beside_items_that_read_their_containers)'
+            cargo nextest run "${package_args[@]}" -E "${sessions_test}" --stress-count 20 \
+              --test-threads 1 --no-tests=fail 2>&1 | tee tests.log
+            filter_args=(-E "not (${sessions_test})")
           fi
-          cargo nextest run --no-fail-fast --no-tests=warn "${package_args[@]}" "${filter_args[@]}" 2>&1 | tee tests.log
+          cargo nextest run --no-fail-fast --no-tests=warn "${package_args[@]}" "${filter_args[@]}" 2>&1 | tee -a tests.log
       - name: Test editor save-backup and rendering regressions
         if: steps.suite.outputs.run == 'true' && matrix.suite == 'editor-backup'
         shell: bash

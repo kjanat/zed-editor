@@ -102,13 +102,14 @@ impl TestScheduler {
 
         let deadline = timeout.map(|timeout| Instant::now() + timeout);
         let awoken = Arc::new(AtomicBool::new(false));
-        let waker = Box::new(TracingWaker {
+        let waker = Arc::new(TracingWaker {
             id: None,
             awoken: awoken.clone(),
             thread: self.thread.clone(),
             state: self.state.clone(),
         });
-        let waker = unsafe { Waker::new(Box::into_raw(waker) as *const (), &WAKER_VTABLE) };
+        // The vtable owns one Arc reference per raw waker.
+        let waker = unsafe { Waker::new(Arc::into_raw(waker).cast(), &WAKER_VTABLE) };
         let max_ticks = if timeout.is_some() {
             // Release `state` before locking `rng`: `schedule_*` lock `state` then `rng` and
             // can be called from other threads, so holding `rng` while locking `state` deadlocks.
@@ -823,9 +824,15 @@ struct TracingWaker {
     state: Arc<Mutex<SchedulerState>>,
 }
 
-impl Clone for TracingWaker {
-    fn clone(&self) -> Self {
+impl TracingWaker {
+    fn clone_for_tracing(&self) -> Option<Self> {
         let mut state = self.state.lock();
+        // Native readiness sources compare wakers with will_wake. A new allocation
+        // looks like a different waiter and can cause perpetual replacement wakes.
+        // Per-clone traces are only reported when parking is forbidden.
+        if state.allow_parking {
+            return None;
+        }
         let id = if state.capture_pending_traces {
             let id = state.next_trace_id;
             state.next_trace_id.0 += 1;
@@ -834,12 +841,12 @@ impl Clone for TracingWaker {
         } else {
             None
         };
-        Self {
+        Some(Self {
             id,
             awoken: self.awoken.clone(),
             thread: self.thread.clone(),
             state: self.state.clone(),
-        }
+        })
     }
 }
 
@@ -854,10 +861,6 @@ impl Drop for TracingWaker {
 }
 
 impl TracingWaker {
-    fn wake(self) {
-        self.wake_by_ref();
-    }
-
     fn wake_by_ref(&self) {
         assert_correct_thread(&self.thread, &self.state);
 
@@ -871,29 +874,34 @@ impl TracingWaker {
         self.thread.unpark();
     }
 
-    fn clone_raw(waker: *const ()) -> RawWaker {
-        let waker = waker as *const TracingWaker;
-        let waker = unsafe { &*waker };
-        RawWaker::new(
-            Box::into_raw(Box::new(waker.clone())) as *const (),
-            &WAKER_VTABLE,
-        )
+    fn clone_raw(data: *const ()) -> RawWaker {
+        let ptr = data.cast::<TracingWaker>();
+        // The calling waker holds a live Arc for the duration of this call.
+        let waker = unsafe { &*ptr };
+        if let Some(clone) = waker.clone_for_tracing() {
+            RawWaker::new(Arc::into_raw(Arc::new(clone)).cast(), &WAKER_VTABLE)
+        } else {
+            // Transfer one additional strong reference to the new raw waker.
+            unsafe { Arc::increment_strong_count(ptr) };
+            RawWaker::new(data, &WAKER_VTABLE)
+        }
     }
 
-    fn wake_raw(waker: *const ()) {
-        let waker = unsafe { Box::from_raw(waker as *mut TracingWaker) };
-        waker.wake();
-    }
-
-    fn wake_by_ref_raw(waker: *const ()) {
-        let waker = waker as *const TracingWaker;
-        let waker = unsafe { &*waker };
+    fn wake_raw(data: *const ()) {
+        // A consuming wake owns exactly one strong reference.
+        let waker = unsafe { Arc::from_raw(data.cast::<TracingWaker>()) };
         waker.wake_by_ref();
     }
 
-    fn drop_raw(waker: *const ()) {
-        let waker = unsafe { Box::from_raw(waker as *mut TracingWaker) };
-        drop(waker);
+    fn wake_by_ref_raw(data: *const ()) {
+        // The borrowed waker retains its strong reference.
+        let waker = unsafe { &*data.cast::<TracingWaker>() };
+        waker.wake_by_ref();
+    }
+
+    fn drop_raw(data: *const ()) {
+        // Release the strong reference owned by this raw waker.
+        unsafe { Arc::decrement_strong_count(data.cast::<TracingWaker>()) };
     }
 }
 
