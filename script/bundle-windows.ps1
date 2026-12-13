@@ -3,7 +3,8 @@ param(
 	[Parameter()][Alias('i')][switch]$Install,
 	[Parameter()][Alias('h')][switch]$Help,
 	[Parameter()][Alias('a')][string]$Architecture,
-	[Parameter()][string]$Name
+	[Parameter()][string]$Name,
+	[Parameter()][switch]$SkipSentryUpload
 )
 
 . "$PSScriptRoot/lib/workspace.ps1"
@@ -54,6 +55,7 @@ if ($Help) {
 	Write-Output "Options:"
 	Write-Output "  -Architecture, -a Which architecture to build (x86_64 or aarch64)"
 	Write-Output "  -Install, -i      Run the installer after building."
+	Write-Output "  -SkipSentryUpload Leave debug symbol uploads to a separate step."
 	Write-Output "  -Help, -h         Show this help message."
 	exit 0
 }
@@ -78,7 +80,7 @@ function CheckEnvironmentVariables {
 		}
 	}
 
-	if (-not [string]::IsNullOrWhiteSpace($env:SENTRY_AUTH_TOKEN)) {
+	if (-not $SkipSentryUpload -and -not [string]::IsNullOrWhiteSpace($env:SENTRY_AUTH_TOKEN)) {
 		foreach ($var in @('SENTRY_ORG', 'SENTRY_PROJECT')) {
 			if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($var))) {
 				Write-Error "Sentry upload requires $var"
@@ -99,11 +101,11 @@ function CheckEnvironmentVariables {
 	if ($missingVars.Count -eq 0) {
 		$script:canCodeSign = $true
 	}
+	elseif ($missingVars.Count -eq $signingVars.Count) {
+		Write-Warning "Windows code signing is not configured. The installer and binaries will be unsigned."
+	}
 	else {
-		Write-Host "====== WARNING ======"
-		Write-Host "One or more of the following variables are missing: $($missingVars -join ', ')"
-		Write-Host "This bundle will not be code signed"
-		Write-Host "====== WARNING ======"
+		Write-Warning "Windows binaries will be unsigned. Missing signing settings: $($missingVars -join ', ')"
 	}
 }
 
@@ -393,7 +395,7 @@ DownloadConpty
 CollectFiles
 BuildInstaller
 
-if ($env:CI) {
+if ($env:CI -and -not $SkipSentryUpload) {
 	UploadToSentry
 }
 

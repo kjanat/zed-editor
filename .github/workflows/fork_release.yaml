@@ -312,7 +312,7 @@ jobs:
       - *SentryCheck
       - name: Bundle
         env: { arch: "${{ matrix.arch }}" }
-        run: mise run bundle-windows -- -Architecture "${arch}"
+        run: mise run bundle-windows -- -Architecture "${arch}" -SkipSentryUpload
       - name: Collect the debug symbols
         env: { arch: "${{ matrix.arch }}" }
         run: archives=(target/"${arch}"-pc-windows-msvc/release/zed-*.dbg.zip);
@@ -321,7 +321,11 @@ jobs:
       - name: Upload the debug symbols to Sentry
         if: *PushOrUpload
         env: { SENTRY_AUTH_TOKEN: *SENTRY_TOKEN, arch: "${{ matrix.arch }}" }
-        run: mise exec "${SENTRY_CLI}" -- sentry-cli debug-files upload --include-sources --wait "target/${arch}-pc-windows-msvc/release"
+        run: |
+          dir="target/${arch}-pc-windows-msvc/release"
+          mise exec "${SENTRY_CLI}" -- sentry-cli debug-files upload --include-sources --wait \
+            "$dir"/{zed.exe,cli.exe,auto-update-helper.exe,explorer_command_injector.dll,remote-server.exe} \
+            "$dir"/{zed,cli,auto_update_helper,explorer_command_injector,remote_server}.pdb
       - name: Attest build provenance
         if: *PushOrUpload
         uses: *attest

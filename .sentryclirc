@@ -1,0 +1,3 @@
+[dif]
+# Allow up to 20 MiB per source file, including generated Tree-sitter parsers.
+max_item_size=20971520
