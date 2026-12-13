@@ -73,7 +73,7 @@ open `upstream-sync-conflict` issue records a Claude attempt on the same
 lets the next run try again.
 
 The `resolve` job gives Claude the fork checkout, the prepare output in
-`$RUNNER_TEMP/sync-candidate`, and the toolchain from `jdx/mise-action`. Its
+`$RUNNER_TEMP/sync-candidate`, and the toolchain from `kjanat/mise-action@v6`. Its
 prompt, `resolve-prompt.md`, says where to look and how to judge the merge. It
 names no conflicts. Claude runs the steps itself:
 

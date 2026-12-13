@@ -102,7 +102,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: matrix.arch == 'x86_64'
         with: { shared-key: bundle-linux-x86_64, cache-on-failure: true }
-      - uses: &mise jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: &mise kjanat/mise-action@v6
         with: { cache: false, bootstrap: true, bootstrap_skip: compose }
       - &icu70
         name: Install ICU 70 for the LLVM release binaries
