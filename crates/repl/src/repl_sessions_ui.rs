@@ -465,6 +465,7 @@ mod tests {
         assert!(cx.update(|cx| store.read(cx).has_python_kernelspecs(worktree_id)));
     }
 
+    // Windows CI runs this test in 20 separate processes because nextest checks for leaks at exit.
     #[gpui::test]
     async fn test_sessions_action_opens_beside_items_that_read_their_containers(
         cx: &mut TestAppContext,
