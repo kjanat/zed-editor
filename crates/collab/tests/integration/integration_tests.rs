@@ -83,28 +83,34 @@ async fn test_telemetry_validates_checksum_and_event_body(executor: BackgroundEx
         .config
         .zed_client_checksum_seed = Some("test".into());
     let router = events::router().layer(Extension(app.clone()));
-    let payload = |elapsed: i64| {
+    let payload = |elapsed: i64, count: usize| {
         json!({
             "os_name": "Linux",
             "app_version": "1.0.0",
             "architecture": "x86_64",
-            "events": [{
+            "events": vec![json!({
                 "signed_in": false,
                 "milliseconds_since_first_event": elapsed,
                 "type": "Flexible",
                 "event_type": "start",
                 "event_properties": {}
-            }]
+            }); count]
         })
         .to_string()
     };
-    let valid = payload(0);
-    let invalid_time = payload(i64::MAX);
+    let valid = payload(0, 1);
+    let invalid_time = payload(i64::MAX, 1);
+    let empty = payload(0, 0);
+    let full = payload(0, 500);
+    let oversized = payload(0, 501);
     for (body, checksummed_body, expected) in [
         (valid.as_str(), valid.as_str(), StatusCode::OK),
         (&valid, "different body", StatusCode::BAD_REQUEST),
         ("{", "{", StatusCode::BAD_REQUEST),
         (&invalid_time, &invalid_time, StatusCode::BAD_REQUEST),
+        (&empty, &empty, StatusCode::BAD_REQUEST),
+        (&full, &full, StatusCode::OK),
+        (&oversized, &oversized, StatusCode::BAD_REQUEST),
     ] {
         let checksum = events::calculate_json_checksum(app.clone(), &checksummed_body).unwrap();
         let request = Request::post("/telemetry/events")

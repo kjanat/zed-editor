@@ -31,7 +31,7 @@ mod tests {
         });
         let language = crate::language("cpp", tree_sitter_cpp::LANGUAGE.into());
 
-        cx.new(|cx| {
+        let buffer = cx.new(|cx| {
             let mut buffer = Buffer::local("", cx).with_language(language, cx);
 
             buffer.edit(
@@ -57,9 +57,16 @@ mod tests {
                 Some(AutoindentMode::EachLine),
                 cx,
             );
-            assert_eq!(
-                buffer.text(),
-                r#"
+            buffer
+        });
+        if let Some(applied) = buffer.update(cx, |buffer, _| buffer.wait_for_autoindent_applied()) {
+            applied
+                .await
+                .expect("buffer dropped before autoindent completed");
+        }
+        assert_eq!(
+            buffer.read_with(cx, |buffer, _| buffer.text()),
+            r#"
                 int main() {
                   switch (a) {
                     case 1:
@@ -74,12 +81,9 @@ mod tests {
                   }
                 }
                 "#
-                .unindent(),
-                "statements under a case label should be indented, and the next label outdented"
-            );
-
-            buffer
-        });
+            .unindent(),
+            "statements under a case label should be indented, and the next label outdented"
+        );
     }
 
     #[gpui::test]
