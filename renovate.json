@@ -13,15 +13,16 @@
 	"ignorePaths": [
 		"**/node_modules/**"
 	],
-	"prConcurrentLimit": 3,
-	"branchConcurrentLimit": 3,
+	"prConcurrentLimit": 0,
+	"branchConcurrentLimit": 0,
+	"prHourlyLimit": 0,
 	"separateMultipleMajor": false,
 	"separateMultipleMinor": false,
 	"separateMinorPatch": false,
 	"groupSingleUpdates": true,
 	"vulnerabilityAlerts": {
-		"prConcurrentLimit": 3,
-		"branchConcurrentLimit": 3,
+		"prConcurrentLimit": 0,
+		"branchConcurrentLimit": 0,
 		"groupName": "Security updates",
 		"groupSlug": "security-updates",
 		"separateMajorMinor": false,
