@@ -125,6 +125,17 @@
 			"group": {
 				"branchTopic": "security-updates"
 			}
+		},
+		{
+			"description": "Keep kjanat/mise-action on rolling release tags, including YAML anchors.",
+			"matchManagers": [
+				"github-actions",
+				"custom.regex"
+			],
+			"matchPackageNames": [
+				"kjanat/mise-action"
+			],
+			"pinDigests": false
 		}
 	],
 	"customManagers": [
