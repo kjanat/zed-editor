@@ -4,18 +4,81 @@
 	"extends": [
 		"github>kjanat/kjanat//configs/renovate/nice",
 		":semanticCommitsDisabled",
-		":separateMultipleMajorReleases",
-		"helpers:pinGitHubActionDigests",
-		"group:serdeMonorepo"
+		"helpers:pinGitHubActionDigests"
 	],
-	"dependencyDashboard": { "enabled": true },
+	"dependencyDashboard": {
+		"enabled": true
+	},
 	"prFooter": "Release Notes:\n\n- N/A",
-	"ignorePaths": ["**/node_modules/**"],
+	"ignorePaths": [
+		"**/node_modules/**"
+	],
+	"prConcurrentLimit": 3,
+	"branchConcurrentLimit": 3,
+	"separateMultipleMajor": false,
+	"separateMultipleMinor": false,
+	"separateMinorPatch": false,
+	"groupSingleUpdates": true,
+	"vulnerabilityAlerts": {
+		"prConcurrentLimit": 3,
+		"branchConcurrentLimit": 3,
+		"groupName": "Security updates",
+		"groupSlug": "security-updates",
+		"separateMajorMinor": false,
+		"group": {
+			"branchTopic": "security-updates"
+		}
+	},
 	"packageRules": [
 		{
-			"description": "Group wasmtime crates together.",
-			"groupName": "wasmtime",
-			"matchPackageNames": ["wasmtime{/,}**"]
+			"matchUpdateTypes": [
+				"minor",
+				"patch",
+				"pin",
+				"pinDigest",
+				"digest",
+				"lockFileMaintenance",
+				"lockfileUpdate",
+				"rollback",
+				"bump",
+				"replacement"
+			],
+			"matchJsonata": [
+				"$not(isVulnerabilityAlert = true)"
+			],
+			"groupName": "Routine dependencies",
+			"groupSlug": "routine-dependencies",
+			"group": {
+				"branchTopic": "routine-dependencies"
+			},
+			"automerge": false
+		},
+		{
+			"matchUpdateTypes": [
+				"major"
+			],
+			"matchJsonata": [
+				"$not(isVulnerabilityAlert = true)"
+			],
+			"groupName": "Major dependencies",
+			"groupSlug": "major-dependencies",
+			"dependencyDashboardApproval": true,
+			"automerge": false,
+			"group": {
+				"branchTopic": "major-dependencies"
+			}
+		},
+		{
+			"matchJsonata": [
+				"isVulnerabilityAlert = true"
+			],
+			"groupName": "Security updates",
+			"groupSlug": "security-updates",
+			"separateMajorMinor": false,
+			"automerge": false,
+			"group": {
+				"branchTopic": "security-updates"
+			}
 		}
 	]
 }
