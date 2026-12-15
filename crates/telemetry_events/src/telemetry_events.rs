@@ -27,7 +27,43 @@ pub struct EventRequestBody {
     pub architecture: String,
     /// Zed release channel (stable, preview, dev)
     pub release_channel: Option<String>,
+    #[serde(deserialize_with = "deserialize_events")]
     pub events: Vec<EventWrapper>,
+}
+
+fn deserialize_events<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<EventWrapper>, D::Error> {
+    // Collab forwards one batch per Kinesis PutRecords request.
+    const MAX_EVENTS: usize = 500;
+    struct Events;
+
+    impl<'de> serde::de::Visitor<'de> for Events {
+        type Value = Vec<EventWrapper>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(formatter, "a batch of at most {MAX_EVENTS} events")
+        }
+
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(
+            self,
+            mut seq: A,
+        ) -> Result<Self::Value, A::Error> {
+            let mut events = Vec::new();
+            while events.len() < MAX_EVENTS {
+                let Some(event) = seq.next_element()? else {
+                    return Ok(events);
+                };
+                events.push(event);
+            }
+            if seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
+                return Err(serde::de::Error::invalid_length(MAX_EVENTS + 1, &self));
+            }
+            Ok(events)
+        }
+    }
+
+    deserializer.deserialize_seq(Events)
 }
 
 impl EventRequestBody {
