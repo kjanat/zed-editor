@@ -172,7 +172,7 @@ jobs:
       - name: Resolve the conflicts with Claude
         continue-on-error: true
         timeout-minutes: 200
-        uses: &claude anthropics/claude-code-action/base-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        uses: &claude anthropics/claude-code-action/base-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         env: &claude-env { DISABLE_AUTOUPDATER: "1" }
         with:
           prompt_file: ${{ github.workspace }}/script/upstream-sync/resolve-prompt.md
