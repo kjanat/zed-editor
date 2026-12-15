@@ -1,16 +1,14 @@
 {
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"forkProcessing": "enabled",
 	"extends": [
-		"config:recommended",
+		"github>kjanat/kjanat//configs/renovate/nice",
 		":semanticCommitsDisabled",
 		":separateMultipleMajorReleases",
-		":dependencyDashboardApproval",
 		"helpers:pinGitHubActionDigests",
 		"group:serdeMonorepo"
 	],
-	"dependencyDashboard": true,
-	"timezone": "America/New_York",
-	"schedule": ["after 3pm on Wednesday"],
+	"dependencyDashboard": { "enabled": true },
 	"prFooter": "Release Notes:\n\n- N/A",
 	"ignorePaths": ["**/node_modules/**"],
 	"packageRules": [
