@@ -763,7 +763,7 @@ xkbcommon                      = { version = "0.8", default-features = false }
 yaml-rust2                     = { version = "0.8", default-features = false }
 yawc                           = { version = "0.4", default-features = false }
 zeroize                        = "1.8"
-zstd                           = { version = "0.13", default-features = false, features = ["arrays", "legacy"] }
+zstd                           = { version = "0.14", default-features = false, features = ["arrays", "legacy"] }
 
 [workspace.dependencies.windows]
 version  = "0.62"
