@@ -18,13 +18,13 @@ jobs:
     cancel-timeout-minutes: 1
     environment: { name: release, deployment: false }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with: { ref: "${{ github.event.release.tag_name || inputs.tag }}", persist-credentials: false }
       - name: Resolve the release commit
         id: commit
         run: echo "sha=$(git rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
       - name: Create the Sentry release
-        uses: getsentry/action-release@83a53cd388fe80bdcb17f99958e3639774b6df01 # v3.9.2
+        uses: getsentry/action-release@v3
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ vars.SENTRY_ORG }}
