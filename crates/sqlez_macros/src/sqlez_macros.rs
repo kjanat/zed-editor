@@ -82,6 +82,11 @@ fn flatten_stream(tokens: TokenStream, result: &mut Vec<(String, Span)>) {
             TokenTree::Ident(ident) => {
                 result.push((format!("{} ", ident), ident.span()));
             }
+            // sqlformat treats adjacent operators such as =? as one token,
+            // separating the parameter number from the question mark.
+            TokenTree::Punct(punct) if punct.as_char() == '?' => {
+                result.push((" ?".to_string(), punct.span()));
+            }
             leaf_tree => result.push((leaf_tree.to_string(), leaf_tree.span())),
         }
     }
