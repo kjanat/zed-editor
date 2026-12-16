@@ -155,7 +155,7 @@ jobs:
         if: *NoScope
         shell: bash
         run: read -ra package_args <<< "${PACKAGE_ARGS}";
-          mise run clippy --no-deps "${package_args[@]}"
+          mise run clippy --keep-going --no-deps "${package_args[@]}"
       - name: Show disk usage
         if: always() && env.SCOPE != 'none' && runner.os != 'Windows'
         shell: bash
@@ -169,6 +169,7 @@ jobs:
     timeout-minutes: 240
     outputs:
       revision: ${{ steps.checkout.outputs.commit }}
+      hot_reload: ${{ steps.hot_reload.outcome }}
     steps:
       - uses: actions/checkout@v7
         id: checkout
@@ -178,14 +179,25 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { shared-key: fork-ci-tests, save-if: "${{ github.ref == 'refs/heads/master' }}", cache-on-failure: false }
       - name: Build the nextest archive
+        id: archive
         env:
           PACKAGE_ARGS: ${{ github.event_name == 'workflow_dispatch' && needs.plan.outputs.package_args || '--workspace' }}
         run: |
           read -ra packages <<< "${PACKAGE_ARGS}"
+          # Nextest 0.9.146 cannot forward --keep-going. Prebuild the same targets
+          # so Cargo reports independent errors and nextest reuses the binaries.
+          cargo build --locked --profile test --keep-going --tests "${packages[@]}"
           cargo nextest archive --locked "${packages[@]}" --archive-file "${RUNNER_TEMP}/tests.tar.zst"
       - name: Test GPUI hot reload
-        if: needs.plan.outputs.scope == 'all' || contains(format(' {0} ', needs.plan.outputs.packages), ' gpui ')
-        run: cargo nextest run --locked -p gpui --features hot-reload --lib -E 'test(hot_reload::tests::)'
+        id: hot_reload
+        if: >-
+          !cancelled() && steps.archive.outcome != 'skipped'
+          && (needs.plan.outputs.scope == 'all' || contains(format(' {0} ', needs.plan.outputs.packages), ' gpui '))
+        # The required Linux gate checks this outcome so a failure won't block the shards.
+        continue-on-error: true
+        run: |
+          cargo build --locked --profile test --keep-going --tests -p gpui --features hot-reload
+          cargo nextest run --locked --no-fail-fast -p gpui --features hot-reload --lib -E 'test(hot_reload::tests::)'
       - uses: actions/upload-artifact@v7
         with:
           name: linux-nextest
@@ -239,7 +251,8 @@ jobs:
       - env:
           ARCHIVE: ${{ needs.linux_archive.result }}
           TESTS: ${{ needs.linux_tests.result }}
-        run: '[[ "${ARCHIVE}" == success && "${TESTS}" == success ]]'
+          HOT_RELOAD: ${{ needs.linux_archive.outputs.hot_reload }}
+        run: '[[ "${ARCHIVE}" == success && "${TESTS}" == success && ( "${HOT_RELOAD}" == success || "${HOT_RELOAD}" == skipped ) ]]'
 
   test_suites:
     name: Test suites (${{ matrix.os }}, ${{ matrix.suite }}${{ case(matrix.package != null, format(', {0}', matrix.package), '') }})
@@ -295,7 +308,9 @@ jobs:
       - name: Test remote save file identity conflicts
         if: steps.suite.outputs.run == 'true' && matrix.suite == 'remote-save'
         shell: bash
-        run: cargo nextest run --no-fail-fast -p collab --features test-support --test remote_save_tests 2>&1 | tee tests.log
+        run: |
+          cargo build --locked --profile test --keep-going -p collab --features test-support --test remote_save_tests 2>&1 | tee tests.log
+          cargo nextest run --locked --no-fail-fast -p collab --features test-support --test remote_save_tests 2>&1 | tee -a tests.log
       - name: Test the affected packages
         if: steps.suite.outputs.run == 'true' && matrix.suite == 'affected'
         shell: bash
@@ -304,23 +319,30 @@ jobs:
           TEST_FILTER: ${{ inputs.test_filter }}
         run: |
           read -ra package_args <<< "${PACKAGE_ARGS:---workspace}"
+          cargo build --locked --profile test --keep-going --tests "${package_args[@]}" 2>&1 | tee tests.log
+          stress_status=0
           filter_args=()
           if [[ -n "${TEST_FILTER}" ]]; then
             filter_args=(-E "${TEST_FILTER}")
-          elif [[ "${RUNNER_OS}" == Windows && ( -z "${PACKAGE_ARGS}" || " ${PACKAGE_ARGS} " == *" -p repl "* ) ]]; then
+          elif [[ "${RUNNER_OS}" == Windows && ( -z "${PACKAGE_ARGS}" || "${PACKAGE_ARGS}" == --workspace || " ${PACKAGE_ARGS} " == *" -p repl "* ) ]]; then
             # Reuse the suite's build and give nextest a separate process exit for each leak check.
             sessions_test='package(=repl) and test(=repl_sessions_ui::tests::test_sessions_action_opens_beside_items_that_read_their_containers)'
-            cargo nextest run "${package_args[@]}" -E "${sessions_test}" --stress-count 20 \
-              --test-threads 1 --no-tests=fail 2>&1 | tee tests.log
+            cargo nextest run --locked --no-fail-fast "${package_args[@]}" -E "${sessions_test}" --stress-count 20 \
+              --test-threads 1 --no-tests=fail 2>&1 | tee -a tests.log || stress_status=$?
             filter_args=(-E "not (${sessions_test})")
           fi
-          cargo nextest run --no-fail-fast --no-tests=warn "${package_args[@]}" "${filter_args[@]}" 2>&1 | tee -a tests.log
+          cargo nextest run --locked --no-fail-fast --no-tests=warn "${package_args[@]}" "${filter_args[@]}" 2>&1 | tee -a tests.log
+          exit "${stress_status}"
       - name: Test editor save-backup and rendering regressions
         if: steps.suite.outputs.run == 'true' && matrix.suite == 'editor-backup'
         shell: bash
-        run: cargo nextest run --no-fail-fast -p editor -E 'test(test_save_backup_conflict_) | test(element::tests::)' 2>&1 | tee tests.log
+        run: |
+          cargo build --locked --profile test --keep-going --tests -p editor 2>&1 | tee tests.log
+          cargo nextest run --locked --no-fail-fast -p editor -E 'test(test_save_backup_conflict_) | test(element::tests::)' 2>&1 | tee -a tests.log
       - name: Check native linker diagnostics
-        if: steps.suite.outputs.run == 'true' && (runner.os == 'Windows' || runner.os == 'macOS')
+        if: >-
+          !cancelled() && steps.suite.outputs.run == 'true' && (runner.os == 'Windows' || runner.os == 'macOS')
+          && hashFiles('tests.log') != ''
         shell: bash
         run: |
           # Keep macOS __eh_frame size/performance warnings visible without failing debug tests.
