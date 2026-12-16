@@ -19,7 +19,7 @@ use gpui::{
 };
 use http_client::HttpClient;
 use itertools::Itertools;
-use rand::Rng as _;
+use rand::RngExt as _;
 use registry::ContextServerDescriptorRegistry;
 use remote::{RemoteClient, command::RemoteCommand};
 use rpc::{AnyProtoClient, TypedEnvelope, proto};

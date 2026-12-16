@@ -6,11 +6,11 @@ use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use util::{ResultExt as _, defer};
-use windows::Win32::Foundation::{VARIANT_BOOL, VARIANT_FALSE};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoInitializeEx};
-use windows_core::{BSTR, Interface};
 use workspace::notifications::simple_message_notification::MessageNotification;
 use workspace::notifications::{NotificationId, show_app_notification};
+use wpr_windows::Win32::Foundation::{VARIANT_BOOL, VARIANT_FALSE};
+use wpr_windows::core::{BSTR, Interface};
 use wprcontrol::*;
 
 actions!(
@@ -288,7 +288,10 @@ fn heap_tracing_profile(heap_pid: Option<u32>) -> String {
     )
 }
 
-fn wpr_error_context(hresult: windows_core::HRESULT, source: &windows_core::IUnknown) -> String {
+fn wpr_error_context(
+    hresult: wpr_windows::core::HRESULT,
+    source: &wpr_windows::core::IUnknown,
+) -> String {
     let mut out = format!("HRESULT: {hresult}");
 
     unsafe {
@@ -338,7 +341,7 @@ fn wpr_error_context(hresult: windows_core::HRESULT, source: &windows_core::IUnk
         }
     }
 
-    fn append_control_chain(out: &mut String, source: &windows_core::IUnknown) {
+    fn append_control_chain(out: &mut String, source: &wpr_windows::core::IUnknown) {
         let Ok(info) = source.cast::<IControlErrorInfo>() else {
             return;
         };
@@ -371,7 +374,7 @@ fn wpr_error_context(hresult: windows_core::HRESULT, source: &windows_core::IUnk
     }
     append_control_chain(&mut out, source);
 
-    if let Ok(info) = source.cast::<windows::Win32::System::Com::IErrorInfo>() {
+    if let Ok(info) = source.cast::<wpr_windows::Win32::System::Com::IErrorInfo>() {
         unsafe {
             if let Ok(desc) = info.GetDescription()
                 && !desc.is_empty()
@@ -388,17 +391,17 @@ trait WprContext<T> {
     fn wpr_context(self, source: &impl Interface) -> Result<T>;
 }
 
-impl<T> WprContext<T> for windows_core::Result<T> {
+impl<T> WprContext<T> for wpr_windows::core::Result<T> {
     fn wpr_context(self, source: &impl Interface) -> Result<T> {
         self.map_err(|e| {
-            let unknown: windows_core::IUnknown = source.cast().expect("cast to IUnknown");
+            let unknown: wpr_windows::core::IUnknown = source.cast().expect("cast to IUnknown");
             let context = wpr_error_context(e.code(), &unknown);
             anyhow::anyhow!("{context}")
         })
     }
 }
 
-fn create_wpr<T: windows_core::Interface>(clsid: &windows_core::GUID) -> Result<T> {
+fn create_wpr<T: wpr_windows::core::Interface>(clsid: &wpr_windows::core::GUID) -> Result<T> {
     unsafe {
         WPRCCreateInstanceUnderInstanceName::<_, T>(
             &BSTR::from(INSTANCE_NAME),

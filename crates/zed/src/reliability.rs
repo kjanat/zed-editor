@@ -142,7 +142,9 @@ fn start_memory_usage_logging(
             return;
         };
         let refresh_kind = ProcessRefreshKind::nothing().with_memory();
-        let mut system = System::new();
+        let Some(mut system) = System::new().log_err() else {
+            return;
+        };
         let mut last_logged_resident: Option<u64> = None;
         let mut last_logged_at = Instant::now();
         loop {
@@ -508,7 +510,7 @@ async fn upload_build_timings(_client: Arc<Client>) -> Result<()> {
         .unwrap_or(1);
     let system = System::new_with_specifics(
         RefreshKind::nothing().with_memory(MemoryRefreshKind::everything()),
-    );
+    )?;
     let ram_size_gb = (system.total_memory() as f64) / (1024.0 * 1024.0 * 1024.0);
 
     let mut entries = smol::fs::read_dir(&build_timings_dir).await?;

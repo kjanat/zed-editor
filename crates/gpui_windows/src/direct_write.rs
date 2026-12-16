@@ -788,8 +788,8 @@ impl DirectWriteState {
                 DWRITE_MEASURING_MODE_NATURAL,
                 grid_fit_mode,
                 antialias_mode,
-                origin.X,
-                origin.Y,
+                origin.x,
+                origin.y,
             )?)
         })
     }
@@ -1821,7 +1821,11 @@ fn get_name(string: IDWriteLocalizedStrings, locale: &HSTRING) -> Result<String>
                 &mut exists as _,
             )?
         };
-        anyhow::ensure!(exists.as_bool(), "No localised string for {locale}");
+        anyhow::ensure!(
+            exists.as_bool(),
+            "No localised string for {}",
+            locale.to_string_lossy()
+        );
     }
 
     let name_length = unsafe { string.GetStringLength(locale_name_index) }? as usize;

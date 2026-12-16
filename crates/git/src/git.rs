@@ -235,6 +235,7 @@ impl Oid {
 
     #[cfg(any(test, feature = "test-support"))]
     pub fn random(rng: &mut impl rand::Rng) -> Self {
+        use rand::RngExt as _;
         let mut bytes = [0u8; SHA256_BYTE_LENGTH];
         rng.fill(&mut bytes[..SHA1_BYTE_LENGTH]);
         Self {

@@ -98,6 +98,7 @@ pub(crate) async fn start_wayland_desktop_capture(
         let mut current_width: u32 = 0;
         let mut current_height: u32 = 0;
         let mut video_frame = VideoFrame {
+            frame_metadata: None,
             rotation: VideoRotation::VideoRotation0,
             buffer: NV12Buffer::new(1, 1),
             timestamp_us: 0,

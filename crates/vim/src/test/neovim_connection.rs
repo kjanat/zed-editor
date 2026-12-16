@@ -8,17 +8,13 @@ use std::{
 #[cfg(feature = "neovim")]
 use async_compat::Compat;
 #[cfg(feature = "neovim")]
-use async_trait::async_trait;
-#[cfg(feature = "neovim")]
 use gpui::Keystroke;
 
 #[cfg(feature = "neovim")]
 use language::Point;
 
 #[cfg(feature = "neovim")]
-use nvim_rs::{
-    Handler, Neovim, UiAttachOptions, Value, create::tokio::new_child_cmd, error::LoopError,
-};
+use nvim_rs::{Handler, Neovim, UiAttachOptions, create::tokio::new_child_cmd, error::LoopError};
 #[cfg(feature = "neovim")]
 use parking_lot::ReentrantMutex;
 use serde::{Deserialize, Serialize};
@@ -540,26 +536,8 @@ impl Drop for NeovimConnection {
 struct NvimHandler {}
 
 #[cfg(feature = "neovim")]
-#[async_trait]
 impl Handler for NvimHandler {
     type Writer = nvim_rs::compat::tokio::Compat<ChildStdin>;
-
-    async fn handle_request(
-        &self,
-        _event_name: String,
-        _arguments: Vec<Value>,
-        _neovim: Neovim<Self::Writer>,
-    ) -> Result<Value, Value> {
-        unimplemented!();
-    }
-
-    async fn handle_notify(
-        &self,
-        _event_name: String,
-        _arguments: Vec<Value>,
-        _neovim: Neovim<Self::Writer>,
-    ) {
-    }
 }
 
 #[cfg(feature = "neovim")]

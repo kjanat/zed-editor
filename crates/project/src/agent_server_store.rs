@@ -1151,7 +1151,7 @@ fn versioned_archive_cache_dir(
 
     let mut version_hasher = Sha256::new();
     version_hasher.update(version.as_bytes());
-    let version_hash = format!("{:x}", version_hasher.finalize());
+    let version_hash = hex::encode(version_hasher.finalize());
 
     let mut archive_hasher = Sha256::new();
     archive_hasher.update(archive_url.as_bytes());
@@ -1159,7 +1159,7 @@ fn versioned_archive_cache_dir(
         archive_hasher.update(b"\0sha256:");
         archive_hasher.update(sha256.to_ascii_lowercase().as_bytes());
     }
-    let archive_hash = format!("{:x}", archive_hasher.finalize());
+    let archive_hash = hex::encode(archive_hasher.finalize());
 
     base_dir.join(format!(
         "v_{sanitized_version}_{}_{}",
@@ -2884,7 +2884,7 @@ printf '%s' 'repaired agent' > node_modules/@scope/agent/bin/agent.js
         let temp_dir = tempfile::tempdir().unwrap();
         let installation_dir = temp_dir.path().join("agent");
         let contents = b"verified agent";
-        let expected_sha256 = format!("{:X}", Sha256::digest(contents));
+        let expected_sha256 = hex::encode_upper(Sha256::digest(contents));
         let http_client = static_http_client(contents.to_vec());
         let mut agent = make_registry_archive_agent(
             cx,

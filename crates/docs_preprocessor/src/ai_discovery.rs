@@ -1,6 +1,5 @@
 use anyhow::{Context, Result};
-use mdbook::BookItem;
-use mdbook::book::Book;
+use mdbook_preprocessor::book::{Book, BookItem};
 use regex::Regex;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

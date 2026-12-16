@@ -12,7 +12,7 @@ use http_client::{
     AsyncBody, HttpClient, HttpClientWithUrl, Method, Request, StatusCode, http::HeaderMap,
 };
 use parking_lot::Mutex;
-use rand::{Rng as _, SeedableRng as _, rngs::StdRng};
+use rand::{RngExt as _, rngs::StdRng};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -74,7 +74,7 @@ impl SentryDsn {
 }
 
 pub fn new_id() -> String {
-    format!("{:032x}", StdRng::from_os_rng().random::<u128>())
+    format!("{:032x}", rand::make_rng::<StdRng>().random::<u128>())
 }
 
 pub fn timestamp(time: DateTime<Utc>) -> f64 {

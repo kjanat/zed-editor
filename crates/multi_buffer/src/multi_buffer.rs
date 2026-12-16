@@ -28,6 +28,8 @@ use language::{
     Unclipped,
     language_settings::{AllLanguageSettings, LanguageSettings},
 };
+#[cfg(any(test, feature = "test-support"))]
+use rand::RngExt as _;
 
 #[cfg(any(test, feature = "test-support"))]
 use gpui::AppContext as _;

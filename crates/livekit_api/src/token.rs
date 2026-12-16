@@ -139,14 +139,14 @@ fn create_with_issued_at(
     Ok(jsonwebtoken::encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(secret_key.as_ref()),
+        &EncodingKey::from_secret(secret_key.as_ref())?,
     )?)
 }
 
 pub fn validate<'a>(token: &'a str, secret_key: &str) -> Result<ClaimGrants<'a>> {
     let token = jsonwebtoken::decode(
         token,
-        &DecodingKey::from_secret(secret_key.as_ref()),
+        &DecodingKey::from_secret(secret_key.as_ref())?,
         &Validation::default(),
     )?;
 
@@ -164,7 +164,7 @@ pub fn validate_with_timestamp_source<'a>(
     validation.validate_nbf = false;
     let token: jsonwebtoken::TokenData<ClaimGrants<'_>> = jsonwebtoken::decode(
         token,
-        &DecodingKey::from_secret(secret_key.as_ref()),
+        &DecodingKey::from_secret(secret_key.as_ref())?,
         &validation,
     )?;
     let claims = token.claims;

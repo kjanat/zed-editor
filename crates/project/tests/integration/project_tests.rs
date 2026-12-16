@@ -64,7 +64,7 @@ use project::{
     task_store::{TaskSettingsLocation, TaskStore},
     *,
 };
-use rand::{Rng as _, rngs::StdRng};
+use rand::{RngExt as _, rngs::StdRng};
 use serde_json::json;
 use settings::{GlobalLspSettingsContent, SettingsStore, SplicingVec};
 #[cfg(target_os = "linux")]

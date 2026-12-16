@@ -1,4 +1,4 @@
-use rand::Rng;
+use rand::{Rng, RngExt};
 
 pub const RUST_MODULE_HEADER_LINES: usize = 10;
 pub const RUST_FUNCTION_LINES: usize = 12;

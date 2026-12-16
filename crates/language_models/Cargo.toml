@@ -42,6 +42,7 @@ futures.workspace               = true
 google_ai.workspace             = true
 gpui.workspace                  = true
 gpui_tokio.workspace            = true
+hex.workspace                   = true
 http_client.workspace           = true
 language_model.workspace        = true
 language_models_cloud.workspace = true

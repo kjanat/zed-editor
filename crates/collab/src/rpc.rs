@@ -15,20 +15,19 @@ use anyhow::{Context as _, anyhow, bail};
 use async_tungstenite::tungstenite::{
     Message as TungsteniteMessage, protocol::CloseFrame as TungsteniteCloseFrame,
 };
-use axum::headers::UserAgent;
 use axum::{
-    Extension, Router, TypedHeader,
-    body::Body,
+    Extension, Router,
     extract::{
         ConnectInfo, WebSocketUpgrade,
         ws::{CloseFrame as AxumCloseFrame, Message as AxumMessage},
     },
-    headers::{Header, HeaderName},
-    http::StatusCode,
+    http::{HeaderName, StatusCode},
     middleware,
     response::IntoResponse,
     routing::get,
 };
+use axum_extra::headers::UserAgent;
+use axum_extra::{TypedHeader, headers::Header};
 use collections::{HashSet, TypeIdHashMap};
 pub use connection_pool::{ConnectionPool, ZedVersion};
 use core::fmt::{self, Debug, Formatter};
@@ -1142,18 +1141,18 @@ impl Header for ProtocolVersion {
         ZED_PROTOCOL_VERSION.get_or_init(|| HeaderName::from_static("x-zed-protocol-version"))
     }
 
-    fn decode<'i, I>(values: &mut I) -> Result<Self, axum::headers::Error>
+    fn decode<'i, I>(values: &mut I) -> Result<Self, axum_extra::headers::Error>
     where
         Self: Sized,
         I: Iterator<Item = &'i axum::http::HeaderValue>,
     {
         let version = values
             .next()
-            .ok_or_else(axum::headers::Error::invalid)?
+            .ok_or_else(axum_extra::headers::Error::invalid)?
             .to_str()
-            .map_err(|_| axum::headers::Error::invalid())?
+            .map_err(|_| axum_extra::headers::Error::invalid())?
             .parse()
-            .map_err(|_| axum::headers::Error::invalid())?;
+            .map_err(|_| axum_extra::headers::Error::invalid())?;
         Ok(Self(version))
     }
 
@@ -1169,18 +1168,18 @@ impl Header for AppVersionHeader {
         ZED_APP_VERSION.get_or_init(|| HeaderName::from_static("x-zed-app-version"))
     }
 
-    fn decode<'i, I>(values: &mut I) -> Result<Self, axum::headers::Error>
+    fn decode<'i, I>(values: &mut I) -> Result<Self, axum_extra::headers::Error>
     where
         Self: Sized,
         I: Iterator<Item = &'i axum::http::HeaderValue>,
     {
         let version = values
             .next()
-            .ok_or_else(axum::headers::Error::invalid)?
+            .ok_or_else(axum_extra::headers::Error::invalid)?
             .to_str()
-            .map_err(|_| axum::headers::Error::invalid())?
+            .map_err(|_| axum_extra::headers::Error::invalid())?
             .parse()
-            .map_err(|_| axum::headers::Error::invalid())?;
+            .map_err(|_| axum_extra::headers::Error::invalid())?;
         Ok(Self(version))
     }
 
@@ -1198,7 +1197,7 @@ impl Header for ReleaseChannelHeader {
         ZED_RELEASE_CHANNEL.get_or_init(|| HeaderName::from_static("x-zed-release-channel"))
     }
 
-    fn decode<'i, I>(values: &mut I) -> Result<Self, axum::headers::Error>
+    fn decode<'i, I>(values: &mut I) -> Result<Self, axum_extra::headers::Error>
     where
         Self: Sized,
         I: Iterator<Item = &'i axum::http::HeaderValue>,
@@ -1206,9 +1205,9 @@ impl Header for ReleaseChannelHeader {
         Ok(Self(
             values
                 .next()
-                .ok_or_else(axum::headers::Error::invalid)?
+                .ok_or_else(axum_extra::headers::Error::invalid)?
                 .to_str()
-                .map_err(|_| axum::headers::Error::invalid())?
+                .map_err(|_| axum_extra::headers::Error::invalid())?
                 .to_owned(),
         ))
     }
@@ -1218,7 +1217,7 @@ impl Header for ReleaseChannelHeader {
     }
 }
 
-pub fn routes(server: Arc<Server>) -> Router<(), Body> {
+pub fn routes(server: Arc<Server>) -> Router {
     Router::new()
         .route("/rpc", get(handle_websocket_request))
         .layer(
@@ -3858,13 +3857,13 @@ async fn mark_notification_as_read(
 
 fn to_axum_message(message: TungsteniteMessage) -> anyhow::Result<AxumMessage> {
     let message = match message {
-        TungsteniteMessage::Text(payload) => AxumMessage::Text(payload.as_str().to_string()),
-        TungsteniteMessage::Binary(payload) => AxumMessage::Binary(payload.into()),
-        TungsteniteMessage::Ping(payload) => AxumMessage::Ping(payload.into()),
-        TungsteniteMessage::Pong(payload) => AxumMessage::Pong(payload.into()),
+        TungsteniteMessage::Text(payload) => AxumMessage::Text(payload.as_str().into()),
+        TungsteniteMessage::Binary(payload) => AxumMessage::Binary(payload),
+        TungsteniteMessage::Ping(payload) => AxumMessage::Ping(payload),
+        TungsteniteMessage::Pong(payload) => AxumMessage::Pong(payload),
         TungsteniteMessage::Close(frame) => AxumMessage::Close(frame.map(|frame| AxumCloseFrame {
             code: frame.code.into(),
-            reason: frame.reason.as_str().to_owned().into(),
+            reason: frame.reason.as_str().into(),
         })),
         // We should never receive a frame while reading the message, according
         // to the `tungstenite` maintainers:
@@ -3884,14 +3883,14 @@ fn to_axum_message(message: TungsteniteMessage) -> anyhow::Result<AxumMessage> {
 
 fn to_tungstenite_message(message: AxumMessage) -> TungsteniteMessage {
     match message {
-        AxumMessage::Text(payload) => TungsteniteMessage::Text(payload.into()),
-        AxumMessage::Binary(payload) => TungsteniteMessage::Binary(payload.into()),
-        AxumMessage::Ping(payload) => TungsteniteMessage::Ping(payload.into()),
-        AxumMessage::Pong(payload) => TungsteniteMessage::Pong(payload.into()),
+        AxumMessage::Text(payload) => TungsteniteMessage::Text(payload.as_str().into()),
+        AxumMessage::Binary(payload) => TungsteniteMessage::Binary(payload),
+        AxumMessage::Ping(payload) => TungsteniteMessage::Ping(payload),
+        AxumMessage::Pong(payload) => TungsteniteMessage::Pong(payload),
         AxumMessage::Close(frame) => {
             TungsteniteMessage::Close(frame.map(|frame| TungsteniteCloseFrame {
                 code: frame.code.into(),
-                reason: frame.reason.as_ref().into(),
+                reason: frame.reason.as_str().into(),
             }))
         }
     }

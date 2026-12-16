@@ -354,7 +354,8 @@ fn cpu_name() -> Option<&'static str> {
         .get_or_init(|| {
             let system = sysinfo::System::new_with_specifics(
                 sysinfo::RefreshKind::nothing().with_cpu(sysinfo::CpuRefreshKind::nothing()),
-            );
+            )
+            .ok()?;
             system
                 .cpus()
                 .first()

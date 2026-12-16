@@ -27,7 +27,7 @@ use language::{FakeLspAdapter, rust_lang};
 use language_model::LanguageModelRegistry;
 use project::{FakeFs, Project};
 use prompt_store::ProjectContext;
-use rand::{Rng as _, SeedableRng as _, rngs::StdRng};
+use rand::{RngExt as _, SeedableRng as _, rngs::StdRng};
 use serde_json::{Value, json};
 use settings::{Settings as _, SettingsStore};
 use std::hint::black_box;

@@ -20,6 +20,8 @@ use locator::Locator;
 use operation_queue::OperationQueue;
 pub use patch::Patch;
 use postage::{oneshot, prelude::*};
+#[cfg(any(test, feature = "test-support"))]
+use rand::RngExt as _;
 
 use regex::Regex;
 pub use rope::*;

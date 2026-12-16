@@ -38,8 +38,6 @@ use gpui_util::{
     collections::{FxHashMap, FxHashSet},
     measure, post_inc,
 };
-use itertools::FoldWhile::{Continue, Done};
-use itertools::Itertools;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 use objc2_core_foundation::CFRetained;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -1353,18 +1351,16 @@ impl Frame {
     }
 
     pub(crate) fn cursor_style(&self, window: &Window) -> Option<CursorStyle> {
-        self.cursor_styles
-            .iter()
-            .rev()
-            .fold_while(None, |style, request| match request.hitbox_id {
-                None => Done(Some(request.style)),
-                Some(hitbox_id) => Continue(style.or_else(|| {
-                    hitbox_id
-                        .is_hovered_ignoring_last_input(window)
-                        .then_some(request.style)
-                })),
-            })
-            .into_inner()
+        let mut hovered_style = None;
+        for request in self.cursor_styles.iter().rev() {
+            let Some(hitbox_id) = request.hitbox_id else {
+                return Some(request.style);
+            };
+            if hovered_style.is_none() && hitbox_id.is_hovered_ignoring_last_input(window) {
+                hovered_style = Some(request.style);
+            }
+        }
+        hovered_style
     }
 
     pub(crate) fn hit_test(&self, position: Point<Pixels>) -> HitTest {
@@ -2239,7 +2235,7 @@ impl Window {
             }
             let initial_tree = accesskit::TreeUpdate {
                 nodes: vec![(ROOT_NODE_ID, initial_root_node)],
-                tree: Some(accesskit::Tree::new(ROOT_NODE_ID)),
+                tree: Some(accesskit::TreeInfo::new(ROOT_NODE_ID)),
                 tree_id: accesskit::TreeId::ROOT,
                 focus: ROOT_NODE_ID,
             };

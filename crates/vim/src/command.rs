@@ -1151,7 +1151,7 @@ impl VimCommand {
             .strip_prefix(self.prefix)?
             .chars()
             .zip_longest(self.suffix.chars())
-            .skip_while(|e| e.clone().both().map(|(s, q)| s == q).unwrap_or(false))
+            .skip_while(|e| e.both().is_some_and(|(s, q)| s == q))
             .filter_map(|e| e.left())
             .collect::<String>();
         let has_bang = rest.starts_with('!');

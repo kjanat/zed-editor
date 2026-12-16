@@ -5356,7 +5356,9 @@ impl AcpThread {
                 // v1 metadata describes this report, not a patch to the previous one.
                 self.usage_meta = update.meta;
                 self.update_usage(
-                    acp_v2::UsageUpdate::new(update.used, update.size)
+                    acp_v2::UsageUpdate::new()
+                        .used(update.used)
+                        .size(update.size)
                         // v1 has no way to clear the cost, so a missing cost leaves it unchanged.
                         .cost(update.cost.map_or(MaybeUndefined::Undefined, |cost| {
                             MaybeUndefined::Value(
@@ -6502,8 +6504,16 @@ impl AcpThread {
     pub fn update_usage(&mut self, update: acp_v2::UsageUpdate, cx: &mut Context<Self>) {
         MetadataUpdate::V2(update.meta).apply(&mut self.usage_meta);
         let usage = self.token_usage.get_or_insert_with(Default::default);
-        usage.max_tokens = update.size;
-        usage.used_tokens = update.used;
+        for (field, patch) in [
+            (&mut usage.max_tokens, update.size),
+            (&mut usage.used_tokens, update.used),
+        ] {
+            match patch {
+                MaybeUndefined::Undefined => {}
+                MaybeUndefined::Null => *field = 0,
+                MaybeUndefined::Value(value) => *field = value,
+            }
+        }
         match update.cost {
             MaybeUndefined::Undefined => {}
             MaybeUndefined::Null => self.cost = None,
@@ -23458,6 +23468,21 @@ mod tests {
                     .to_markdown(cx)
                     .contains("Optional integration failed")
             );
+        });
+    }
+
+    #[gpui::test]
+    async fn usage_patches_preserve_omitted_counts_and_clear_nulls(cx: &mut TestAppContext) {
+        init_test(cx);
+        let thread = new_test_thread(cx).await;
+        thread.update(cx, |thread, cx| {
+            thread.update_usage(acp_v2::UsageUpdate::new().used(5).size(20), cx);
+            thread.update_usage(acp_v2::UsageUpdate::new().used(7), cx);
+            let usage = thread.token_usage().expect("updated usage");
+            assert_eq!((usage.used_tokens, usage.max_tokens), (7, 20));
+            thread.update_usage(acp_v2::UsageUpdate::new().size(MaybeUndefined::Null), cx);
+            let usage = thread.token_usage().expect("cleared size");
+            assert_eq!((usage.used_tokens, usage.max_tokens), (7, 0));
         });
     }
 

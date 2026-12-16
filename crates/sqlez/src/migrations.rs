@@ -110,15 +110,16 @@ impl Connection {
                 {
                     continue;
                 }
+                let options = sqlformat::FormatOptions::default();
                 let migration =
-                    sqlformat::format(migration, &sqlformat::QueryParams::None, Default::default());
+                    sqlformat::format(migration, &sqlformat::QueryParams::None, &options);
                 if let Some((_, _, completed_migration)) = completed_migrations.get(index) {
                     // Reformat completed migrations with the current `sqlformat` version, so that past migrations stored
                     // conform to the new formatting rules.
                     let completed_migration = sqlformat::format(
                         completed_migration,
                         &sqlformat::QueryParams::None,
-                        Default::default(),
+                        &options,
                     );
                     if completed_migration == migration {
                         // Migration already run. Continue

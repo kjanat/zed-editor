@@ -394,7 +394,10 @@ fn get_processes_for_project(project: &Entity<Project>, cx: &mut App) -> Task<Ar
                 .without_tasks()
                 .with_cmd(UpdateKind::Always),
         );
-        let mut processes: Box<[_]> = System::new_with_specifics(refresh_kind)
+        let Ok(system) = System::new_with_specifics(refresh_kind) else {
+            return Task::ready(Arc::from([]));
+        };
+        let mut processes: Box<[_]> = system
             .processes()
             .values()
             .map(|process| {

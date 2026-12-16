@@ -1141,10 +1141,7 @@ mod windows_job {
                 }
                 match Thread32Next(snapshot, &mut entry) {
                     Ok(()) => {}
-                    Err(error)
-                        if error.code()
-                            == windows::core::HRESULT::from_win32(ERROR_NO_MORE_FILES.0) =>
-                    {
+                    Err(error) if error.code() == ERROR_NO_MORE_FILES.to_hresult() => {
                         break;
                     }
                     Err(error) => return Err(error).context("reading child thread entries"),

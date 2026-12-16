@@ -745,6 +745,10 @@ mod macos {
         );
     }
 
+    #[expect(
+        deprecated,
+        reason = "thread_suspend2 is unavailable on our macOS 12 deployment target"
+    )]
     pub(super) unsafe fn suspend_all_other_threads() {
         let task = unsafe { mach2::traps::current_task() };
         let mut threads: mach2::mach_types::thread_act_array_t = std::ptr::null_mut();
@@ -761,6 +765,10 @@ mod macos {
         }
     }
 
+    #[expect(
+        deprecated,
+        reason = "thread_resume2 is unavailable on our macOS 12 deployment target"
+    )]
     pub(super) unsafe fn resume_all_other_threads() {
         let task = unsafe { mach2::traps::current_task() };
         let mut threads: mach2::mach_types::thread_act_array_t = std::ptr::null_mut();

@@ -6,7 +6,7 @@ license           = "GPL-3.0-or-later"
 publish.workspace = true
 
 [features]
-neovim = ["async-compat", "async-trait", "nvim-rs", "tokio"]
+neovim = ["async-compat", "nvim-rs", "tokio"]
 
 [lib]
 doctest = false
@@ -15,7 +15,6 @@ path    = "src/vim.rs"
 [dependencies]
 anyhow.workspace                = true
 async-compat                    = { workspace = true, "optional" = true }
-async-trait                     = { workspace = true, "optional" = true }
 collections.workspace           = true
 command_palette.workspace       = true
 command_palette_hooks.workspace = true
@@ -29,7 +28,7 @@ language.workspace              = true
 log.workspace                   = true
 menu.workspace                  = true
 multi_buffer.workspace          = true
-nvim-rs                         = { version = "0.9.2", features = ["use_tokio"], optional = true }
+nvim-rs                         = { version = "0.10.0", features = ["use_tokio"], optional = true }
 picker.workspace                = true
 project.workspace               = true
 regex.workspace                 = true

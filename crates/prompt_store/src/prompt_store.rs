@@ -1,13 +1,13 @@
 mod prompts;
 pub mod rules_to_skills_migration;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use chrono::{DateTime, Utc};
 use collections::HashMap;
 
 use gpui::{AppContext, SharedString, Task};
 use heed::{
-    Database, RoTxn,
+    CommitOrAbort, Database, RoTxn,
     types::{SerdeBincode, SerdeJson, Str},
 };
 pub use prompts::*;
@@ -132,9 +132,9 @@ impl std::fmt::Display for PromptId {
 }
 
 struct PromptStore {
-    env: heed::Env,
+    env: heed::Env<heed::WithoutTls>,
     metadata_cache: MetadataCache,
-    bodies: Database<SerdeJson<PromptId>, Str>,
+    bodies: Database<'static, SerdeJson<PromptId>, Str>,
 }
 
 #[derive(Default)]
@@ -145,7 +145,7 @@ struct MetadataCache {
 
 impl MetadataCache {
     fn from_db(
-        db: Database<SerdeJson<PromptId>, SerdeJson<PromptMetadata>>,
+        db: Database<'static, SerdeJson<PromptId>, SerdeJson<PromptMetadata>>,
         txn: &RoTxn,
     ) -> Result<Self> {
         let mut cache = MetadataCache::default();
@@ -193,21 +193,26 @@ impl PromptStore {
 
         let db_env = unsafe {
             heed::EnvOpenOptions::new()
+                .read_txn_without_tls()
                 .map_size(1024 * 1024 * 1024) // 1GB
                 .max_dbs(4) // Metadata and bodies (possibly v1 of both as well)
                 .open(db_path)?
         };
 
-        let mut txn = db_env.write_txn()?;
-        let metadata = db_env.create_database(&mut txn, Some("metadata.v2"))?;
-        let bodies = db_env.create_database(&mut txn, Some("bodies.v2"))?;
-        txn.commit()?;
+        let (metadata, bodies) = db_env
+            .create_databases_and_commit(db_env.write_txn()?, |opener, txn| {
+                let metadata = opener.create_database(txn, Some("metadata.v2"))?;
+                let bodies = opener.create_database(txn, Some("bodies.v2"))?;
+                Ok::<_, heed::Error>(CommitOrAbort::<_, ()>::Commit((metadata, bodies)))
+            })?
+            .commit()
+            .context("prompt database creation aborted")?;
 
         Self::upgrade_dbs(&db_env, metadata, bodies).log_err();
 
         let txn = db_env.read_txn()?;
         let metadata_cache = MetadataCache::from_db(metadata, &txn)?;
-        txn.commit()?;
+        drop(txn);
 
         Ok(Some(Self {
             env: db_env,
@@ -217,60 +222,61 @@ impl PromptStore {
     }
 
     fn upgrade_dbs(
-        env: &heed::Env,
-        metadata_db: heed::Database<SerdeJson<PromptId>, SerdeJson<PromptMetadata>>,
-        bodies_db: heed::Database<SerdeJson<PromptId>, Str>,
+        env: &heed::Env<heed::WithoutTls>,
+        metadata_db: heed::Database<'static, SerdeJson<PromptId>, SerdeJson<PromptMetadata>>,
+        bodies_db: heed::Database<'static, SerdeJson<PromptId>, Str>,
     ) -> Result<()> {
-        let mut txn = env.write_txn()?;
-        let Some(bodies_v1_db) = env
-            .open_database::<SerdeBincode<PromptIdV1>, SerdeBincode<String>>(
-                &txn,
-                Some("bodies"),
-            )?
-        else {
-            return Ok(());
-        };
-        let mut bodies_v1 = bodies_v1_db
-            .iter(&txn)?
-            .collect::<heed::Result<HashMap<_, _>>>()?;
-
-        let Some(metadata_v1_db) = env
-            .open_database::<SerdeBincode<PromptIdV1>, SerdeBincode<PromptMetadataV1>>(
-                &txn,
-                Some("metadata"),
-            )?
-        else {
-            return Ok(());
-        };
-        let metadata_v1 = metadata_v1_db
-            .iter(&txn)?
-            .collect::<heed::Result<HashMap<_, _>>>()?;
-
-        for (prompt_id_v1, metadata_v1) in metadata_v1 {
-            let prompt_id_v2 = UserPromptId(prompt_id_v1.0).into();
-            let Some(body_v1) = bodies_v1.remove(&prompt_id_v1) else {
-                continue;
+        env.create_databases_and_commit(env.write_txn()?, |opener, txn| -> Result<_> {
+            let Some(bodies_v1_db) = opener
+                .open_database::<SerdeBincode<PromptIdV1>, SerdeBincode<String>>(
+                    txn,
+                    Some("bodies"),
+                )?
+            else {
+                return Ok(CommitOrAbort::Abort(()));
             };
+            let mut bodies_v1 = bodies_v1_db
+                .iter(txn)?
+                .collect::<heed::Result<HashMap<_, _>>>()?;
 
-            if metadata_db
-                .get(&txn, &prompt_id_v2)?
-                .is_none_or(|metadata_v2| metadata_v1.saved_at > metadata_v2.saved_at)
-            {
-                metadata_db.put(
-                    &mut txn,
-                    &prompt_id_v2,
-                    &PromptMetadata {
-                        id: prompt_id_v2,
-                        title: metadata_v1.title.clone(),
-                        default: metadata_v1.default,
-                        saved_at: metadata_v1.saved_at,
-                    },
-                )?;
-                bodies_db.put(&mut txn, &prompt_id_v2, &body_v1)?;
+            let Some(metadata_v1_db) = opener
+                .open_database::<SerdeBincode<PromptIdV1>, SerdeBincode<PromptMetadataV1>>(
+                    txn,
+                    Some("metadata"),
+                )?
+            else {
+                return Ok(CommitOrAbort::Abort(()));
+            };
+            let metadata_v1 = metadata_v1_db
+                .iter(txn)?
+                .collect::<heed::Result<HashMap<_, _>>>()?;
+
+            for (prompt_id_v1, metadata_v1) in metadata_v1 {
+                let prompt_id_v2 = UserPromptId(prompt_id_v1.0).into();
+                let Some(body_v1) = bodies_v1.remove(&prompt_id_v1) else {
+                    continue;
+                };
+
+                if metadata_db
+                    .get(txn, &prompt_id_v2)?
+                    .is_none_or(|metadata_v2| metadata_v1.saved_at > metadata_v2.saved_at)
+                {
+                    metadata_db.put(
+                        txn,
+                        &prompt_id_v2,
+                        &PromptMetadata {
+                            id: prompt_id_v2,
+                            title: metadata_v1.title.clone(),
+                            default: metadata_v1.default,
+                            saved_at: metadata_v1.saved_at,
+                        },
+                    )?;
+                    bodies_db.put(txn, &prompt_id_v2, &body_v1)?;
+                }
             }
-        }
 
-        txn.commit()?;
+            Ok(CommitOrAbort::Commit(()))
+        })?;
 
         Ok(())
     }
@@ -341,7 +347,12 @@ mod tests {
 
         let temp_dir = tempfile::tempdir().unwrap();
         let db_path = temp_dir.path();
-        let env = unsafe { heed::EnvOpenOptions::new().open(db_path) }.unwrap();
+        let env = unsafe {
+            heed::EnvOpenOptions::new()
+                .read_txn_without_tls()
+                .open(db_path)
+        }
+        .unwrap();
         env.prepare_for_closing().wait();
         let store = PromptStore::open(db_path).unwrap().unwrap();
 

@@ -6432,7 +6432,7 @@ pub(crate) mod tests {
                     cx,
                 );
             }
-            thread.update_usage(acp_v2::UsageUpdate::new(10, 100), cx);
+            thread.update_usage(acp_v2::UsageUpdate::new().used(10).size(100), cx);
         });
         cx.run_until_parked();
         assert_eq!(
@@ -6572,7 +6572,7 @@ pub(crate) mod tests {
                     cx,
                 );
             }
-            thread.update_usage(acp_v2::UsageUpdate::new(10, 100), cx);
+            thread.update_usage(acp_v2::UsageUpdate::new().used(10).size(100), cx);
         });
         cx.run_until_parked();
         assert_eq!(

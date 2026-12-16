@@ -59,3 +59,19 @@ fn test_find_binding_later_section_overrides_earlier() {
     let binding = find_binding_in_keymap(&keymap, "some::Action");
     assert_eq!(binding.as_deref(), Some("ctrl-b"));
 }
+
+#[test]
+fn accepts_both_mdbook_formats() -> Result<()> {
+    for (mut input, legacy) in [
+        (
+            json!({"sections": ["Separator"], "__non_exhaustive": null}),
+            true,
+        ),
+        (json!({"items": ["Separator"]}), false),
+    ] {
+        assert_eq!(normalize_book(&mut input)?, legacy);
+        let book: Book = serde_json::from_value(input)?;
+        assert!(matches!(book.items.as_slice(), [BookItem::Separator]));
+    }
+    Ok(())
+}

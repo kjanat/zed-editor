@@ -1,6 +1,5 @@
 use anyhow::{Context as _, Result, ensure};
 use diffy::{Line, Patch};
-use std::borrow::Cow;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct PatchFile {
@@ -35,13 +34,28 @@ pub(super) fn parse_patch(text: &str) -> Result<Vec<PatchFile>> {
     for section in boundaries.windows(2) {
         let section = &text[section[0]..section[1]];
         check_coordinate_bounds(section)?;
-        let section = normalize_quoted_paths(section)?;
-        let patch = Patch::from_str(&section).context("invalid Git patch")?;
+        let patch = Patch::from_str(section).context("invalid Git patch")?;
         if patch.hunks().is_empty() {
             // File operations, including binary and rename-only changes, come from ACP's
             // structured changes. They do not need to be inferred from Git's preamble.
             continue;
         }
+        // diffy accepts trailing mail signatures, but ACP needs to account for
+        // every line after the first hunk, including header-like file content.
+        let body_lines = section
+            .lines()
+            .skip_while(|line| !line.starts_with("@@ "))
+            .filter(|line| *line != "\\ No newline at end of file")
+            .count();
+        let parsed_lines: usize = patch
+            .hunks()
+            .iter()
+            .map(|hunk| 1 + hunk.lines().len())
+            .sum();
+        ensure!(
+            body_lines == parsed_lines,
+            "unexpected trailing patch content"
+        );
         let (old_path, new_path) = if patch.original().is_none() && patch.modified().is_none() {
             (None, None)
         } else {
@@ -86,88 +100,6 @@ pub(super) fn parse_patch(text: &str) -> Result<Vec<PatchFile>> {
         });
     }
     Ok(files)
-}
-
-fn normalize_quoted_paths(section: &str) -> Result<Cow<'_, str>> {
-    if section.starts_with("@@ ") {
-        return Ok(Cow::Borrowed(section));
-    }
-    let header_end = section
-        .find("\n@@ ")
-        .map_or(section.len(), |offset| offset + 1);
-    let (headers, hunks) = section.split_at(header_end);
-    if !headers.contains("--- \"") && !headers.contains("+++ \"") {
-        return Ok(Cow::Borrowed(section));
-    }
-
-    // diffy understands escaped quotes, backslashes and whitespace, but not Git's
-    // octal byte escapes or \a, \b, \f and \v. Normalize only filename headers.
-    let mut normalized = Vec::with_capacity(section.len());
-    for line in headers.split_inclusive('\n') {
-        let Some((prefix, filename)) = line.split_once(' ').filter(|(prefix, filename)| {
-            matches!(*prefix, "---" | "+++") && filename.starts_with('"')
-        }) else {
-            normalized.extend_from_slice(line.as_bytes());
-            continue;
-        };
-        let filename_end = filename.find(['\t', '\n']).unwrap_or(filename.len());
-        let (filename, suffix) = filename.split_at(filename_end);
-        let filename = filename
-            .strip_prefix('"')
-            .and_then(|filename| filename.strip_suffix('"'))
-            .context("unterminated quoted patch filename")?;
-        normalized.extend_from_slice(prefix.as_bytes());
-        normalized.extend_from_slice(b" \"");
-        let mut bytes = filename.bytes();
-        while let Some(byte) = bytes.next() {
-            if byte != b'\\' {
-                normalized.push(byte);
-                continue;
-            }
-            let byte = match bytes.next().context("unterminated patch filename escape")? {
-                digit @ b'0'..=b'7' => {
-                    let mut value = digit - b'0';
-                    for _ in 0..2 {
-                        let digit = bytes
-                            .next()
-                            .filter(|digit| matches!(digit, b'0'..=b'7'))
-                            .context("invalid octal patch filename escape")?
-                            - b'0';
-                        value = value
-                            .checked_mul(8)
-                            .and_then(|value| value.checked_add(digit))
-                            .context("octal patch filename escape exceeds one byte")?;
-                    }
-                    value
-                }
-                b'a' => 0x07,
-                b'b' => 0x08,
-                b'f' => 0x0c,
-                b'v' => 0x0b,
-                b'n' => b'\n',
-                b'r' => b'\r',
-                b't' => b'\t',
-                b'\\' => b'\\',
-                b'"' => b'"',
-                _ => anyhow::bail!("invalid patch filename escape"),
-            };
-            match byte {
-                b'\0' => normalized.extend_from_slice(b"\\0"),
-                b'\n' => normalized.extend_from_slice(b"\\n"),
-                b'\r' => normalized.extend_from_slice(b"\\r"),
-                b'\t' => normalized.extend_from_slice(b"\\t"),
-                b'\\' => normalized.extend_from_slice(b"\\\\"),
-                b'"' => normalized.extend_from_slice(b"\\\""),
-                byte => normalized.push(byte),
-            }
-        }
-        normalized.push(b'"');
-        normalized.extend_from_slice(suffix.as_bytes());
-    }
-    normalized.extend_from_slice(hunks.as_bytes());
-    Ok(Cow::Owned(
-        String::from_utf8(normalized).context("patch filename is not UTF-8")?,
-    ))
 }
 
 fn patch_path(path: Option<&str>, prefix: &str) -> Result<Option<String>> {
@@ -401,6 +333,7 @@ mod tests {
             "diff --git /old /new\n--- /old\n+++ /new\n@@ -2 +2 @@\n-a\n+b\n@@ -1 +1 @@\n-c\n+d\n",
             "diff --git a/../relative b/../relative\n--- a/../relative\n+++ b/../relative\n@@ -1 +1 @@\n-a\n+b\n",
             "diff --git /old /new\n--- /old\n+++ /new\n@@ -1 +1 @@\n-a\n+b\ntrailing garbage\n",
+            "diff --git /old /new\n--- /old\n+++ /new\n@@ -1 +1 @@\n-a\n+b\n\\ trailing garbage\n",
             "diff --git /old /new\n--- /old\n+++ /new\n@@ -18446744073709551615 +1 @@\n-a\n+b\n@@ -2 +2 @@\n-c\n+d\n",
             "diff --git /old /new\n--- /old\n+++ /new\n@@ -0 +0 @@\n-a\n+b\n",
             "diff --git /old /new\n--- \"a//\\377\"\n+++ /new\n@@ -1 +1 @@\n-a\n+b\n",

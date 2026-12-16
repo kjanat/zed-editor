@@ -867,7 +867,9 @@ impl ExtensionBuilder {
             if let Some((id, range)) = payload.as_section() {
                 RawSection {
                     id,
-                    data: &input[range],
+                    data: input
+                        .get(usize::try_from(range.start)?..usize::try_from(range.end)?)
+                        .context("invalid WebAssembly section range")?,
                 }
                 .append_to(&mut output);
             }

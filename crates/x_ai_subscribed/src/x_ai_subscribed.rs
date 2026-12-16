@@ -14,7 +14,7 @@ use language_model::{
     ProviderErrorCategory, RateLimiter,
 };
 use open_ai::{ReasoningEffort, ResponseStreamEvent};
-use rand::RngCore as _;
+use rand::Rng as _;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
