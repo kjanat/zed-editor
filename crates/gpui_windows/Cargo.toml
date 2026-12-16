@@ -24,6 +24,7 @@ accesskit.workspace         = true
 accesskit_windows.workspace = true
 anyhow.workspace            = true
 dunce.workspace             = true
+fragile                     = "2.0.1"
 futures.workspace           = true
 gpui.workspace              = true
 gpui_d3d11                  = { workspace = true, optional = true }
@@ -42,6 +43,7 @@ windows                     = { workspace = true, features = [
   "UI_Notifications",
   "UI_ViewManagement",
   "Wdk_System_SystemServices",
+  "Win32_Globalization",
   "Win32_Graphics_DirectManipulation",
   "Win32_Graphics_DirectWrite",
   "Win32_Graphics_Dwm",
@@ -58,6 +60,7 @@ windows                     = { workspace = true, features = [
   "Win32_UI_Controls",
   "Win32_UI_HiDpi",
   "Win32_UI_Input_Ime",
+  "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Input_Pointer",
 ] }
 windows-core.workspace      = true

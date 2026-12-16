@@ -195,7 +195,7 @@ fn normalize_book(book: &mut serde_json::Value) -> Result<bool> {
 
 fn handle_preprocessing() -> Result<()> {
     let (_, mut input): (serde::de::IgnoredAny, serde_json::Value) =
-        serde_json::from_reader(io::stdin())?;
+        serde_json::from_str(&io::read_to_string(io::stdin())?)?;
     let legacy = normalize_book(&mut input)?;
     let mut book: Book = serde_json::from_value(input)?;
 
@@ -702,7 +702,7 @@ fn load_all_actions() -> ActionManifest {
 
 fn handle_postprocessing() -> Result<()> {
     let logger = zlog::scoped!("render");
-    let mut input: serde_json::Value = serde_json::from_reader(io::stdin())?;
+    let mut input: serde_json::Value = serde_json::from_str(&io::read_to_string(io::stdin())?)?;
     normalize_book(&mut input["book"])?;
     let mut ctx: mdbook_renderer::RenderContext = serde_json::from_value(input)?;
     let mut output = ctx.config.outputs::<serde_json::Value>()?;

@@ -18,7 +18,6 @@ fn archive_path_is_normal(filename: &str) -> bool {
 }
 
 #[cfg(windows)]
-#[expect(deprecated, reason = "async_zip read1 has no streaming reader")]
 pub async fn extract_zip<R: AsyncRead + Unpin>(destination: &Path, reader: R) -> Result<()> {
     let mut reader = read::stream::ZipFileReader::new(BufReader::new(reader));
 

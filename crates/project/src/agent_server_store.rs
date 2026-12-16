@@ -2884,7 +2884,7 @@ printf '%s' 'repaired agent' > node_modules/@scope/agent/bin/agent.js
         let temp_dir = tempfile::tempdir().unwrap();
         let installation_dir = temp_dir.path().join("agent");
         let contents = b"verified agent";
-        let expected_sha256 = format!("{:X}", Sha256::digest(contents));
+        let expected_sha256 = hex::encode_upper(Sha256::digest(contents));
         let http_client = static_http_client(contents.to_vec());
         let mut agent = make_registry_archive_agent(
             cx,

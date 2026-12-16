@@ -384,7 +384,7 @@ mod tests {
         let temp_dir = tempfile::tempdir().unwrap();
         let destination_path = temp_dir.path().join("v_1");
         let contents = b"#!/bin/sh\necho hello\n".to_vec();
-        let expected_sha_256 = format!("{:X}", Sha256::digest(&contents));
+        let expected_sha_256 = hex::encode_upper(Sha256::digest(&contents));
         let client = StaticResponseClient {
             status: 200,
             body: contents,
@@ -490,7 +490,7 @@ mod tests {
             0x00, 0x01, 0x00, 0x01, 0x00, 0x33, 0x00, 0x00, 0x00, 0x28, 0x00, 0x00, 0x00, 0x00,
             0x00,
         ];
-        let expected_sha_256 = format!("{:X}", Sha256::digest(&archive));
+        let expected_sha_256 = hex::encode_upper(Sha256::digest(&archive));
         let client = StaticResponseClient {
             status: 200,
             body: archive,

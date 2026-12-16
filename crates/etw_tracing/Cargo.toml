@@ -26,6 +26,8 @@ windows      = { version = "0.101", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 windows-core = "0.101"
+# WPR exposes windows 0.61 COM types in its public API. Keep these local to the WPR calls.
+wpr-windows  = { package = "windows", version = "0.61", features = ["Win32_Foundation", "Win32_System_Com"] }
 wprcontrol   = { git = "https://github.com/zed-industries/wprcontrol", rev = "cd811f7" }
 
 [lints]

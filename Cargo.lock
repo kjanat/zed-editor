@@ -595,7 +595,6 @@ checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
  "const-random",
- "getrandom 0.3.4",
  "getrandom 0.4.4",
  "once_cell",
  "serde",
@@ -4723,7 +4722,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 2.0.117",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -6398,6 +6397,7 @@ dependencies = [
  "serde_json",
  "util",
  "windows 0.101.0",
+ "windows 0.61.3",
  "windows-core 0.101.0",
  "workspace",
  "wprcontrol",
@@ -6593,7 +6593,6 @@ dependencies = [
  "tokio",
  "toml 1.2.3+spec-1.1.0",
  "tree-sitter",
- "wasmtime 51.0.1",
 ]
 
 [[package]]
@@ -7139,6 +7138,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
+]
+
+[[package]]
+name = "fragile"
+version = "2.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8878864ba14bb86e818a412bfd6f18f9eabd4ec0f008a28e8f7eb61db532fcf9"
+dependencies = [
+ "futures-core",
 ]
 
 [[package]]
@@ -8252,6 +8260,7 @@ dependencies = [
  "accesskit_windows",
  "anyhow",
  "dunce",
+ "fragile",
  "futures",
  "gpui",
  "gpui_d3d11",
@@ -19413,7 +19422,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand 2.3.0",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -21041,7 +21050,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-compat",
- "async-trait",
  "collections",
  "command_palette",
  "command_palette_hooks",
