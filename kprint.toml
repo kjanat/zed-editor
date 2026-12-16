@@ -10,6 +10,8 @@ excludes    = [
   "**/*.lock",
   "**/fixtures",
   "**/node_modules",
+  "vendor/sqlx-sqlite/**",
+  "vendor/zed-xim/**",
   "**/target",
   "**/test_data",
   "**/golden",
