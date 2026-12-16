@@ -3,8 +3,7 @@
 	"forkProcessing": "enabled",
 	"extends": [
 		"github>kjanat/kjanat//configs/renovate/nice",
-		":semanticCommitsDisabled",
-		"helpers:pinGitHubActionDigests"
+		":semanticCommitsDisabled"
 	],
 	"dependencyDashboard": {
 		"enabled": true
@@ -115,6 +114,26 @@
 			}
 		},
 		{
+			"matchUpdateTypes": [
+				"minor",
+				"patch"
+			],
+			"matchJsonata": [
+				"$not(isVulnerabilityAlert = true) and ((updateType = \"minor\" and $contains(currentValue, /^[=~^]?0\\./)) or (updateType = \"patch\" and $contains(currentValue, /^[=~^]?0\\.0\\./)))"
+			],
+			"groupName": "Major dependencies",
+			"groupSlug": "major-dependencies",
+			"dependencyDashboardApproval": true,
+			"automerge": false,
+			"group": {
+				"branchTopic": "major-dependencies"
+			},
+			"description": "Review Cargo updates outside the current 0.x compatibility range with major updates.",
+			"matchManagers": [
+				"cargo"
+			]
+		},
+		{
 			"matchJsonata": [
 				"isVulnerabilityAlert = true"
 			],
@@ -127,13 +146,10 @@
 			}
 		},
 		{
-			"description": "Keep kjanat/mise-action on rolling release tags, including YAML anchors.",
-			"matchManagers": [
-				"github-actions",
-				"custom.regex"
-			],
-			"matchPackageNames": [
-				"kjanat/mise-action"
+			"description": "Keep GitHub Actions and reusable workflows on tags, including YAML anchors.",
+			"matchDepTypes": [
+				"action",
+				"workflow"
 			],
 			"pinDigests": false
 		}

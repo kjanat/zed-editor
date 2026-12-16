@@ -87,8 +87,8 @@ reqwest_client.workspace     = true
 theme                        = { workspace = true, features = ["test-support"] }
 theme_extension.workspace    = true
 wasm-encoder.workspace       = true
-wit-component                = { version = "0.264", features = ["dummy-module"] }
-wit-parser                   = "0.264"
+wit-component                = { version = "0.254", features = ["dummy-module"] }
+wit-parser                   = "0.254"
 zlog.workspace               = true
 
 [lints]

@@ -29,7 +29,7 @@ language.workspace              = true
 log.workspace                   = true
 menu.workspace                  = true
 multi_buffer.workspace          = true
-nvim-rs                         = { version = "0.10.0", features = ["use_tokio"], optional = true }
+nvim-rs                         = { version = "0.9.2", features = ["use_tokio"], optional = true }
 picker.workspace                = true
 project.workspace               = true
 regex.workspace                 = true

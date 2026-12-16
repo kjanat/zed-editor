@@ -50,7 +50,7 @@ clap_complete_nushell = { workspace = true, optional = true }
 collections.workspace = true
 console               = { workspace = true, optional = true }
 dialoguer             = { workspace = true, optional = true }
-ipc-channel           = "0.23"
+ipc-channel           = "0.19"
 parking_lot           = { workspace = true, optional = true }
 paths                 = { workspace = true, optional = true }
 rayon                 = { workspace = true, optional = true }

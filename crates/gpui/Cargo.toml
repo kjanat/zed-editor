@@ -277,7 +277,7 @@ http_client        = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
 
 [target.'cfg(target_family = "wasm")'.dependencies]
-getrandom = { version = "0.4.0", features = ["wasm_js"] }
+getrandom = { version = "0.3.4", features = ["wasm_js"] }
 jiff      = { workspace = true, features = ["js"] }
 uuid      = { workspace = true, features = ["js"] }
 
