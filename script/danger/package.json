@@ -7,9 +7,9 @@
 		"danger": "tsc --noEmit && danger"
 	},
 	"devDependencies": {
-		"@types/node": "24.19.5",
-		"danger": "13.0.10",
+		"@types/node": "26.6.12",
+		"danger": "14.2.0",
 		"danger-plugin-pr-hygiene": "0.7.1",
-		"typescript": "5.9.3"
+		"typescript": "7.0.2"
 	}
 }

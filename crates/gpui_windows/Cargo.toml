@@ -61,7 +61,7 @@ windows                     = { workspace = true, features = [
   "Win32_UI_Input_Pointer",
 ] }
 windows-core.workspace      = true
-windows-numerics            = "0.3"
+windows-numerics            = "0.101"
 windows-registry.workspace  = true
 
 [target.'cfg(target_os = "windows")'.dependencies.scap]

@@ -15,7 +15,7 @@ clap.workspace               = true
 compliance                   = { workspace = true, features = ["octo-client"] }
 crates_io_client.workspace   = true
 gh-workflow.workspace        = true
-guppy                        = "0.18"
+guppy                        = "0.19"
 indexmap.workspace           = true
 indoc.workspace              = true
 itertools.workspace          = true
