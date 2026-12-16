@@ -24,7 +24,7 @@ jobs:
     environment: { deployment: false, name: triage }
     permissions: { issues: write, pull-requests: write }
     steps:
-      - uses: kjanat/actions@f4f5e11045570786def3b214c4669aee9f963f5f # triage
+      - uses: kjanat/actions@triage
         with:
           ${{ insert }}: ${{ inputs }}
           typesafe-api-key: ${{ secrets.TYPESAFE_API_KEY }}

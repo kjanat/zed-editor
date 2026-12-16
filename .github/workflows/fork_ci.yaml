@@ -50,7 +50,7 @@ jobs:
       package_args: ${{ steps.plan.outputs.package_args }}
       sync: ${{ steps.plan.outputs.sync }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with: { persist-credentials: false, fetch-depth: 2, ref: "${{ inputs.source_ref || github.sha }}" }
       - uses: kjanat/mise-action@v6
         with: { cache_save: "${{ github.ref == 'refs/heads/master' }}" }
@@ -107,7 +107,7 @@ jobs:
     timeout-minutes: 15
     cancel-timeout-minutes: 4
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with: { persist-credentials: false, ref: "${{ inputs.source_ref || github.sha }}" }
       - uses: kjanat/mise-action@v6
         with: { cache_save: "${{ github.ref == 'refs/heads/master' }}" }
@@ -122,7 +122,7 @@ jobs:
     timeout-minutes: 15
     cancel-timeout-minutes: 4
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with: { persist-credentials: false, ref: "${{ inputs.source_ref || github.sha }}" }
       - uses: kjanat/mise-action@v6
         with: { install: false, cache: false }
@@ -142,13 +142,13 @@ jobs:
       SCOPE: ${{ needs.plan.outputs.scope }}
       PACKAGE_ARGS: ${{ needs.plan.outputs.package_args }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         if: &NoScope env.SCOPE != 'none'
         with: { persist-credentials: false, ref: "${{ inputs.source_ref || github.sha }}" }
       - uses: kjanat/mise-action@v6
         if: *NoScope
         with: { bootstrap: true, bootstrap_skip: compose, cache_save: "${{ github.ref == 'refs/heads/master' }}" }
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@v2
         if: *NoScope
         with: { shared-key: fork-ci-clippy, save-if: "${{ github.ref == 'refs/heads/master' }}", cache-on-failure: false }
       - name: Clippy
@@ -170,12 +170,12 @@ jobs:
     outputs:
       revision: ${{ steps.checkout.outputs.commit }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         id: checkout
         with: { persist-credentials: false, ref: "${{ inputs.source_ref || github.sha }}" }
       - uses: kjanat/mise-action@v6
         with: { bootstrap: true, bootstrap_skip: compose, cache_save: "${{ github.ref == 'refs/heads/master' }}" }
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@v2
         with: { shared-key: fork-ci-tests, save-if: "${{ github.ref == 'refs/heads/master' }}", cache-on-failure: false }
       - name: Build the nextest archive
         env:
@@ -186,7 +186,7 @@ jobs:
       - name: Test GPUI hot reload
         if: needs.plan.outputs.scope == 'all' || contains(format(' {0} ', needs.plan.outputs.packages), ' gpui ')
         run: cargo nextest run --locked -p gpui --features hot-reload --lib -E 'test(hot_reload::tests::)'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-nextest
           path: ${{ runner.temp }}/tests.tar.zst
@@ -205,13 +205,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with: { persist-credentials: false, ref: "${{ needs.linux_archive.outputs.revision }}" }
       - uses: kjanat/mise-action@v6
         with: { bootstrap: true, bootstrap_skip: compose, cache_save: false }
       - name: Start PostgreSQL and wait for readiness
         run: docker compose -f script/fork-ci/postgres.yaml up --detach --wait --wait-timeout 300
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@v8
         with: { name: linux-nextest, path: "${{ runner.temp }}" }
       - name: Build the test extension
         if: github.event_name != 'workflow_dispatch' || contains(format(' {0} ', needs.plan.outputs.packages), ' extension_host ')
@@ -272,7 +272,7 @@ jobs:
             *) run=false ;;
           esac
           echo "run=${run}" | tee -a "${GITHUB_OUTPUT}"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         if: steps.suite.outputs.run == 'true'
         with: { persist-credentials: false, ref: "${{ inputs.source_ref || github.sha }}" }
       # Concurrent action startup can lock the runner's event.json on Windows.
@@ -282,7 +282,7 @@ jobs:
           bootstrap: true
           bootstrap_skip: ${{ matrix.suite != 'affected' && 'compose' || '' }}
           cache_save: ${{ github.ref == 'refs/heads/master' }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@v2
         if: steps.suite.outputs.run == 'true'
         with: { shared-key: fork-ci-tests, save-if: "${{ github.ref == 'refs/heads/master' && matrix.suite == 'affected' }}", cache-on-failure: false }
       # The extension store test allows 240 seconds for installing the test extension.
