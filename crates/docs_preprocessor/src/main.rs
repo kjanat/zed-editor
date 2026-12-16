@@ -5,14 +5,12 @@ use ai_discovery::{
     add_markdown_alternate_link, docs_pages, rewrite_docs_links, write_ai_discovery_artifacts,
     write_markdown_redirect_aliases, write_pages_redirects,
 };
-use mdbook::BookItem;
-use mdbook::book::{Book, Chapter};
-use mdbook::preprocess::CmdPreprocessor;
+use mdbook_preprocessor::book::{Book, BookItem, Chapter};
 use regex::Regex;
 use settings::{KeymapFile, SettingsJsonSchemaParams, SettingsStore};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::io::{self, Read};
+use std::io;
 use std::process;
 use std::sync::{LazyLock, OnceLock};
 
@@ -182,12 +180,24 @@ impl std::fmt::Display for PreprocessorError {
     }
 }
 
-fn handle_preprocessing() -> Result<()> {
-    let mut stdin = io::stdin();
-    let mut input = String::new();
-    stdin.read_to_string(&mut input)?;
+// The Nix shell and docs contributors still use the 0.4 CLI. Only the
+// outer book object changed in 0.5. Keep the caller's format on output.
+fn normalize_book(book: &mut serde_json::Value) -> Result<bool> {
+    let object = book.as_object_mut().context("expected an mdBook object")?;
+    if let Some(items) = object.remove("sections") {
+        anyhow::ensure!(!object.contains_key("items"), "ambiguous mdBook format");
+        object.insert("items".into(), items);
+        object.remove("__non_exhaustive");
+        return Ok(true);
+    }
+    Ok(false)
+}
 
-    let (_ctx, mut book) = CmdPreprocessor::parse_input(input.as_bytes())?;
+fn handle_preprocessing() -> Result<()> {
+    let (_, mut input): (serde::de::IgnoredAny, serde_json::Value) =
+        serde_json::from_reader(io::stdin())?;
+    let legacy = normalize_book(&mut input)?;
+    let mut book: Book = serde_json::from_value(input)?;
 
     let mut errors = HashSet::<PreprocessorError>::new();
     handle_frontmatter(&mut book, &mut errors);
@@ -205,7 +215,17 @@ fn handle_preprocessing() -> Result<()> {
         return Err(anyhow::anyhow!("Found {} errors in docs", errors.len()));
     }
 
-    serde_json::to_writer(io::stdout(), &book)?;
+    if legacy {
+        serde_json::to_writer(
+            io::stdout(),
+            &serde_json::json!({
+                "sections": book.items,
+                "__non_exhaustive": null
+            }),
+        )?;
+    } else {
+        serde_json::to_writer(io::stdout(), &book)?;
+    }
 
     Ok(())
 }
@@ -682,17 +702,14 @@ fn load_all_actions() -> ActionManifest {
 
 fn handle_postprocessing() -> Result<()> {
     let logger = zlog::scoped!("render");
-    let mut ctx = mdbook::renderer::RenderContext::from_json(io::stdin())?;
-    let output = ctx
-        .config
-        .get_mut("output")
-        .expect("has output")
-        .as_table_mut()
-        .expect("output is table");
+    let mut input: serde_json::Value = serde_json::from_reader(io::stdin())?;
+    normalize_book(&mut input["book"])?;
+    let mut ctx: mdbook_renderer::RenderContext = serde_json::from_value(input)?;
+    let mut output = ctx.config.outputs::<serde_json::Value>()?;
     let zed_html = output.remove("zed-html").expect("zed-html output defined");
     let redirects = zed_html
         .get("redirect")
-        .and_then(|redirects| redirects.as_table())
+        .and_then(|redirects| redirects.as_object())
         .map(|redirects| {
             redirects
                 .iter()
@@ -736,7 +753,8 @@ fn handle_postprocessing() -> Result<()> {
     };
 
     output.insert("html".to_string(), zed_html);
-    mdbook::Renderer::render(&mdbook::renderer::HtmlHandlebars::new(), &ctx)?;
+    ctx.config.set("output", output)?;
+    mdbook_renderer::Renderer::render(&mdbook_html::HtmlHandlebars::new(), &ctx)?;
     let ignore_list = ["toc.html"];
 
     let root_dir = ctx.destination.clone();

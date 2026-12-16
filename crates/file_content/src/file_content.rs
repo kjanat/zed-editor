@@ -4,7 +4,7 @@
 use std::io::{self, Read};
 
 use anyhow::Result;
-use chardetng::EncodingDetector;
+use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use encoding_rs::{CoderResult, Decoder, Encoding, UTF_8, UTF_16BE, UTF_16LE};
 use futures_lite::future::yield_now;
 
@@ -87,7 +87,7 @@ pub fn decode_text(bytes: Vec<u8>) -> Result<DecodedText> {
 }
 
 pub async fn detect_encoding(reader: &mut (dyn Read + Send)) -> io::Result<&'static Encoding> {
-    let mut detector = EncodingDetector::new();
+    let mut detector = EncodingDetector::new(Iso2022JpDetection::Allow);
     let mut block = vec![0; DECODING_BLOCK_BYTES];
     let mut length = 0;
     loop {
@@ -97,7 +97,7 @@ pub async fn detect_encoding(reader: &mut (dyn Read + Send)) -> io::Result<&'sta
         };
         if read == 0 {
             detector.feed(&block[..length], true);
-            return Ok(detector.guess(None, true));
+            return Ok(detector.guess(None, Utf8Detection::Allow));
         }
         length += read;
         if length == block.len() {
@@ -329,9 +329,9 @@ fn decode_block(
 }
 
 fn decode_with_detected_encoding(bytes: Vec<u8>) -> DecodedText {
-    let mut detector = EncodingDetector::new();
+    let mut detector = EncodingDetector::new(Iso2022JpDetection::Allow);
     detector.feed(&bytes, true);
-    let encoding = detector.guess(None, true);
+    let encoding = detector.guess(None, Utf8Detection::Allow);
     let (text, _, _) = encoding.decode(&bytes);
     DecodedText {
         text: text.into_owned(),

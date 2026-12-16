@@ -19,7 +19,9 @@ use language_model::{
     ProviderSettingsView, ZED_CLOUD_PROVIDER_ID, ZED_CLOUD_PROVIDER_NAME,
 };
 use language_models_cloud::{CloudLlmTokenProvider, CloudModelProvider, language_model};
-use rand::{Rng as _, SeedableRng as _, rngs::StdRng};
+#[cfg(any(test, feature = "test-support"))]
+use rand::SeedableRng as _;
+use rand::{RngExt as _, rngs::StdRng};
 use release_channel::AppVersion;
 
 use settings::SettingsStore;
@@ -227,7 +229,7 @@ impl State {
             #[cfg(any(test, feature = "test-support"))]
             let mut rng = StdRng::seed_from_u64(0);
             #[cfg(not(any(test, feature = "test-support")))]
-            let mut rng = StdRng::from_os_rng();
+            let mut rng = rand::make_rng::<StdRng>();
             let jitter = Duration::from_millis(
                 rng.random_range(0..MODELS_REFRESH_DEBOUNCE.as_millis() as u64),
             );

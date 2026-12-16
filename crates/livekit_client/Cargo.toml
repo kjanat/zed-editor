@@ -25,7 +25,6 @@ cpal.workspace             = true
 futures.workspace          = true
 gpui                       = { workspace = true, features = ["screen-capture", "wayland", "x11"] }
 gpui_tokio.workspace       = true
-http_client_tls.workspace  = true
 image.workspace            = true
 livekit_api                = { workspace = true, optional = true }
 log.workspace              = true

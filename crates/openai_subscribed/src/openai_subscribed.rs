@@ -19,7 +19,7 @@ use open_ai::{
     ReasoningEffort,
     responses::{ResponseInputItem, stream_response},
 };
-use rand::RngCore as _;
+use rand::Rng as _;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;

@@ -35,15 +35,15 @@ pub(super) async fn monitor_power_mode(
     let mut changes = Vec::new();
     for (service, path) in POWER_PROFILES_SERVICES {
         let proxy = Builder::<Proxy<'_>>::new(connection)
-            .destination(service)?
-            .path(path)?
-            .interface(service)?
+            .destination(service)
+            .path(path)
+            .interface(service)
             .cache_properties(CacheProperties::No)
             .build()
             .await?;
         let properties = PropertiesProxy::builder(connection)
-            .destination(service)?
-            .path(path)?
+            .destination(service)
+            .path(path)
             .build()
             .await?;
         changes.push(

@@ -37,7 +37,8 @@ async-tungstenite          = { workspace = true, features = ["tokio", "tokio-rus
 aws-config                 = "1.1.5"
 aws-sdk-kinesis            = { workspace = true, features = ["default-https-client", "rt-tokio"] }
 aws-sdk-s3                 = { workspace = true, features = ["default-https-client", "http-1x", "rt-tokio", "sigv4a"] }
-axum                       = { version = "0.8", features = ["headers", "json", "ws"] }
+axum                       = { version = "0.8", features = ["json", "ws"] }
+axum-extra                 = { version = "0.12", features = ["typed-header"] }
 chrono.workspace           = true
 clock.workspace            = true
 cloud_api_types.workspace  = true

@@ -3907,6 +3907,7 @@ impl Buffer {
     where
         T: rand::Rng,
     {
+        use rand::RngExt as _;
         let mut edits: Vec<(Range<usize>, String)> = Vec::new();
         let mut last_end = None;
         for _ in 0..old_range_count {

@@ -4173,8 +4173,8 @@ mod tests {
                 Some((0.0, "EUR")),
             ),
         ] {
-            let expected: acp_v2::UsageUpdate =
-                serde_json::from_value(update.clone()).expect("usage source");
+            let max_tokens = update["size"].as_u64().expect("expected size");
+            let used_tokens = update["used"].as_u64().expect("expected usage");
             let mut update = update;
             let object = update.as_object_mut().expect("usage object");
             object.insert("sessionUpdate".into(), json!("usage_update"));
@@ -4185,8 +4185,8 @@ mod tests {
                 assert_eq!(
                     thread.token_usage(),
                     Some(&TokenUsage {
-                        max_tokens: expected.size,
-                        used_tokens: expected.used,
+                        max_tokens,
+                        used_tokens,
                         input_tokens: 123,
                         output_tokens: 456,
                         max_output_tokens: Some(789),
@@ -4768,7 +4768,7 @@ mod tests {
                 acp_v2::SessionUpdate::ConfigOptionUpdate(acp_v2::ConfigOptionUpdate::new(
                     Vec::new(),
                 )),
-                acp_v2::SessionUpdate::UsageUpdate(acp_v2::UsageUpdate::new(999, 999)),
+                acp_v2::SessionUpdate::UsageUpdate(acp_v2::UsageUpdate::new().used(999).size(999)),
             ] {
                 enqueue_notification(
                     &connection.dispatch_tx,

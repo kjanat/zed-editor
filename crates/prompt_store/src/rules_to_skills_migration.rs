@@ -627,23 +627,28 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let env = unsafe {
             heed::EnvOpenOptions::new()
+                .read_txn_without_tls()
                 .max_dbs(4)
                 .open(directory.path())
         }
         .unwrap();
+        let (metadata, bodies) = env
+            .create_databases_and_commit(env.write_txn().unwrap(), |opener, txn| {
+                let metadata = opener
+                    .create_database::<SerdeBincode<PromptIdV1>, SerdeBincode<PromptMetadataV1>>(
+                        txn,
+                        Some("metadata"),
+                    )?;
+                let bodies = opener
+                    .create_database::<SerdeBincode<PromptIdV1>, SerdeBincode<String>>(
+                        txn,
+                        Some("bodies"),
+                    )?;
+                Ok::<_, heed::Error>(heed::CommitOrAbort::<_, ()>::Commit((metadata, bodies)))
+            })
+            .unwrap()
+            .unwrap_commit();
         let mut txn = env.write_txn().unwrap();
-        let metadata = env
-            .create_database::<SerdeBincode<PromptIdV1>, SerdeBincode<PromptMetadataV1>>(
-                &mut txn,
-                Some("metadata"),
-            )
-            .unwrap();
-        let bodies = env
-            .create_database::<SerdeBincode<PromptIdV1>, SerdeBincode<String>>(
-                &mut txn,
-                Some("bodies"),
-            )
-            .unwrap();
         let id = PromptIdV1(uuid::Uuid::new_v4());
         metadata
             .put(

@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use anyhow::{Context as _, Result};
+#[cfg(windows)]
 use async_zip::base::read;
 #[cfg(not(windows))]
 use futures::AsyncSeek;
@@ -17,6 +18,7 @@ fn archive_path_is_normal(filename: &str) -> bool {
 }
 
 #[cfg(windows)]
+#[expect(deprecated, reason = "async_zip read1 has no streaming reader")]
 pub async fn extract_zip<R: AsyncRead + Unpin>(destination: &Path, reader: R) -> Result<()> {
     let mut reader = read::stream::ZipFileReader::new(BufReader::new(reader));
 
@@ -87,15 +89,15 @@ pub async fn extract_seekable_zip<R: AsyncRead + AsyncSeek + Unpin>(
     destination: &Path,
     reader: R,
 ) -> Result<()> {
-    let mut reader = read::seek::ZipFileReader::new(BufReader::new(reader))
+    let mut reader = async_zip::base::read1::seek::ZipArchiveReader::open(BufReader::new(reader))
         .await
         .context("reading the zip archive")?;
     let destination = &destination
         .canonicalize()
         .unwrap_or_else(|_| destination.to_path_buf());
-    for (i, entry) in reader.file().entries().to_vec().into_iter().enumerate() {
+    for (i, entry) in reader.inner().clone().cdrs().iter().enumerate() {
         let filename = entry
-            .filename()
+            .insecure_file_name
             .as_str()
             .context("reading zip entry file name")?;
 
@@ -105,10 +107,7 @@ pub async fn extract_seekable_zip<R: AsyncRead + AsyncSeek + Unpin>(
 
         let path = destination.join(filename);
 
-        if entry
-            .dir()
-            .with_context(|| format!("reading zip entry metadata for path {path:?}"))?
-        {
+        if filename.ends_with('/') {
             std::fs::create_dir_all(&path)
                 .with_context(|| format!("creating directory {path:?}"))?;
         } else {
@@ -121,18 +120,18 @@ pub async fn extract_seekable_zip<R: AsyncRead + AsyncSeek + Unpin>(
                 .await
                 .with_context(|| format!("creating file {path:?}"))?;
             let mut entry_reader = reader
-                .reader_with_entry(i)
+                .file(i)
                 .await
                 .with_context(|| format!("reading entry for path {path:?}"))?;
             futures::io::copy(&mut entry_reader, &mut file)
                 .await
                 .with_context(|| format!("extracting into file {path:?}"))?;
 
-            if let Some(perms) = entry.unix_permissions()
-                && perms != 0o000
-            {
+            // ZIP stores the originating OS in the high byte (3 = Unix).
+            let perms = entry.cdrh.exter_attr >> 16;
+            if entry.cdrh.v_made_by >> 8 == 3 && perms != 0 {
                 use std::os::unix::fs::PermissionsExt;
-                let permissions = std::fs::Permissions::from_mode(u32::from(perms));
+                let permissions = std::fs::Permissions::from_mode(perms);
                 file.set_permissions(permissions)
                     .await
                     .with_context(|| format!("setting permissions for file {path:?}"))?;

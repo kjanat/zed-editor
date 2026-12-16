@@ -2764,7 +2764,7 @@ pub mod tests {
 
     use futures::stream::StreamExt;
     use multi_buffer::PathKey;
-    use rand::{Rng, prelude::*};
+    use rand::{RngExt, prelude::*};
     use settings::{SettingsContent, SettingsStore};
     use std::{env, sync::Arc};
     use text::PointUtf16;

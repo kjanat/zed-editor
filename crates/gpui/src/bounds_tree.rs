@@ -860,7 +860,7 @@ impl BoundsTree {
 mod tests {
     use super::*;
     use crate::{Bounds, Point, ScaledPixels, Size};
-    use rand::{Rng, SeedableRng};
+    use rand::{Rng, RngExt, SeedableRng};
 
     #[test]
     fn test_insert() {

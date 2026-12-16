@@ -57,7 +57,7 @@ impl TestDb {
         static LOCK: Mutex<()> = Mutex::new(());
 
         let _guard = LOCK.lock();
-        let mut rng = StdRng::from_os_rng();
+        let mut rng = rand::make_rng::<StdRng>();
         let url = format!(
             "postgres://postgres@localhost/zed-test-{}",
             rng.random::<u128>()

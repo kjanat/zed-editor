@@ -40,7 +40,9 @@ impl SystemSpecs {
         let system = System::new_with_specifics(
             RefreshKind::nothing().with_memory(MemoryRefreshKind::everything()),
         );
-        let memory = system.total_memory();
+        let memory = system
+            .map(|system| system.total_memory())
+            .unwrap_or_default();
         let architecture = env::consts::ARCH;
         let commit_sha = match release_channel {
             ReleaseChannel::Dev | ReleaseChannel::Nightly => {
@@ -82,7 +84,9 @@ impl SystemSpecs {
         let system = System::new_with_specifics(
             RefreshKind::nothing().with_memory(MemoryRefreshKind::everything()),
         );
-        let memory = system.total_memory();
+        let memory = system
+            .map(|system| system.total_memory())
+            .unwrap_or_default();
         let architecture = env::consts::ARCH;
         let commit_sha = match release_channel {
             ReleaseChannel::Dev | ReleaseChannel::Nightly => app_commit_sha.map(|sha| sha.full()),

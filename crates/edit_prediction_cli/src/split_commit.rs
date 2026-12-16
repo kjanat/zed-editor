@@ -27,7 +27,7 @@ fn floor_char_boundary(s: &str, index: usize) -> usize {
 use anyhow::{Context as _, Result};
 use clap::Args;
 use edit_prediction::example_spec::ExampleSpec;
-use rand::Rng;
+use rand::RngExt;
 use rand::SeedableRng;
 use rand::seq::SliceRandom;
 use serde::Deserialize;
@@ -296,7 +296,7 @@ fn line_indicates_submodule_gitlink(line: &str) -> bool {
             .is_some_and(|line| line.starts_with("Subproject commit "))
 }
 
-fn sample_split_point(patch: &Patch, rng: &mut dyn rand::RngCore) -> usize {
+fn sample_split_point(patch: &Patch, rng: &mut dyn rand::Rng) -> usize {
     let stats = patch.stats();
     let num_edits = stats.added + stats.removed;
     if num_edits == 0 {
@@ -335,7 +335,7 @@ struct GeneratedSplitCommit {
 fn generate_split_commit_at_split(
     patch: &Patch,
     split: usize,
-    rng: &mut dyn rand::RngCore,
+    rng: &mut dyn rand::Rng,
 ) -> Result<GeneratedSplitCommit> {
     let (prefix, suffix) = split_ordered_patch(patch, split);
 
@@ -432,7 +432,7 @@ fn split_can_match_kind(
 fn sample_split_commit_of_kind(
     patch: &Patch,
     kind: SplitPointKind,
-    rng: &mut dyn rand::RngCore,
+    rng: &mut dyn rand::Rng,
 ) -> Result<GeneratedSplitCommit> {
     let edit_locations = edit_locations(patch);
     let num_edits = edit_locations.len();
@@ -658,7 +658,7 @@ pub fn generate_evaluation_example_from_ordered_commit(
         "commit contains submodule/gitlink hunk"
     );
 
-    let mut rng: Box<dyn rand::RngCore> = match seed {
+    let mut rng: Box<dyn rand::Rng> = match seed {
         Some(seed) => Box::new(rand::rngs::StdRng::seed_from_u64(seed)),
         None => Box::new(rand::rngs::ThreadRng::default()),
     };
@@ -1397,7 +1397,7 @@ fn locate_beginning_of_first_edit(patch: &Patch) -> Option<CursorPosition> {
 /// 3. 20% chance of adding a jitter offset
 pub fn sample_cursor_position(
     split_commit: &SplitCommit,
-    rng: &mut dyn rand::RngCore,
+    rng: &mut dyn rand::Rng,
 ) -> Option<CursorPosition> {
     // End of history
     let src_patch = Patch::parse_unified_diff(&split_commit.source_patch);

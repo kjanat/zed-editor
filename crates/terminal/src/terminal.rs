@@ -3708,7 +3708,7 @@ mod tests {
         VisualTestContext, bounds, point, size,
     };
     use parking_lot::Mutex;
-    use rand::{Rng, distr, rngs::StdRng};
+    use rand::{RngExt, distr, rngs::StdRng};
     use task::{Shell, ShellBuilder};
 
     #[test]

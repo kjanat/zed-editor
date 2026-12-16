@@ -10,21 +10,23 @@ name = "docs-preprocessor"
 path = "src/main.rs"
 
 [dependencies]
-anyhow.workspace      = true
-collections.workspace = true
-jsonschema.workspace  = true
-# We are specifically pinning this version of mdbook, as later versions introduce issues with double-nested subdirectories.
-# Ask @maxdeviant about this before bumping.
-mdbook.workspace      = true
-regex.workspace       = true
-schemars.workspace    = true
-serde.workspace       = true
-serde_json.workspace  = true
-settings.workspace    = true
-task.workspace        = true
-theme.workspace       = true
-util.workspace        = true
-zlog.workspace        = true
+anyhow.workspace              = true
+collections.workspace         = true
+jsonschema.workspace          = true
+# Use matching mdBook libraries. The CLI stays on 0.4.40 for nested directories.
+# See normalize_book for the compatibility boundary.
+mdbook-html.workspace         = true
+mdbook-preprocessor.workspace = true
+mdbook-renderer.workspace     = true
+regex.workspace               = true
+schemars.workspace            = true
+serde.workspace               = true
+serde_json.workspace          = true
+settings.workspace            = true
+task.workspace                = true
+theme.workspace               = true
+util.workspace                = true
+zlog.workspace                = true
 
 [lints]
 workspace = true

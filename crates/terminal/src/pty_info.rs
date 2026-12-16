@@ -74,7 +74,7 @@ pub(crate) struct ProcessInfo {
 
 /// Fetches Zed-relevant Pseudo-Terminal (PTY) process information
 pub(crate) struct PtyProcessInfo {
-    system: RwLock<System>,
+    system: RwLock<Option<System>>,
     refresh_kind: ProcessRefreshKind,
     pid_getter: ProcessIdGetter,
     last_foreground_pid: Mutex<Option<Pid>>,
@@ -97,13 +97,14 @@ impl PtyProcessInfo {
         // retaining one open procfs handle per process for the lifetime of the
         // terminal (#58651). Refresh only the spawned child so that
         // `kill_child_process` works before the first foreground refresh.
-        let mut system = System::new();
-        system.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&[pid_getter.fallback_pid()]),
-            true,
-            process_refresh_kind,
-        );
-
+        let mut system = System::new().ok();
+        if let Some(system) = &mut system {
+            system.refresh_processes_specifics(
+                ProcessesToUpdate::Some(&[pid_getter.fallback_pid()]),
+                true,
+                process_refresh_kind,
+            );
+        }
         PtyProcessInfo {
             system: RwLock::new(system),
             refresh_kind: process_refresh_kind,
@@ -127,8 +128,8 @@ impl PtyProcessInfo {
         // `/proc/<pid>/stat` handle on Linux) would otherwise accumulate for as
         // long as this terminal lives (#58651). Rebuild the `System` whenever
         // the foreground process changes to keep the map bounded.
-        if self.last_foreground_pid.lock().replace(pid) != Some(pid) {
-            *system = System::new();
+        if self.last_foreground_pid.lock().replace(pid) != Some(pid) || system.is_none() {
+            *system = System::new().ok();
         }
         let pids = [pid, fallback_pid];
         let pids = if pid == fallback_pid {
@@ -136,14 +137,18 @@ impl PtyProcessInfo {
         } else {
             &pids[..]
         };
-        system.refresh_processes_specifics(ProcessesToUpdate::Some(pids), true, self.refresh_kind);
+        system.as_mut()?.refresh_processes_specifics(
+            ProcessesToUpdate::Some(pids),
+            true,
+            self.refresh_kind,
+        );
         drop(system);
-        RwLockReadGuard::try_map(self.system.read(), |system| system.process(pid)).ok()
+        RwLockReadGuard::try_map(self.system.read(), |system| system.as_ref()?.process(pid)).ok()
     }
 
     fn get_child(&self) -> Option<MappedRwLockReadGuard<'_, Process>> {
         let pid = self.pid_getter.fallback_pid();
-        RwLockReadGuard::try_map(self.system.read(), |system| system.process(pid)).ok()
+        RwLockReadGuard::try_map(self.system.read(), |system| system.as_ref()?.process(pid)).ok()
     }
 
     #[cfg(unix)]
@@ -266,7 +271,13 @@ mod tests {
              before the first foreground refresh"
         );
         assert!(info.load_for_test().is_some());
-        let initial_len = info.system.read().processes().len();
+        let initial_len = info
+            .system
+            .read()
+            .as_ref()
+            .expect("process snapshot")
+            .processes()
+            .len();
         assert!(
             initial_len <= 2,
             "creating a terminal retained {initial_len} process entries"
@@ -283,7 +294,13 @@ mod tests {
             child.wait().expect("failed to wait for child process");
         }
 
-        let churned_len = info.system.read().processes().len();
+        let churned_len = info
+            .system
+            .read()
+            .as_ref()
+            .expect("process snapshot")
+            .processes()
+            .len();
         assert!(
             churned_len <= 2,
             "foreground process churn retained {churned_len} process entries"

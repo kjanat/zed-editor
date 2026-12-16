@@ -5478,7 +5478,7 @@ pub fn generate_random_commit_dag(
     num_commits: usize,
     adversarial: bool,
 ) -> Vec<Arc<InitialGraphCommitData>> {
-    use rand::Rng as _;
+    use rand::RngExt as _;
 
     if num_commits == 0 {
         return Vec::new();
@@ -5522,7 +5522,7 @@ fn generate_parents_from_oids(
     num_commits: usize,
     adversarial: bool,
 ) -> SmallVec<[Oid; 1]> {
-    use rand::{Rng as _, seq::SliceRandom as _};
+    use rand::{RngExt as _, seq::SliceRandom as _};
 
     let remaining = num_commits - current_idx - 1;
     if remaining == 0 {

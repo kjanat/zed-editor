@@ -195,7 +195,7 @@ fn remove_orphaned_staged_commands(root: &Path) -> Result<()> {
     };
     let system = sysinfo::System::new_with_specifics(
         sysinfo::RefreshKind::nothing().with_processes(sysinfo::ProcessRefreshKind::nothing()),
-    );
+    )?;
     for entry in entries {
         let entry = entry.context("Failed to read staged command directory")?;
         let Some(pid) = entry
@@ -1000,6 +1000,9 @@ impl ServerPaths {
 
 #[derive(Debug, Error)]
 pub enum ExecuteProxyError {
+    #[error("Failed to inspect running processes: {0}")]
+    InspectProcesses(#[from] sysinfo::Error),
+
     #[error("Failed to init server paths: {0:#}")]
     ServerPath(#[from] ServerPathError),
 
@@ -1193,7 +1196,7 @@ fn kill_running_server(pid: u32, paths: &ServerPaths) -> Result<(), ExecuteProxy
     log::info!("killing existing server with PID {}", pid);
     let system = sysinfo::System::new_with_specifics(
         sysinfo::RefreshKind::nothing().with_processes(sysinfo::ProcessRefreshKind::nothing()),
-    );
+    )?;
 
     if let Some(process) = system.process(sysinfo::Pid::from_u32(pid)) {
         let killed = process.kill();
@@ -1336,7 +1339,7 @@ fn spawn_server_normal(binary_name: &Path, paths: &ServerPaths) -> Result<(), Sp
 }
 
 #[derive(Debug, Error)]
-#[error("Failed to remove PID file for missing process (pid `{pid}`")]
+#[error("Failed to check PID file for process {pid}: {source}")]
 pub struct CheckPidError {
     #[source]
     source: std::io::Error,
@@ -1363,7 +1366,11 @@ fn check_pid_file(path: &Path) -> Result<Option<u32>, CheckPidError> {
 
     let system = sysinfo::System::new_with_specifics(
         sysinfo::RefreshKind::nothing().with_processes(sysinfo::ProcessRefreshKind::nothing()),
-    );
+    )
+    .map_err(|error| CheckPidError {
+        source: std::io::Error::other(error),
+        pid,
+    })?;
 
     if system.process(sysinfo::Pid::from_u32(pid)).is_some() {
         log::debug!(
@@ -1523,9 +1530,13 @@ fn is_new_version(version: &str) -> bool {
 }
 
 fn is_file_in_use(file_name: &OsStr) -> bool {
-    let info = sysinfo::System::new_with_specifics(sysinfo::RefreshKind::nothing().with_processes(
-        sysinfo::ProcessRefreshKind::nothing().with_exe(sysinfo::UpdateKind::Always),
-    ));
+    let Ok(info) =
+        sysinfo::System::new_with_specifics(sysinfo::RefreshKind::nothing().with_processes(
+            sysinfo::ProcessRefreshKind::nothing().with_exe(sysinfo::UpdateKind::Always),
+        ))
+    else {
+        return true;
+    };
 
     for process in info.processes().values() {
         if process

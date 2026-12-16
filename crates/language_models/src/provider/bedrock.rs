@@ -1455,7 +1455,10 @@ fn reasoning_source(model: &ConverseModel) -> String {
     // Deliberately drop opaque history if discovery later identifies the foundation:
     // a missed replay is preferable to sending a signed block to the wrong model.
     use sha2::{Digest as _, Sha256};
-    format!("sha256:{:x}", Sha256::digest(model.request_id.as_bytes()))
+    format!(
+        "sha256:{}",
+        hex::encode(Sha256::digest(model.request_id.as_bytes()))
+    )
 }
 
 fn supports_forced_tool_use(model: &ConverseModel) -> bool {

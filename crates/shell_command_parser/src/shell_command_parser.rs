@@ -1,7 +1,7 @@
 use brush_parser::ast;
 use brush_parser::ast::SourceLocation;
 use brush_parser::word::WordPiece;
-use brush_parser::{Parser, ParserOptions, SourceInfo};
+use brush_parser::{Parser, ParserOptions};
 use std::io::BufReader;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,8 +23,7 @@ pub enum TerminalCommandValidation {
 pub fn extract_commands(command: &str) -> Option<Vec<String>> {
     let reader = BufReader::new(command.as_bytes());
     let options = ParserOptions::default();
-    let source_info = SourceInfo::default();
-    let mut parser = Parser::new(reader, &options, &source_info);
+    let mut parser = Parser::new(reader, &options);
 
     let program = parser.parse_program().ok()?;
 
@@ -37,8 +36,7 @@ pub fn extract_commands(command: &str) -> Option<Vec<String>> {
 pub fn extract_terminal_command_prefix(command: &str) -> Option<TerminalCommandPrefix> {
     let reader = BufReader::new(command.as_bytes());
     let options = ParserOptions::default();
-    let source_info = SourceInfo::default();
-    let mut parser = Parser::new(reader, &options, &source_info);
+    let mut parser = Parser::new(reader, &options);
 
     let program = parser.parse_program().ok()?;
     let simple_command = first_simple_command(&program)?;
@@ -87,7 +85,7 @@ pub fn extract_terminal_command_prefix(command: &str) -> Option<TerminalCommandP
 
     let start = display_start?;
     let end = display_end?;
-    let display = slice_by_char_indices(command, start, end)?.to_string();
+    let display = command.get(start..end)?.to_string();
 
     Some(TerminalCommandPrefix {
         normalized: normalized_tokens.join(" "),
@@ -101,8 +99,7 @@ pub fn extract_terminal_command_prefix(command: &str) -> Option<TerminalCommandP
 pub fn validate_terminal_command(command: &str) -> TerminalCommandValidation {
     let reader = BufReader::new(command.as_bytes());
     let options = ParserOptions::default();
-    let source_info = SourceInfo::default();
-    let mut parser = Parser::new(reader, &options, &source_info);
+    let mut parser = Parser::new(reader, &options);
 
     let program = match parser.parse_program() {
         Ok(program) => program,
@@ -136,29 +133,11 @@ fn first_simple_command(program: &ast::Program) -> Option<&ast::SimpleCommand> {
 
 fn update_display_bounds(start: &mut Option<usize>, end: &mut Option<usize>, word: &ast::Word) {
     if let Some(location) = word.location() {
-        let word_start = location.start.index;
-        let word_end = location.end.index;
+        let word_start = location.start.byte_offset;
+        let word_end = location.end.byte_offset;
         *start = Some(start.map_or(word_start, |current| current.min(word_start)));
         *end = Some(end.map_or(word_end, |current| current.max(word_end)));
     }
-}
-
-fn slice_by_char_indices(text: &str, start_char: usize, end_char: usize) -> Option<&str> {
-    if start_char > end_char {
-        return None;
-    }
-
-    let mut offsets = text
-        .char_indices()
-        .map(|(byte_index, _)| byte_index)
-        .chain(std::iter::once(text.len()));
-    let start_byte = offsets.nth(start_char)?;
-    let end_byte = if end_char == start_char {
-        start_byte
-    } else {
-        offsets.nth(end_char - start_char - 1)?
-    };
-    text.get(start_byte..end_byte)
 }
 
 enum NormalizedAssignment {
@@ -257,7 +236,6 @@ fn command_validation(command: &ast::Command) -> TerminalProgramValidation {
         ast::Command::Function(function_definition) => {
             function_body_validation(&function_definition.body)
         }
-        ast::Command::ExtendedTest(test_expr) => extended_test_expr_validation(test_expr),
     }
 }
 
@@ -350,7 +328,7 @@ fn word_piece_validation(piece: &WordPiece) -> TerminalProgramValidation {
         | WordPiece::SingleQuotedText(_)
         | WordPiece::AnsiCQuotedText(_)
         | WordPiece::EscapeSequence(_)
-        | WordPiece::TildePrefix(_) => TerminalProgramValidation::Safe,
+        | WordPiece::TildeExpansion(_) => TerminalProgramValidation::Safe,
         WordPiece::DoubleQuotedSequence(pieces)
         | WordPiece::GettextDoubleQuotedSequence(pieces) => combine_validations(
             pieces
@@ -364,8 +342,7 @@ fn word_piece_validation(piece: &WordPiece) -> TerminalProgramValidation {
         | WordPiece::BackquotedCommandSubstitution(command) => {
             let reader = BufReader::new(command.as_bytes());
             let options = ParserOptions::default();
-            let source_info = SourceInfo::default();
-            let mut parser = Parser::new(reader, &options, &source_info);
+            let mut parser = Parser::new(reader, &options);
 
             match parser.parse_program() {
                 Ok(_) => TerminalProgramValidation::Unsafe,
@@ -424,6 +401,8 @@ fn compound_command_validation(
             do_group_validation(&while_clause.1),
         ]),
         ast::CompoundCommand::ArithmeticForClause(_) => TerminalProgramValidation::Unsafe,
+        ast::CompoundCommand::ExtendedTest(test_expr) => extended_test_expr_validation(test_expr),
+        ast::CompoundCommand::Coprocess(_) => TerminalProgramValidation::Unsupported,
         ast::CompoundCommand::Arithmetic(_) => TerminalProgramValidation::Unsafe,
     }
 }
@@ -561,9 +540,6 @@ fn extract_commands_from_command(command: &ast::Command, commands: &mut Vec<Stri
         }
         ast::Command::Function(func_def) => {
             extract_commands_from_function_body(&func_def.body, commands)?;
-        }
-        ast::Command::ExtendedTest(test_expr) => {
-            extract_commands_from_extended_test_expr(test_expr, commands)?;
         }
     }
     Some(())
@@ -709,14 +685,9 @@ fn normalize_word_piece_into(
                 )?;
             }
         }
-        WordPiece::TildePrefix(prefix) => {
-            result.push('~');
-            result.push_str(prefix);
-        }
-        // For parameter expansions, command substitutions, and arithmetic expressions,
-        // preserve the original source text so that patterns like `\$HOME` continue
-        // to match.
-        WordPiece::ParameterExpansion(_)
+        // Preserve the original spelling, including tilde and parameter expansions.
+        WordPiece::TildeExpansion(_)
+        | WordPiece::ParameterExpansion(_)
         | WordPiece::CommandSubstitution(_)
         | WordPiece::BackquotedCommandSubstitution(_)
         | WordPiece::ArithmeticExpression(_) => {
@@ -908,7 +879,7 @@ fn extract_commands_from_word_piece(piece: &WordPiece, commands: &mut Vec<String
         | WordPiece::SingleQuotedText(_)
         | WordPiece::Text(_)
         | WordPiece::AnsiCQuotedText(_)
-        | WordPiece::TildePrefix(_) => {}
+        | WordPiece::TildeExpansion(_) => {}
     }
     Some(())
 }
@@ -1053,6 +1024,12 @@ fn extract_commands_from_compound_command(
             extract_commands_from_do_group(&arith_for.body, commands)?;
             Some(body_start)
         }
+        ast::CompoundCommand::ExtendedTest(test_expr) => {
+            let start = commands.len();
+            extract_commands_from_extended_test_expr(test_expr, commands)?;
+            Some(start)
+        }
+        ast::CompoundCommand::Coprocess(_) => None,
         ast::CompoundCommand::Arithmetic(_arith_cmd) => Some(commands.len()),
     }
 }

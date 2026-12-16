@@ -20,11 +20,11 @@ use util::{ResultExt, maybe};
 pub fn router() -> Router {
     Router::new()
         .route(
-            "/extensions/:extension_id/download",
+            "/extensions/{extension_id}/download",
             get(download_latest_extension),
         )
         .route(
-            "/extensions/:extension_id/:version/download",
+            "/extensions/{extension_id}/{version}/download",
             get(download_extension),
         )
 }

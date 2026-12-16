@@ -5,7 +5,7 @@ const ZED_MANIFEST: &str = include_str!("../zed/Cargo.toml");
 
 fn main() {
     let zed_cargo_toml =
-        toml_edit::ImDocument::parse(ZED_MANIFEST).expect("failed to parse zed Cargo.toml");
+        toml_edit::Document::parse(ZED_MANIFEST).expect("failed to parse zed Cargo.toml");
     let version = zed_cargo_toml
         .get("package")
         .and_then(|package| package.get("version"))

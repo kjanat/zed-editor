@@ -198,7 +198,7 @@ pin-project                    = "1.1.10"
 postage                        = { workspace = true, features = ["blocking"], optional = true }
 profiling.workspace            = true
 proptest                       = { workspace = true, optional = true }
-rand                           = { workspace = true, features = ["small_rng", "thread_rng"] }
+rand                           = { workspace = true, features = ["thread_rng"] }
 raw-window-handle.workspace    = true
 refineable.workspace           = true
 regex                          = { workspace = true, default-features = true }

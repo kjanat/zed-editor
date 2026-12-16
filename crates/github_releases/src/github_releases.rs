@@ -219,7 +219,7 @@ async fn download_to_writer(
         .with_context(|| format!("saving downloaded contents from {url}"))?;
 
     if let Some(expected_sha_256) = digest {
-        let asset_sha_256 = format!("{:x}", writer.hasher.finalize());
+        let asset_sha_256 = hex::encode(writer.hasher.finalize());
         anyhow::ensure!(
             sha256_matches(&asset_sha_256, expected_sha_256),
             "{url} asset got SHA-256 mismatch. Expected: {expected_sha_256}, Got: {asset_sha_256}",

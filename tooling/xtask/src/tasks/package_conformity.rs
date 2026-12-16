@@ -25,7 +25,7 @@ pub fn run_package_conformity(_args: PackageConformityArgs) -> Result<()> {
 
         let cargo_toml = read_cargo_toml(&package.manifest_path)?;
 
-        let is_using_workspace_lints = cargo_toml.lints.is_some_and(|lints| lints.workspace);
+        let is_using_workspace_lints = !cargo_toml.lints.is_set();
         if !is_using_workspace_lints {
             eprintln!(
                 "{package:?} is not using workspace lints",
