@@ -9809,6 +9809,7 @@ fn git_extension_wasm_with_initializer(
         &resolve,
         world,
         wit_parser::ManglingAndAbi::Legacy(wit_parser::LiftLowerAbi::Sync),
+        wit_component::IndexType::I32,
     );
     if matches!(initializer, WasmFixtureInitializer::Success) {
         let mut function_index = 0;
@@ -9858,7 +9859,7 @@ fn git_extension_wasm_with_initializer(
         let init_opcode = init_opcode.context("dummy module should export init-extension")?;
         // Init returns nothing, so a same-sized nop makes it succeed without changing section sizes.
         *module
-            .get_mut(init_opcode)
+            .get_mut(usize::try_from(init_opcode)?)
             .context("init opcode should be inside module")? = 0x01;
     }
     if matches!(
@@ -9920,7 +9921,8 @@ fn git_extension_wasm_with_initializer(
                         function.instruction(&Instruction::I32Load8U(MemArg {
                             offset: 0,
                             align: 0,
-                            memory_index: 0,
+                            target: wasm_encoder::MemArgTarget::Memory(0),
+                            ordering: None,
                         }));
                         function.instruction(&Instruction::I32Const(1));
                         function.instruction(&Instruction::I32Ne);
@@ -9959,7 +9961,9 @@ fn git_extension_wasm_with_initializer(
             } else if let Some((id, range)) = payload.as_section() {
                 rewritten.section(&RawSection {
                     id,
-                    data: module.get(range).context("dummy module section bounds")?,
+                    data: module
+                        .get(usize::try_from(range.start)?..usize::try_from(range.end)?)
+                        .context("dummy module section bounds")?,
                 });
             }
         }
@@ -9970,6 +9974,7 @@ fn git_extension_wasm_with_initializer(
         &resolve,
         world,
         wit_component::StringEncoding::UTF8,
+        false, // Match the legacy names in the dummy module.
     )?;
     let mut bytes = wit_component::ComponentEncoder::default()
         .module(&module)?

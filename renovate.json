@@ -72,7 +72,7 @@
 			"matchPackageNames": [
 				"https://github.com/zed-industries/font-kit"
 			],
-			"matchCurrentValue": "0.14.1-zed",
+			"matchCurrentValue": "0.15.0-zed",
 			"enabled": false
 		},
 		{
