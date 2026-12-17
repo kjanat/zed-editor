@@ -93,6 +93,7 @@ where
         wait_timer(retry_frequency).await;
     };
     let client = Arc::new(client);
+    send_crash_server_message(&client, CrashServerMessage::Init(crash_init));
 
     panic::set_hook({
         let client = client.clone();
@@ -126,6 +127,9 @@ where
                 // minidump request.
                 client.ping().ok();
                 let r = client.request_dump(crash_context);
+                // On macOS crash-handler still holds its own suspension guard.
+                // Writing to stderr could wait forever for a suspended peer.
+                #[cfg(not(target_os = "macos"))]
                 if let Err(e) = &r {
                     eprintln!("failed to request dump: {:?}", e);
                 }
@@ -142,7 +146,6 @@ where
     .expect("failed to attach signal handler");
 
     info!("crash signal handlers installed");
-    send_crash_server_message(&client, CrashServerMessage::Init(crash_init));
 
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     if let Some(address) = abort_message_address() {
@@ -432,17 +435,16 @@ fn read_process_memory(pid: u32, address: u64, len: usize) -> Option<Vec<u8>> {
 
 impl minidumper::ServerHandler for CrashServer {
     fn create_minidump_file(&self) -> Result<(File, PathBuf), io::Error> {
-        let dump_path = self
-            .logs_dir
-            .join(
-                &self
-                    .initialization_params
-                    .lock()
-                    .as_ref()
-                    .expect("Missing initialization data")
-                    .session_id,
-            )
-            .with_extension("dmp");
+        // On macOS dump requests use a different transport from initialization.
+        // Reject an early request instead of writing a dump without a session.
+        let session_id = self
+            .initialization_params
+            .lock()
+            .as_ref()
+            .ok_or_else(|| io::Error::other("Missing crash reporter initialization data"))?
+            .session_id
+            .clone();
+        let dump_path = self.logs_dir.join(session_id).with_extension("dmp");
         let file = File::create(&dump_path)?;
         Ok((file, dump_path))
     }
@@ -490,12 +492,12 @@ impl minidumper::ServerHandler for CrashServer {
         #[cfg(not(target_os = "linux"))]
         let abort_message = None;
 
+        let Some(init) = self.initialization_params.lock().clone() else {
+            log::error!("Cannot associate the minidump with a crash session");
+            return LoopAction::Exit;
+        };
         let crash_info = CrashInfo {
-            init: self
-                .initialization_params
-                .lock()
-                .clone()
-                .expect("not initialized"),
+            init,
             panic: self.panic_info.lock().clone(),
             minidump_error,
             environment_scrubbed,
@@ -726,8 +728,6 @@ pub fn panic_hook(crash_client: Arc<Client>, message: &str, location: Option<&Lo
     );
     log::error!("triggering a crash to generate a minidump...");
 
-    #[cfg(target_os = "macos")]
-    macos::set_panic_thread_id();
     #[cfg(target_os = "windows")]
     {
         // https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-
@@ -743,15 +743,6 @@ mod macos {
         mach_port::mach_port_deallocate,
         port::{MACH_PORT_NULL, mach_port_t},
     };
-
-    static PANIC_THREAD_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-    pub(super) fn set_panic_thread_id() {
-        PANIC_THREAD_ID.store(
-            unsafe { mach2::mach_init::mach_thread_self() },
-            std::sync::atomic::Ordering::Release,
-        );
-    }
 
     type Suspend = unsafe extern "C" fn(mach_port_t, *mut mach_port_t) -> kern_return_t;
     type Resume = unsafe extern "C" fn(mach_port_t) -> kern_return_t;
@@ -872,6 +863,49 @@ mod macos {
                 );
             }
         }
+    }
+
+    #[test]
+    fn cleanup_uses_only_successful_tokens_even_when_resume_fails() {
+        use mach2::kern_return::KERN_FAILURE;
+        use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+
+        static ATTEMPTS: AtomicU32 = AtomicU32::new(0);
+        static RESUMES: AtomicU32 = AtomicU32::new(0);
+        static RESUMED_TOKEN: AtomicU32 = AtomicU32::new(0);
+
+        unsafe extern "C" fn suspend(_: mach_port_t, token: *mut mach_port_t) -> kern_return_t {
+            let index = ATTEMPTS.fetch_add(1, Relaxed);
+            // SAFETY: The caller supplies a writable output slot, even for failed calls.
+            unsafe { token.write(100 + index) };
+            if index == 0 {
+                KERN_SUCCESS
+            } else {
+                KERN_FAILURE
+            }
+        }
+
+        unsafe extern "C" fn resume(token: mach_port_t) -> kern_return_t {
+            RESUMES.fetch_add(1, Relaxed);
+            RESUMED_TOKEN.store(token, Relaxed);
+            KERN_FAILURE
+        }
+
+        // Two waiting peers guarantee a successful and a failed suspension.
+        // Only enumeration is native. The mocks never stop the test runner.
+        let barrier = std::sync::Barrier::new(3);
+        std::thread::scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| barrier.wait());
+            }
+            let api = ThreadApi::Tokens { suspend, resume };
+            // SAFETY: The function pointers above match the token API.
+            drop(unsafe { api.suspend_other_threads() });
+            barrier.wait();
+        });
+        assert!(ATTEMPTS.load(Relaxed) >= 2);
+        assert_eq!(RESUMES.load(Relaxed), 1);
+        assert_eq!(RESUMED_TOKEN.load(Relaxed), 100);
     }
 }
 #[cfg(not(target_os = "windows"))]
@@ -1382,6 +1416,24 @@ mod tests {
         assert!(directory.exists());
         assert!(!dir.join("session.json").exists());
         fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn early_dump_request_does_not_panic_or_create_an_unassociated_file() -> io::Result<()> {
+        use minidumper::ServerHandler as _;
+
+        let mut server = test_crash_server();
+        let dir = log_tail_test_dir("early-dump");
+        server.logs_dir = dir.clone();
+        assert!(server.create_minidump_file().is_err());
+        assert!(fs::read_dir(&dir)?.next().is_none());
+
+        server.receive(CrashServerMessage::Init(test_init()));
+        let (file, path) = server.create_minidump_file()?;
+        assert_eq!(path, dir.join("session.dmp"));
+        drop(file);
+        fs::remove_file(path)?;
+        fs::remove_dir(dir)
     }
 
     fn test_init() -> InitCrashHandler {
