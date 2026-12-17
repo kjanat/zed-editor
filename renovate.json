@@ -62,6 +62,22 @@
 			"enabled": false
 		},
 		{
+			"description": "Track vendored XIM Git pins with the main-branch matcher below.",
+			"matchManagers": [
+				"cargo"
+			],
+			"matchDatasources": [
+				"git-refs"
+			],
+			"matchPackageNames": [
+				"https://github.com/zed-industries/xim-rs.git"
+			],
+			"matchFileNames": [
+				"vendor/zed-xim/Cargo.toml"
+			],
+			"enabled": false
+		},
+		{
 			"description": "Move zed-font-kit 0.14 manually with its version constraint. The branch now requires 0.15 and newer Core Text.",
 			"matchManagers": [
 				"cargo"
@@ -82,7 +98,6 @@
 				"pin",
 				"pinDigest",
 				"digest",
-				"lockFileMaintenance",
 				"lockfileUpdate",
 				"rollback",
 				"bump",
@@ -159,7 +174,7 @@
 			"customType": "regex",
 			"description": "Follow the branches containing the pinned Zed fork revisions.",
 			"managerFilePatterns": [
-				"/^(?:crates/gpui_linux/)?Cargo\\.toml$/"
+				"/^(?:crates/gpui_linux/|vendor/zed-xim/)?Cargo\\.toml$/"
 			],
 			"matchStrings": [
 				"git\\s*=\\s*\"https://github\\.com/(?<depName>zed-industries/(?:reqwest|scap|wasm_thread|xim-rs))(?:\\.git)?\"\\s*,\\s*rev\\s*=\\s*\"(?<currentDigest>[0-9a-f]{40})\"\\s*,\\s*version\\s*="
