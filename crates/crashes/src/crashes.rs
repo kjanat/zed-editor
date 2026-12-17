@@ -105,6 +105,8 @@ where
         })
     });
     info!("panic handler registered");
+    #[cfg(target_os = "macos")]
+    let thread_api = macos::ThreadApi::load();
     let handler = CrashHandler::attach(unsafe {
         let client = client.clone();
         let handler = move |crash_context: &crash_handler::CrashContext| {
@@ -117,7 +119,7 @@ where
                 .is_ok()
             {
                 #[cfg(target_os = "macos")]
-                macos::suspend_all_other_threads();
+                let suspended_threads = thread_api.suspend_other_threads();
 
                 // on macos this "ping" is needed to ensure that all our
                 // `client.send_message` calls have been processed before we trigger the
@@ -128,7 +130,7 @@ where
                     eprintln!("failed to request dump: {:?}", e);
                 }
                 #[cfg(target_os = "macos")]
-                macos::resume_all_other_threads();
+                drop(suspended_threads);
                 r.is_ok()
             } else {
                 true
@@ -736,6 +738,12 @@ pub fn panic_hook(crash_client: Arc<Client>, message: &str, location: Option<&Lo
 
 #[cfg(target_os = "macos")]
 mod macos {
+    use mach2::{
+        kern_return::{KERN_SUCCESS, kern_return_t},
+        mach_port::mach_port_deallocate,
+        port::{MACH_PORT_NULL, mach_port_t},
+    };
+
     static PANIC_THREAD_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
     pub(super) fn set_panic_thread_id() {
@@ -745,42 +753,123 @@ mod macos {
         );
     }
 
-    #[expect(
-        deprecated,
-        reason = "thread_suspend2 is unavailable on our macOS 12 deployment target"
-    )]
-    pub(super) unsafe fn suspend_all_other_threads() {
-        let task = unsafe { mach2::traps::current_task() };
-        let mut threads: mach2::mach_types::thread_act_array_t = std::ptr::null_mut();
-        let mut count = 0;
-        unsafe {
-            mach2::task::task_threads(task, &raw mut threads, &raw mut count);
-        }
-        let current = unsafe { mach2::mach_init::mach_thread_self() };
-        for i in 0..count {
-            let t = unsafe { *threads.add(i as usize) };
-            if t != current {
-                unsafe { mach2::thread_act::thread_suspend(t) };
+    type Suspend = unsafe extern "C" fn(mach_port_t, *mut mach_port_t) -> kern_return_t;
+    type Resume = unsafe extern "C" fn(mach_port_t) -> kern_return_t;
+
+    #[derive(Clone, Copy)]
+    pub(super) enum ThreadApi {
+        Legacy,
+        Tokens { suspend: Suspend, resume: Resume },
+    }
+
+    impl ThreadApi {
+        pub(super) fn load() -> Self {
+            // Resolve both symbols before installing the crash handler. A crashing
+            // thread may hold the loader lock, and tokens require a matching resume.
+            unsafe {
+                let suspend = libc::dlsym(libc::RTLD_DEFAULT, c"thread_suspend2".as_ptr());
+                let resume = libc::dlsym(libc::RTLD_DEFAULT, c"thread_resume2".as_ptr());
+                if suspend.is_null() || resume.is_null() {
+                    return Self::Legacy;
+                }
+                // SAFETY: These are the libSystem signatures from mach2::thread_act.
+                Self::Tokens {
+                    suspend: std::mem::transmute::<*mut libc::c_void, Suspend>(suspend),
+                    resume: std::mem::transmute::<*mut libc::c_void, Resume>(resume),
+                }
             }
+        }
+
+        pub(super) unsafe fn suspend_other_threads(self) -> Option<SuspendedThreads> {
+            let task = unsafe { mach2::traps::current_task() };
+            let current = unsafe { mach2::mach_init::mach_thread_self() };
+            if current == MACH_PORT_NULL {
+                return None;
+            }
+            let mut threads = std::ptr::null_mut();
+            let mut count = 0;
+            if unsafe { mach2::task::task_threads(task, &raw mut threads, &raw mut count) }
+                != KERN_SUCCESS
+            {
+                unsafe { mach_port_deallocate(task, current) };
+                return None;
+            }
+            // Reuse the Mach allocation for resume handles. Allocating a Vec here
+            // could deadlock if a suspended thread holds the allocator lock.
+            for index in 0..count {
+                // SAFETY: task_threads returned count writable ports owned by this task.
+                let slot = unsafe { &mut *threads.add(index as usize) };
+                let thread = *slot;
+                *slot = MACH_PORT_NULL;
+                if thread != current {
+                    match self {
+                        Self::Tokens { suspend, .. } => {
+                            let mut token = MACH_PORT_NULL;
+                            if unsafe { suspend(thread, &raw mut token) } == KERN_SUCCESS {
+                                *slot = token;
+                            }
+                        }
+                        Self::Legacy => {
+                            #[expect(
+                                deprecated,
+                                reason = "Fallback for systems without token-based suspension"
+                            )]
+                            if unsafe { mach2::thread_act::thread_suspend(thread) } == KERN_SUCCESS
+                            {
+                                *slot = thread;
+                                continue;
+                            }
+                        }
+                    }
+                }
+                unsafe { mach_port_deallocate(task, thread) };
+            }
+            unsafe { mach_port_deallocate(task, current) };
+            Some(SuspendedThreads {
+                api: self,
+                threads,
+                count,
+            })
         }
     }
 
-    #[expect(
-        deprecated,
-        reason = "thread_resume2 is unavailable on our macOS 12 deployment target"
-    )]
-    pub(super) unsafe fn resume_all_other_threads() {
-        let task = unsafe { mach2::traps::current_task() };
-        let mut threads: mach2::mach_types::thread_act_array_t = std::ptr::null_mut();
-        let mut count = 0;
-        unsafe {
-            mach2::task::task_threads(task, &raw mut threads, &raw mut count);
-        }
-        let current = unsafe { mach2::mach_init::mach_thread_self() };
-        for i in 0..count {
-            let t = unsafe { *threads.add(i as usize) };
-            if t != current {
-                unsafe { mach2::thread_act::thread_resume(t) };
+    pub(super) struct SuspendedThreads {
+        api: ThreadApi,
+        threads: mach2::mach_types::thread_act_array_t,
+        count: u32,
+    }
+
+    impl Drop for SuspendedThreads {
+        fn drop(&mut self) {
+            let task = unsafe { mach2::traps::current_task() };
+            for index in 0..self.count {
+                // SAFETY: The guard owns the original Mach array until the loop ends.
+                // Each non-null slot holds a successful suspension for this API.
+                let handle = unsafe { *self.threads.add(index as usize) };
+                if handle == MACH_PORT_NULL {
+                    continue;
+                }
+                match self.api {
+                    ThreadApi::Tokens { resume, .. } => unsafe {
+                        resume(handle);
+                    },
+                    ThreadApi::Legacy => unsafe {
+                        #[expect(
+                            deprecated,
+                            reason = "Paired with the legacy thread_suspend fallback"
+                        )]
+                        mach2::thread_act::thread_resume(handle);
+                        mach_port_deallocate(task, handle);
+                    },
+                }
+            }
+            // SAFETY: Return the unmodified allocation address and byte size exactly once.
+            unsafe {
+                mach2::vm::mach_vm_deallocate(
+                    task,
+                    self.threads as u64,
+                    u64::from(self.count) * size_of::<mach_port_t>() as u64,
+                );
             }
         }
     }
