@@ -157,12 +157,15 @@ git_ui                            = { workspace = true, features = ["call"] }
 git_ui_core.workspace             = true
 go_to_line.workspace              = true
 gpui                              = { workspace = true, features = ["profiler", "stacker"] }
-gpui_platform                     = { workspace = true, features = [
-  "font-kit",
-  "screen-capture",
-  "wayland",
-  "x11",
-] }
+gpui_platform                     = {
+  workspace = true,
+  features  = [
+    "font-kit",
+    "screen-capture",
+    "wayland",
+    "x11",
+  ]
+}
 gpui_tokio.workspace              = true
 hang_telemetry.workspace          = true
 image                             = { workspace = true, optional = true }
