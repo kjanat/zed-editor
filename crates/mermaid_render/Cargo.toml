@@ -18,12 +18,15 @@ path    = "src/mermaid_render.rs"
 [dependencies]
 anyhow.workspace     = true
 gpui.workspace       = true
-merman               = { workspace = true, features = [
-  "all-diagrams",
-  "layout-cytoscape",
-  "layout-dagre",
-  "svg",
-] }
+merman               = {
+  workspace = true,
+  features  = [
+    "all-diagrams",
+    "layout-cytoscape",
+    "layout-dagre",
+    "svg",
+  ]
+}
 serde_json.workspace = true
 tracing.workspace    = true
 ztracing.workspace   = true

@@ -57,16 +57,10 @@ prost.workspace            = true
 reqwest                    = { version = "0.13", features = ["json"] }
 rpc.workspace              = true
 # sea-orm and sea-orm-macros versions must match exactly.
-sea-orm                    = { workspace = true, features = [
-  "macros",
-  "runtime-tokio-rustls",
-  "sqlx-postgres",
-  "stream",
-  "with-chrono",
-  "with-json",
-  "with-time",
-  "with-uuid"
-] }
+sea-orm                    = {
+  workspace = true,
+  features  = ["macros", "runtime-tokio-rustls", "sqlx-postgres", "stream", "with-chrono", "with-json", "with-time", "with-uuid"]
+}
 sea-orm-macros             = "=2.0.4"
 semver.workspace           = true
 serde.workspace            = true
@@ -82,7 +76,10 @@ toml.workspace             = true
 tower                      = "0.5"
 tower-http                 = { workspace = true, features = ["trace"] }
 tracing.workspace          = true
-tracing-subscriber         = { workspace = true, features = ["env-filter", "json"] }                                     # workaround for https://github.com/tokio-rs/tracing/issues/2927
+tracing-subscriber         = {
+  workspace = true,
+  features  = ["env-filter", "json"]
+}                                                                                                                                  # workaround for https://github.com/tokio-rs/tracing/issues/2927
 util.workspace             = true
 uuid.workspace             = true
 

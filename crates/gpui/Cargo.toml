@@ -214,13 +214,16 @@ spin.workspace                 = true
 stacksafe                      = { workspace = true, optional = true }
 strum.workspace                = true
 sum_tree.workspace             = true
-taffy                          = { workspace = true, features = [
-  "block_layout",
-  "flexbox",
-  "grid",
-  "std",
-  "taffy_tree",
-] }
+taffy                          = {
+  workspace = true,
+  features  = [
+    "block_layout",
+    "flexbox",
+    "grid",
+    "std",
+    "taffy_tree",
+  ]
+}
 thiserror.workspace            = true
 tiny-skia-path                 = "0.12"
 ttf-parser                     = "0.25"
@@ -295,11 +298,14 @@ objc2-metal   = { version = "0.3", optional = true }
 objc2.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { workspace = true, features = [
-  "Win32_System_Power",
-  "Win32_System_RemoteDesktop",
-  "Win32_System_WindowsProgramming",
-] }
+windows = {
+  workspace = true,
+  features  = [
+    "Win32_System_Power",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_WindowsProgramming",
+  ]
+}
 
 [lints]
 workspace = true

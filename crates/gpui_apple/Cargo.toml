@@ -38,55 +38,48 @@ libc.workspace                = true
 log.workspace                 = true
 mach2.workspace               = true
 objc2.workspace               = true
-objc2-core-foundation         = { workspace = true, features = [
-  "CFBase",
-  "CFCGTypes",
-  "CFData",
-  "CFDictionary",
-  "CFNumber",
-  "CFString",
-  "std"
-] }
+objc2-core-foundation         = {
+  workspace = true,
+  features  = ["CFBase", "CFCGTypes", "CFData", "CFDictionary", "CFNumber", "CFString", "std"]
+}
 objc2-core-graphics           = { workspace = true, features = ["CGColorSpace"] }
 objc2-core-text               = { workspace = true, features = ["CTParagraphStyle"], optional = true }
-objc2-core-video              = { workspace = true, features = [
-  "CVMetalTexture",
-  "CVMetalTextureCache",
-  "CVPixelBuffer",
-  "CVReturn",
-  "objc2",
-  "objc2-metal"
-] }
+objc2-core-video              = {
+  workspace = true,
+  features  = ["CVMetalTexture", "CVMetalTextureCache", "CVPixelBuffer", "CVReturn", "objc2", "objc2-metal"]
+}
 objc2-foundation              = { workspace = true, features = ["NSNotification", "NSOperation", "NSProcessInfo", "NSThread", "block2"] }
-objc2-metal                   = { version = "0.3.2", default-features = false, features = [
-  "MTLAllocation",
-  "MTLBlitCommandEncoder",
-  "MTLBuffer",
-  "MTLCommandBuffer",
-  "MTLCommandEncoder",
-  "MTLCommandQueue",
-  "MTLDepthStencil",
-  "MTLDevice",
-  "MTLDrawable",
-  "MTLLibrary",
-  "MTLPixelFormat",
-  "MTLRenderCommandEncoder",
-  "MTLRenderPass",
-  "MTLRenderPipeline",
-  "MTLResource",
-  "MTLTexture",
-  "MTLTypes",
-  "block2",
-  "dispatch2",
-  "objc2-core-foundation",
-  "std",
-] }
-objc2-quartz-core             = { workspace = true, features = [
-  "CADisplayLink",
-  "objc2-core-foundation",
-  "objc2-core-graphics",
-  "objc2-metal"
-] }
+objc2-metal                   = {
+  version          = "0.3.2",
+  default-features = false,
+  features         = [
+    "MTLAllocation",
+    "MTLBlitCommandEncoder",
+    "MTLBuffer",
+    "MTLCommandBuffer",
+    "MTLCommandEncoder",
+    "MTLCommandQueue",
+    "MTLDepthStencil",
+    "MTLDevice",
+    "MTLDrawable",
+    "MTLLibrary",
+    "MTLPixelFormat",
+    "MTLRenderCommandEncoder",
+    "MTLRenderPass",
+    "MTLRenderPipeline",
+    "MTLResource",
+    "MTLTexture",
+    "MTLTypes",
+    "block2",
+    "dispatch2",
+    "objc2-core-foundation",
+    "std",
+  ]
+}
+objc2-quartz-core             = {
+  workspace = true,
+  features  = ["CADisplayLink", "objc2-core-foundation", "objc2-core-graphics", "objc2-metal"]
+}
 objc2-security.workspace      = true
 parking_lot.workspace         = true
 pathfinder_geometry           = { workspace = true, optional = true }

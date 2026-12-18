@@ -18,15 +18,11 @@ derive_more           = { workspace = true, features = ["display"] }
 futures.workspace     = true
 itertools.workspace   = true
 jsonwebtoken          = { version = "12.0", features = ["use_pem"], optional = true }
-octocrab              = { workspace = true, features = [
-  "default-client",
-  "jwt-aws-lc-rs",
-  "retry",
-  "rustls",
-  "rustls-aws-lc-rs",
-  "stream",
-  "timeout"
-], optional = true }
+octocrab              = {
+  workspace = true,
+  features  = ["default-client", "jwt-aws-lc-rs", "retry", "rustls", "rustls-aws-lc-rs", "stream", "timeout"],
+  optional  = true
+}
 regex.workspace       = true
 rustls                = { workspace = true, optional = true }
 semver.workspace      = true
