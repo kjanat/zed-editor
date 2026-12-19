@@ -1192,8 +1192,7 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
         pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
-        fragile::stack_token!(token);
-        let window = self.0.try_get(token).map_err(|_| RPC_E_WRONG_THREAD)?;
+        let window = self.0.try_with(Rc::clone).map_err(|_| RPC_E_WRONG_THREAD)?;
         unsafe {
             let idata_obj = pdataobj.ok()?;
             let config = FORMATETC {
@@ -1251,8 +1250,7 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
         pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
-        fragile::stack_token!(token);
-        let window = self.0.try_get(token).map_err(|_| RPC_E_WRONG_THREAD)?;
+        let window = self.0.try_with(Rc::clone).map_err(|_| RPC_E_WRONG_THREAD)?;
         let mut cursor_position = POINT { x: pt.x, y: pt.y };
         unsafe {
             *pdweffect = DROPEFFECT_COPY;
@@ -1278,8 +1276,7 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
     }
 
     fn DragLeave(&self) -> windows::core::Result<()> {
-        fragile::stack_token!(token);
-        let window = self.0.try_get(token).map_err(|_| RPC_E_WRONG_THREAD)?;
+        let window = self.0.try_with(Rc::clone).map_err(|_| RPC_E_WRONG_THREAD)?;
         unsafe {
             window.drop_target_helper.DragLeave().log_err();
         }
@@ -1296,8 +1293,7 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
         pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
-        fragile::stack_token!(token);
-        let window = self.0.try_get(token).map_err(|_| RPC_E_WRONG_THREAD)?;
+        let window = self.0.try_with(Rc::clone).map_err(|_| RPC_E_WRONG_THREAD)?;
         let idata_obj = pdataobj.ok()?;
         let mut cursor_position = POINT { x: pt.x, y: pt.y };
         unsafe {
