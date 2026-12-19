@@ -41,6 +41,37 @@
 			"enabled": false
 		},
 		{
+			"description": "These crates are patched to Zed forks. Track the Git pins separately from crates.io releases.",
+			"matchManagers": [
+				"cargo"
+			],
+			"matchDatasources": [
+				"crate"
+			],
+			"matchPackageNames": [
+				"async-process",
+				"calloop",
+				"notify"
+			],
+			"matchJsonata": [
+				"$not(isVulnerabilityAlert = true)"
+			],
+			"enabled": false
+		},
+		{
+			"description": "wprcontrol exposes windows 0.61 COM types. Keep its alias on that series until wprcontrol migrates.",
+			"matchManagers": [
+				"cargo"
+			],
+			"matchFileNames": [
+				"crates/etw_tracing/Cargo.toml"
+			],
+			"matchDepNames": [
+				"wpr-windows"
+			],
+			"allowedVersions": "/^0\\.61\\./"
+		},
+		{
 			"description": "Track these versioned Git pins by branch below. Cargo versions are not Git refs.",
 			"matchManagers": [
 				"cargo"
@@ -62,17 +93,12 @@
 			"enabled": false
 		},
 		{
-			"description": "Track vendored XIM Git pins with the main-branch matcher below.",
+			"description": "Keep vendored patches out of Cargo artifact updates. The custom manager still tracks XIM revisions.",
 			"matchManagers": [
 				"cargo"
 			],
-			"matchDatasources": [
-				"git-refs"
-			],
-			"matchPackageNames": [
-				"https://github.com/zed-industries/xim-rs.git"
-			],
 			"matchFileNames": [
+				"vendor/sqlx-sqlite/Cargo.toml",
 				"vendor/zed-xim/Cargo.toml"
 			],
 			"enabled": false
