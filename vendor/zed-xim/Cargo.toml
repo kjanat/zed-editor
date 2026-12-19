@@ -38,4 +38,4 @@ ahash = { version = "0.8", default-features = false, features = ["compile-time-r
 
 x11rb = { version = "0.14", optional = true }
 x11-dl = { version = "2.18.5", optional = true }
-hashbrown = { version = "0.14.0", default-features = false }
+hashbrown = { version = "0.17.0", default-features = false }
