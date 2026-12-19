@@ -103,6 +103,15 @@ async fn test_telemetry_validates_checksum_and_event_body(executor: BackgroundEx
     let empty = payload(0, 0);
     let full = payload(0, 500);
     let oversized = payload(0, 501);
+    let positional = json!([
+        null, null, null, null, null, "1.0.0", "Linux", null, null, "x86_64", null,
+        [{"signed_in": false, "milliseconds_since_first_event": 0, "type": "Flexible",
+          "event_type": "start", "event_properties": {}}]
+    ])
+    .to_string();
+    let trailing = format!("{valid} {{}}");
+    let at_limit = " ".repeat(2 * 1024 * 1024 - valid.len()) + &valid;
+    let over_limit = format!("{at_limit} ");
     for (body, checksummed_body, expected) in [
         (valid.as_str(), valid.as_str(), StatusCode::OK),
         (&valid, "different body", StatusCode::BAD_REQUEST),
@@ -111,6 +120,10 @@ async fn test_telemetry_validates_checksum_and_event_body(executor: BackgroundEx
         (&empty, &empty, StatusCode::BAD_REQUEST),
         (&full, &full, StatusCode::OK),
         (&oversized, &oversized, StatusCode::BAD_REQUEST),
+        (&positional, &positional, StatusCode::BAD_REQUEST),
+        (&trailing, &trailing, StatusCode::BAD_REQUEST),
+        (&at_limit, &at_limit, StatusCode::OK),
+        (&over_limit, &over_limit, StatusCode::PAYLOAD_TOO_LARGE),
     ] {
         let checksum = events::calculate_json_checksum(app.clone(), &checksummed_body).unwrap();
         let request = Request::post("/telemetry/events")
