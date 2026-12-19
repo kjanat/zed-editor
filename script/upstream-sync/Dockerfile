@@ -6,7 +6,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 RUN git config --system advice.detachedHead false
 ARG MERGIRAF_VERSION=0.20.0
 ARG MERGIRAF_SHA256=fc77469be936b02ab9021b984a3aebc9250a21ae3d264f2ef2198eb8b31b2a7b
-RUN curl --proto '=https' --tlsv1.2 -sSfL --output /tmp/mergiraf.tar.gz \
+RUN curl --proto '=https' --tlsv1.2 -sSfL --retry 4 --retry-max-time 180 --connect-timeout 15 --max-time 60 \
+        --output /tmp/mergiraf.tar.gz \
         "https://codeberg.org/mergiraf/mergiraf/releases/download/v${MERGIRAF_VERSION}/mergiraf_x86_64-unknown-linux-musl.tar.gz" \
     && echo "${MERGIRAF_SHA256}  /tmp/mergiraf.tar.gz" | sha256sum --check --quiet \
     && tar -xzf /tmp/mergiraf.tar.gz -C /usr/local/bin mergiraf \

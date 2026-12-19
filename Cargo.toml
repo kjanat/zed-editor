@@ -1,7 +1,7 @@
 [workspace]
 resolver        = "3"
 members         = ["crates/*", "extensions/*", "tooling/*"]
-exclude         = ["extensions/workflows", "tooling/corgi", "tooling/lints"]
+exclude         = ["extensions/workflows", "tooling/corgi", "tooling/lints", "vendor/sqlx-sqlite", "vendor/zed-xim"]
 default-members = ["crates/zed"]
 
 [workspace.package]
