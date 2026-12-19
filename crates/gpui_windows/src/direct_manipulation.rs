@@ -67,11 +67,11 @@ impl DirectManipulationHandler {
             let pending_events = Rc::new(RefCell::new(Vec::new()));
 
             let event_handler: IDirectManipulationViewportEventHandler =
-                DirectManipulationEventHandler(fragile::Sticky::new(GestureState::new(
+                DirectManipulationEventHandler(fragile::Sticky::new(Rc::new(GestureState::new(
                     window,
                     Rc::clone(&scale_factor),
                     Rc::clone(&pending_events),
-                )))
+                ))))
                 .into();
 
             let handler_cookie = viewport.AddEventHandler(Some(window), &event_handler)?;
@@ -136,7 +136,7 @@ enum GestureKind {
 // COM may release the handler on a different thread. Keep the HWND and
 // shared UI state on their owner thread, including during destruction.
 #[windows_core::implement(IDirectManipulationViewportEventHandler, Agile = false)]
-struct DirectManipulationEventHandler(fragile::Sticky<GestureState>);
+struct DirectManipulationEventHandler(fragile::Sticky<Rc<GestureState>>);
 
 struct GestureState {
     window: HWND,
@@ -215,8 +215,7 @@ impl IDirectManipulationViewportEventHandler_Impl for DirectManipulationEventHan
         current: DIRECTMANIPULATION_STATUS,
         previous: DIRECTMANIPULATION_STATUS,
     ) -> windows_core::Result<()> {
-        fragile::stack_token!(token);
-        let state = self.0.try_get(token).map_err(|_| RPC_E_WRONG_THREAD)?;
+        let state = self.0.try_with(Rc::clone).map_err(|_| RPC_E_WRONG_THREAD)?;
         if current == previous {
             return Ok(());
         }
@@ -270,8 +269,7 @@ impl IDirectManipulationViewportEventHandler_Impl for DirectManipulationEventHan
         _viewport: windows_core::Ref<'_, IDirectManipulationViewport>,
         content: windows_core::Ref<'_, IDirectManipulationContent>,
     ) -> windows_core::Result<()> {
-        fragile::stack_token!(token);
-        let state = self.0.try_get(token).map_err(|_| RPC_E_WRONG_THREAD)?;
+        let state = self.0.try_with(Rc::clone).map_err(|_| RPC_E_WRONG_THREAD)?;
         let content = content.as_ref().ok_or(E_POINTER)?;
 
         // Get the 6-element content transform: [scale, 0, 0, scale, tx, ty]

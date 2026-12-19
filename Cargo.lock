@@ -6398,6 +6398,7 @@ dependencies = [
  "serde_json",
  "util",
  "windows 0.101.0",
+ "windows 0.61.3",
  "windows-core 0.101.0",
  "workspace",
  "wprcontrol",
