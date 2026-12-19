@@ -76,12 +76,12 @@ run = "pwsh -NoProfile -File script/bundle-windows.ps1"
 
 [tasks.freebsd-sysroot]
 file       = "script/freebsd-sysroot"
-tools.oras = "1.4.0"
+tools.oras = "1.5.0"
 
 [tasks.remote-server-freebsd]
 file       = "script/remote-server-freebsd"
 tools.llvm = "23.1.2"
-tools.oras = "1.4.0"
+tools.oras = "1.5.0"
 
 [tasks.clippy]
 run         = "./script/clippy"
