@@ -15,6 +15,15 @@ FULL_RUN = re.compile(
     r"Cargo\.(toml|lock)|rust-toolchain\.toml|\.mise(rc|\.[a-z-]+)?\.toml|\.cargo/.*|\.config/nextest\.toml"
     r"|script/clippy(\.ps1)?|script/fork-ci/.*|\.github/workflows/fork_ci\.yaml"
 )
+ARM64_INPUTS = re.compile(
+    r"(?:.*/)?(?:Cargo\.toml|Cargo\.lock|build\.rs)|rust-toolchain\.toml"
+    r"|\.cargo/.*|\.mise(rc|\.[a-z-]+)?\.toml"
+    r"|script/(?:linux|bootstrap|bundle-linux|fork-ci/.*)"
+    r"|\.github/workflows/fork_(?:ci|release)\.yaml"
+    r"|crates/(?:livekit_client|gpui_linux|gpui_platform|sandbox_linux)/.*"
+    r"|.*(?:linux|aarch64|arm64).*\.rs"
+    r"|.*\.(?:c|cc|cpp|h|hpp|s|S)"
+)
 SHARED_INPUTS = (
     (re.compile(r"assets/.*"), ("assets", "settings")),
     (
@@ -114,6 +123,11 @@ def dependents(changed: set[str], packages: list[Package]) -> set[str]:
     return affected
 
 
+def needs_arm64_link(files: list[str] | None) -> bool:
+    # Without a comparison base we cannot safely exclude native changes.
+    return files is None or any(ARM64_INPUTS.fullmatch(path) for path in files)
+
+
 def plan(changed_files: list[str] | None, packages: list[Package]) -> Plan:
     if changed_files is None:
         return Plan("all", (), "no comparison base")
@@ -167,9 +181,9 @@ def main() -> None:
     parser.add_argument("--base", default="")
     parser.add_argument("--head", default="HEAD")
     arguments = parser.parse_args()
-    result = plan(
-        changed_files(arguments.base, arguments.head), parse_packages(load_metadata())
-    )
+    files = changed_files(arguments.base, arguments.head)
+    result = plan(files, parse_packages(load_metadata()))
+    print(f"arm64_link={str(needs_arm64_link(files)).lower()}")
     print(f"reason={result.reason}")
     print(result.outputs(), end="")
 

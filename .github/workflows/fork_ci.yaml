@@ -49,6 +49,7 @@ jobs:
       packages: ${{ steps.plan.outputs.packages }}
       package_args: ${{ steps.plan.outputs.package_args }}
       sync: ${{ steps.plan.outputs.sync }}
+      arm64_link: ${{ steps.plan.outputs.arm64_link }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false, fetch-depth: 2, ref: "${{ inputs.source_ref || github.sha }}" }
@@ -75,7 +76,7 @@ jobs:
             for package in "${packages[@]}"; do
               package_args+=(-p "${package}")
             done
-            printf '%s\n' 'scope=packages' "packages=${packages[*]}" "package_args=${package_args[*]}" 'sync=false' | tee -a "${GITHUB_OUTPUT}"
+            printf '%s\n' 'scope=packages' "packages=${packages[*]}" "package_args=${package_args[*]}" 'sync=false' 'arm64_link=false' | tee -a "${GITHUB_OUTPUT}"
             exit 0
           fi
           case "${EVENT}" in
@@ -177,14 +178,11 @@ jobs:
         shell: bash
         run: df -h /
 
-  linux_link:
-    name: Link Zed on Linux (${{ matrix.arch }})
-    if: github.repository == 'kjanat/zed-editor' && github.event_name != 'workflow_dispatch'
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [x86_64, aarch64]
-    runs-on: ${{ case(matrix.arch == 'aarch64', 'ubuntu-26.04-arm', 'ubuntu-26.04') }}
+  arm64_link:
+    name: Link Zed on Linux (aarch64)
+    needs: plan
+    if: needs.plan.outputs.arm64_link == 'true'
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 180
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -198,13 +196,13 @@ jobs:
       - uses: kjanat/mise-action@v6
         with: { bootstrap: true, bootstrap_skip: compose, cache_save: "${{ github.ref == 'refs/heads/master' }}" }
       - uses: Swatinem/rust-cache@v2
-        with: { shared-key: "fork-ci-link-${{ matrix.arch }}", save-if: "${{ github.ref == 'refs/heads/master' }}" }
+        with: { shared-key: fork-ci-link-aarch64, save-if: "${{ github.ref == 'refs/heads/master' }}" }
       # Workspace tests enable LiveKit's mock. Link the real binary separately
       # with the bundle linker flags, without paying for release optimization.
       - name: Link the production LiveKit backend
-        env: { TARGET: "${{ matrix.arch }}-unknown-linux-gnu" }
         run: |
-          cargo --config .cargo/bundle-config.toml rustc --locked --keep-going --target "${TARGET}" -p zed --bin zed --             -C linker=clang -C llvm-args=-addrsig -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--icf=safe
+          cargo --config .cargo/bundle-config.toml rustc --locked --keep-going --target aarch64-unknown-linux-gnu -p zed --bin zed -- \
+            -C linker=clang -C llvm-args=-addrsig -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--icf=safe
 
   linux_archive:
     name: Build Linux test archive
@@ -215,6 +213,7 @@ jobs:
     outputs:
       revision: ${{ steps.checkout.outputs.commit }}
       hot_reload: ${{ steps.hot_reload.outcome }}
+      link: ${{ steps.link.outcome }}
     steps:
       - uses: actions/checkout@v7
         id: checkout
@@ -251,6 +250,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+      # A separate Cargo invocation keeps test-support out of LiveKit while
+      # reusing compatible dependencies. The gate checks failures after sharding.
+      - name: Link Zed on Linux (x86_64)
+        id: link
+        if: github.event_name != 'workflow_dispatch'
+        continue-on-error: true
+        run: cargo build --locked --profile test --keep-going -p zed --bin zed
 
   linux_tests:
     name: Linux workspace tests (shard ${{ matrix.shard }})
@@ -289,13 +295,15 @@ jobs:
     # Branch protection requires this check name. A skipped matrix must also fail the gate.
     name: Test suites (ubuntu-latest, affected)
     if: ${{ !cancelled() && github.repository == 'kjanat/zed-editor' }}
-    needs: [licenses, linux_link, linux_archive, linux_tests]
+    needs: [plan, licenses, arm64_link, linux_archive, linux_tests]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           LICENSES: ${{ needs.licenses.result }}
-          LINK: ${{ needs.linux_link.result }}
+          LINK: ${{ needs.linux_archive.outputs.link }}
+          ARM64_REQUIRED: ${{ needs.plan.outputs.arm64_link }}
+          ARM64: ${{ needs.arm64_link.result }}
           ARCHIVE: ${{ needs.linux_archive.result }}
           TESTS: ${{ needs.linux_tests.result }}
           HOT_RELOAD: ${{ needs.linux_archive.outputs.hot_reload }}
@@ -303,6 +311,8 @@ jobs:
           [[ "${LICENSES}" == success && "${ARCHIVE}" == success && "${TESTS}" == success ]]
           [[ "${HOT_RELOAD}" == success || "${HOT_RELOAD}" == skipped ]]
           [[ "${LINK}" == success || ("${GITHUB_EVENT_NAME}" == workflow_dispatch && "${LINK}" == skipped) ]]
+          [[ ("${ARM64_REQUIRED}" == true && "${ARM64}" == success) ||
+             ("${ARM64_REQUIRED}" == false && "${ARM64}" == skipped) ]]
 
   test_suites:
     name: Test suites (${{ matrix.os }}, ${{ matrix.suite }}${{ case(matrix.package != null, format(', {0}', matrix.package), '') }})
