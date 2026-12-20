@@ -67,7 +67,8 @@ tokio                = { workspace = true, features = ["time"] }
 webrtc-sys.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-coreaudio-rs          = { workspace = true, features = ["core_audio"] }
+coreaudio-rs          = { workspace = true, features = ["audio_toolbox", "core_audio"] }
+objc2-core-audio      = { workspace = true, features = ["AudioHardware", "AudioHardwareDeprecated"] }
 objc2-core-foundation = { workspace = true, features = ["CFDictionary", "CFNumber"] }
 objc2-core-video      = {
   workspace = true,

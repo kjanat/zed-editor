@@ -834,173 +834,129 @@ trait DeviceChangeListenerApi: Stream<Item = ()> + Sized {
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use coreaudio::sys::{
-        AudioObjectAddPropertyListener, AudioObjectID, AudioObjectPropertyAddress,
-        AudioObjectRemovePropertyListener, OSStatus, kAudioHardwarePropertyDefaultInputDevice,
-        kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyElementMaster,
-        kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
+    use coreaudio::OSStatus;
+    use futures::{
+        StreamExt,
+        channel::mpsc::{UnboundedReceiver, UnboundedSender},
     };
-    use futures::{StreamExt, channel::mpsc::UnboundedReceiver};
+    use objc2_core_audio::{
+        AudioObjectAddPropertyListener, AudioObjectGetPropertyData, AudioObjectID,
+        AudioObjectPropertyAddress, AudioObjectRemovePropertyListener,
+        kAudioDevicePropertyStreamFormat, kAudioHardwarePropertyDefaultInputDevice,
+        kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyElementMain,
+        kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyScopeInput,
+        kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject,
+    };
+    use std::{ffi::c_void, ptr::NonNull, sync::Arc};
 
-    /// Implementation from: https://github.com/zed-industries/cpal/blob/fd8bc2fd39f1f5fdee5a0690656caff9a26d9d50/src/host/coreaudio/macos/property_listener.rs#L15
     pub struct CoreAudioDefaultDeviceChangeListener {
         rx: UnboundedReceiver<()>,
-        callback: Box<PropertyListenerCallbackWrapper>,
-        input: bool,
-        device_id: AudioObjectID, // Store the device ID to properly remove listeners
+        // CoreAudio needs a stable client-data pointer until both listeners are removed.
+        tx: Arc<UnboundedSender<()>>,
+        default_device: AudioObjectPropertyAddress,
+        stream_format: AudioObjectPropertyAddress,
+        device_id: AudioObjectID,
     }
 
     trait _AssertSend: Send {}
     impl _AssertSend for CoreAudioDefaultDeviceChangeListener {}
 
-    struct PropertyListenerCallbackWrapper(Box<dyn FnMut() + Send>);
-
-    unsafe extern "C" fn property_listener_handler_shim(
+    unsafe extern "C-unwind" fn property_listener_handler_shim(
         _: AudioObjectID,
         _: u32,
-        _: *const AudioObjectPropertyAddress,
-        callback: *mut ::std::os::raw::c_void,
+        _: NonNull<AudioObjectPropertyAddress>,
+        client_data: *mut c_void,
     ) -> OSStatus {
-        let wrapper = callback as *mut PropertyListenerCallbackWrapper;
-        unsafe { (*wrapper).0() };
+        let tx = unsafe { &*client_data.cast::<UnboundedSender<()>>() };
+        tx.unbounded_send(()).ok();
         0
     }
 
     impl super::DeviceChangeListenerApi for CoreAudioDefaultDeviceChangeListener {
         fn new(input: bool) -> anyhow::Result<Self> {
             let (tx, rx) = futures::channel::mpsc::unbounded();
-
-            let callback = Box::new(PropertyListenerCallbackWrapper(Box::new(move || {
-                tx.unbounded_send(()).ok();
-            })));
-
-            // Get the current default device ID
-            let device_id = unsafe {
-                // Listen for default device changes
-                coreaudio::Error::from_os_status(AudioObjectAddPropertyListener(
-                    kAudioObjectSystemObject,
-                    &AudioObjectPropertyAddress {
-                        mSelector: if input {
-                            kAudioHardwarePropertyDefaultInputDevice
-                        } else {
-                            kAudioHardwarePropertyDefaultOutputDevice
-                        },
-                        mScope: kAudioObjectPropertyScopeGlobal,
-                        mElement: kAudioObjectPropertyElementMaster,
-                    },
-                    Some(property_listener_handler_shim),
-                    &*callback as *const _ as *mut _,
-                ))?;
-
-                // Also listen for changes to the device configuration
-                let device_id = if input {
-                    let mut input_device: AudioObjectID = 0;
-                    let mut prop_size = std::mem::size_of::<AudioObjectID>() as u32;
-                    let result = coreaudio::sys::AudioObjectGetPropertyData(
-                        kAudioObjectSystemObject,
-                        &AudioObjectPropertyAddress {
-                            mSelector: kAudioHardwarePropertyDefaultInputDevice,
-                            mScope: kAudioObjectPropertyScopeGlobal,
-                            mElement: kAudioObjectPropertyElementMaster,
-                        },
-                        0,
-                        std::ptr::null(),
-                        &mut prop_size as *mut _,
-                        &mut input_device as *mut _ as *mut _,
-                    );
-                    if result != 0 {
-                        log::warn!("Failed to get default input device ID");
-                        0
-                    } else {
-                        input_device
-                    }
+            let tx = Arc::new(tx);
+            let default_device = AudioObjectPropertyAddress {
+                mSelector: if input {
+                    kAudioHardwarePropertyDefaultInputDevice
                 } else {
-                    let mut output_device: AudioObjectID = 0;
-                    let mut prop_size = std::mem::size_of::<AudioObjectID>() as u32;
-                    let result = coreaudio::sys::AudioObjectGetPropertyData(
-                        kAudioObjectSystemObject,
-                        &AudioObjectPropertyAddress {
-                            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-                            mScope: kAudioObjectPropertyScopeGlobal,
-                            mElement: kAudioObjectPropertyElementMaster,
-                        },
-                        0,
-                        std::ptr::null(),
-                        &mut prop_size as *mut _,
-                        &mut output_device as *mut _ as *mut _,
-                    );
-                    if result != 0 {
-                        log::warn!("Failed to get default output device ID");
-                        0
-                    } else {
-                        output_device
-                    }
-                };
+                    kAudioHardwarePropertyDefaultOutputDevice
+                },
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain,
+            };
+            let stream_format = AudioObjectPropertyAddress {
+                mSelector: kAudioDevicePropertyStreamFormat,
+                mScope: if input {
+                    kAudioObjectPropertyScopeInput
+                } else {
+                    kAudioObjectPropertyScopeOutput
+                },
+                mElement: kAudioObjectPropertyElementMain,
+            };
+            let client_data = Arc::as_ptr(&tx).cast_mut().cast();
+            unsafe {
+                coreaudio::Error::from_os_status(AudioObjectAddPropertyListener(
+                    kAudioObjectSystemObject as AudioObjectID,
+                    NonNull::from(&default_device),
+                    Some(property_listener_handler_shim),
+                    client_data,
+                ))?;
+            }
 
-                if device_id != 0 {
-                    // Listen for format changes on the device
+            // Own the system listener before the next fallible registration so
+            // Drop unregisters it if registering the stream listener fails.
+            let mut listener = Self {
+                rx,
+                tx,
+                default_device,
+                stream_format,
+                device_id: 0,
+            };
+            let mut device_id: AudioObjectID = 0;
+            let mut size = std::mem::size_of::<AudioObjectID>() as u32;
+            unsafe {
+                let status = AudioObjectGetPropertyData(
+                    kAudioObjectSystemObject as AudioObjectID,
+                    NonNull::from(&listener.default_device),
+                    0,
+                    std::ptr::null(),
+                    NonNull::from(&mut size),
+                    NonNull::from(&mut device_id).cast(),
+                );
+                if status != 0 {
+                    let direction = if input { "input" } else { "output" };
+                    log::warn!("Failed to get default {direction} device ID: {status}");
+                } else if device_id != 0 {
                     coreaudio::Error::from_os_status(AudioObjectAddPropertyListener(
                         device_id,
-                        &AudioObjectPropertyAddress {
-                            mSelector: coreaudio::sys::kAudioDevicePropertyStreamFormat,
-                            mScope: if input {
-                                coreaudio::sys::kAudioObjectPropertyScopeInput
-                            } else {
-                                coreaudio::sys::kAudioObjectPropertyScopeOutput
-                            },
-                            mElement: kAudioObjectPropertyElementMaster,
-                        },
+                        NonNull::from(&listener.stream_format),
                         Some(property_listener_handler_shim),
-                        &*callback as *const _ as *mut _,
+                        client_data,
                     ))?;
+                    listener.device_id = device_id;
                 }
-
-                device_id
-            };
-
-            Ok(Self {
-                rx,
-                callback,
-                input,
-                device_id,
-            })
+            }
+            Ok(listener)
         }
     }
 
     impl Drop for CoreAudioDefaultDeviceChangeListener {
         fn drop(&mut self) {
+            let client_data = Arc::as_ptr(&self.tx).cast_mut().cast();
             unsafe {
-                // Remove the system-level property listener
                 AudioObjectRemovePropertyListener(
-                    kAudioObjectSystemObject,
-                    &AudioObjectPropertyAddress {
-                        mSelector: if self.input {
-                            kAudioHardwarePropertyDefaultInputDevice
-                        } else {
-                            kAudioHardwarePropertyDefaultOutputDevice
-                        },
-                        mScope: kAudioObjectPropertyScopeGlobal,
-                        mElement: kAudioObjectPropertyElementMaster,
-                    },
+                    kAudioObjectSystemObject as AudioObjectID,
+                    NonNull::from(&self.default_device),
                     Some(property_listener_handler_shim),
-                    &*self.callback as *const _ as *mut _,
+                    client_data,
                 );
-
-                // Remove the device-specific property listener if we have a valid device ID
                 if self.device_id != 0 {
                     AudioObjectRemovePropertyListener(
                         self.device_id,
-                        &AudioObjectPropertyAddress {
-                            mSelector: coreaudio::sys::kAudioDevicePropertyStreamFormat,
-                            mScope: if self.input {
-                                coreaudio::sys::kAudioObjectPropertyScopeInput
-                            } else {
-                                coreaudio::sys::kAudioObjectPropertyScopeOutput
-                            },
-                            mElement: kAudioObjectPropertyElementMaster,
-                        },
+                        NonNull::from(&self.stream_format),
                         Some(property_listener_handler_shim),
-                        &*self.callback as *const _ as *mut _,
+                        client_data,
                     );
                 }
             }

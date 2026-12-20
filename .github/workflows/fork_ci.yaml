@@ -173,6 +173,12 @@ jobs:
         shell: bash
         run: read -ra package_args <<< "${PACKAGE_ARGS}";
           mise run clippy --keep-going --no-deps "${package_args[@]}"
+      # Clippy's --all-features selects the mock LiveKit backend.
+      - name: Check macOS LiveKit without test support
+        if: >-
+          !cancelled() && runner.os == 'macOS'
+          && (env.SCOPE == 'all' || contains(format(' {0} ', needs.plan.outputs.packages), ' livekit_client '))
+        run: cargo check --locked --release --keep-going -p livekit_client --lib
       - name: Show disk usage
         if: always() && env.SCOPE != 'none' && runner.os != 'Windows'
         shell: bash
