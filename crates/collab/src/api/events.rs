@@ -1,8 +1,9 @@
 use crate::api::CloudflareIpCountryHeader;
 use crate::{AppState, Error, Result};
 use axum::{
-    Extension, Router,
+    Extension, Json, Router,
     body::Bytes,
+    extract::DefaultBodyLimit,
     http::{HeaderName, StatusCode},
     routing::post,
 };
@@ -16,9 +17,15 @@ use telemetry_events::{Event, EventRequestBody};
 use util::ResultExt;
 use uuid::Uuid;
 
+// Keep the existing Axum limit even if the application changes its default.
+const MAX_EVENT_BODY_BYTES: usize = 2 * 1024 * 1024;
+
 pub fn router() -> Router {
     Router::new()
-        .route("/telemetry/events", post(post_events))
+        .route(
+            "/telemetry/events",
+            post(post_events).layer(DefaultBodyLimit::max(MAX_EVENT_BODY_BYTES)),
+        )
         .route("/telemetry/crashes", post(post_panic))
         .route("/telemetry/panics", post(post_panic))
         .route("/telemetry/hangs", post(post_panic))
@@ -78,7 +85,15 @@ pub async fn post_events(
         ));
     }
 
-    let request_body: EventRequestBody = serde_json::from_slice(&body)
+    // Serde also accepts positional arrays for structs. The telemetry protocol
+    // requires an object, and the checksum covers the original, untrimmed bytes.
+    if !body.trim_ascii_start().starts_with(b"{") {
+        return Err(Error::http(
+            StatusCode::BAD_REQUEST,
+            "invalid event JSON".into(),
+        ));
+    }
+    let Json(request_body) = Json::<EventRequestBody>::from_bytes(&body)
         .map_err(|_| Error::http(StatusCode::BAD_REQUEST, "invalid event JSON".into()))?;
 
     let Some(last_event) = request_body.events.last() else {
