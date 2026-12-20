@@ -9,6 +9,7 @@ remote_server_features=""
 target_dir="release"
 open_result=false
 local_install=false
+skip_sentry=false
 can_code_sign=false
 
 # This must match the team in the provisioning profile.
@@ -25,11 +26,12 @@ Options:
   -d    Compile in debug mode
   -o    Open dir with the resulting DMG or launch the app itself in local mode.
   -i    Install the resulting DMG into /Applications.
+  -s    Skip uploading debug symbols to Sentry.
   -h    Display this help and exit.
   "
 }
 
-while getopts 'dloih' flag
+while getopts 'dloish' flag
 do
     case "${flag}" in
         o) open_result=true;;
@@ -41,6 +43,7 @@ do
             target_dir="debug"
             ;;
         i) local_install=true;;
+        s) skip_sentry=true;;
         h)
            help_info
            exit 0
@@ -100,7 +103,7 @@ else
     exit 1
 fi
 
-if [[ "$local_install" != true && -n "${SENTRY_AUTH_TOKEN:-}" ]] \
+if [[ "$local_install" != true && "$skip_sentry" != true && -n "${SENTRY_AUTH_TOKEN:-}" ]] \
     && [[ -z "${SENTRY_ORG:-}" || -z "${SENTRY_PROJECT:-}" ]]; then
     echo "Sentry upload requires SENTRY_ORG and SENTRY_PROJECT." >&2
     exit 1
@@ -143,6 +146,8 @@ function extract_debug_symbols() {
 function upload_debug_symbols() {
     if [ "$local_install" = true ]; then
         echo "local install; skipping sentry upload."
+    elif [[ "$skip_sentry" == true ]]; then
+        echo "Skipping Sentry symbol upload as requested."
     elif [[ -n "${SENTRY_AUTH_TOKEN:-}" ]]; then
         echo "Uploading zed debug symbols to sentry..."
         extract_debug_symbols
