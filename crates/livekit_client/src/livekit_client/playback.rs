@@ -220,6 +220,8 @@ impl AudioStack {
             let mut device_change_listener = DeviceChangeListener::new(false)?;
             let (output_device, output_config) =
                 crate::default_device(false, output_audio_device.as_ref())?;
+            #[cfg(target_os = "macos")]
+            device_change_listener.watch_stream_format(&output_device)?;
             info!("Output config: {output_config:?}");
             let (end_on_drop_tx, end_on_drop_rx) = std::sync::mpsc::channel::<()>();
             let mixer = mixer.clone();
@@ -302,6 +304,8 @@ impl AudioStack {
         loop {
             let mut device_change_listener = DeviceChangeListener::new(true)?;
             let (device, config) = crate::default_device(true, input_audio_device.as_ref())?;
+            #[cfg(target_os = "macos")]
+            device_change_listener.watch_stream_format(&device)?;
             let (end_on_drop_tx, end_on_drop_rx) = std::sync::mpsc::channel::<()>();
             let apm = apm.clone();
             let mut frame_tx = frame_tx.clone();
@@ -835,6 +839,7 @@ trait DeviceChangeListenerApi: Stream<Item = ()> + Sized {
 #[cfg(target_os = "macos")]
 mod macos {
     use coreaudio::OSStatus;
+    use cpal::traits::DeviceTrait;
     use futures::{
         StreamExt,
         channel::mpsc::{UnboundedReceiver, UnboundedSender},
@@ -843,10 +848,11 @@ mod macos {
         AudioObjectAddPropertyListener, AudioObjectGetPropertyData, AudioObjectID,
         AudioObjectPropertyAddress, AudioObjectRemovePropertyListener,
         kAudioDevicePropertyStreamFormat, kAudioHardwarePropertyDefaultInputDevice,
-        kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyElementMain,
-        kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyScopeInput,
-        kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject,
+        kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyTranslateUIDToDevice,
+        kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal,
+        kAudioObjectPropertyScopeInput, kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject,
     };
+    use objc2_core_foundation::CFString;
     use std::{ffi::c_void, ptr::NonNull, sync::Arc};
 
     pub struct CoreAudioDefaultDeviceChangeListener {
@@ -867,6 +873,7 @@ mod macos {
         _: NonNull<AudioObjectPropertyAddress>,
         client_data: *mut c_void,
     ) -> OSStatus {
+        // SAFETY: The listener owns the sender until it unregisters both callbacks.
         let tx = unsafe { &*client_data.cast::<UnboundedSender<()>>() };
         tx.unbounded_send(()).ok();
         0
@@ -895,6 +902,7 @@ mod macos {
                 mElement: kAudioObjectPropertyElementMain,
             };
             let client_data = Arc::as_ptr(&tx).cast_mut().cast();
+            // SAFETY: CoreAudio copies the address and the Arc keeps client_data stable.
             unsafe {
                 coreaudio::Error::from_os_status(AudioObjectAddPropertyListener(
                     kAudioObjectSystemObject as AudioObjectID,
@@ -904,46 +912,71 @@ mod macos {
                 ))?;
             }
 
-            // Own the system listener before the next fallible registration so
-            // Drop unregisters it if registering the stream listener fails.
-            let mut listener = Self {
+            Ok(Self {
                 rx,
                 tx,
                 default_device,
                 stream_format,
                 device_id: 0,
+            })
+        }
+    }
+
+    impl CoreAudioDefaultDeviceChangeListener {
+        pub(super) fn watch_stream_format(&mut self, device: &cpal::Device) -> anyhow::Result<()> {
+            // CPAL exposes the resolved device's persistent UID. CoreAudio listeners
+            // require its current numeric object ID, even when it is the default.
+            let id = match device.id() {
+                Ok(id) => id,
+                Err(error) => {
+                    log::warn!("Failed to read CoreAudio device UID: {error}");
+                    return Ok(());
+                }
+            };
+            let uid = CFString::from_str(id.id());
+            let uid_ref = std::ptr::from_ref(&*uid);
+            let translate = AudioObjectPropertyAddress {
+                mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain,
             };
             let mut device_id: AudioObjectID = 0;
             let mut size = std::mem::size_of::<AudioObjectID>() as u32;
-            unsafe {
-                let status = AudioObjectGetPropertyData(
+            // SAFETY: The qualifier is a pointer to a live CFStringRef and the
+            // output buffer holds exactly one AudioObjectID.
+            let status = unsafe {
+                AudioObjectGetPropertyData(
                     kAudioObjectSystemObject as AudioObjectID,
-                    NonNull::from(&listener.default_device),
-                    0,
-                    std::ptr::null(),
+                    NonNull::from(&translate),
+                    std::mem::size_of_val(&uid_ref) as u32,
+                    std::ptr::from_ref(&uid_ref).cast(),
                     NonNull::from(&mut size),
                     NonNull::from(&mut device_id).cast(),
-                );
-                if status != 0 {
-                    let direction = if input { "input" } else { "output" };
-                    log::warn!("Failed to get default {direction} device ID: {status}");
-                } else if device_id != 0 {
-                    coreaudio::Error::from_os_status(AudioObjectAddPropertyListener(
-                        device_id,
-                        NonNull::from(&listener.stream_format),
-                        Some(property_listener_handler_shim),
-                        client_data,
-                    ))?;
-                    listener.device_id = device_id;
-                }
+                )
+            };
+            if status != 0 || device_id == 0 {
+                log::warn!("Failed to resolve CoreAudio device ID for format changes: {status}");
+                return Ok(());
             }
-            Ok(listener)
+            // SAFETY: Drop removes this listener with the same object ID and
+            // client_data before releasing the sender.
+            unsafe {
+                coreaudio::Error::from_os_status(AudioObjectAddPropertyListener(
+                    device_id,
+                    NonNull::from(&self.stream_format),
+                    Some(property_listener_handler_shim),
+                    Arc::as_ptr(&self.tx).cast_mut().cast(),
+                ))?;
+            }
+            self.device_id = device_id;
+            Ok(())
         }
     }
 
     impl Drop for CoreAudioDefaultDeviceChangeListener {
         fn drop(&mut self) {
             let client_data = Arc::as_ptr(&self.tx).cast_mut().cast();
+            // SAFETY: Both registrations use these same addresses and live sender.
             unsafe {
                 AudioObjectRemovePropertyListener(
                     kAudioObjectSystemObject as AudioObjectID,
