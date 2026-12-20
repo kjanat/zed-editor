@@ -22,9 +22,6 @@ accepted = [
   "CDLA-Permissive-2.0",
 ]
 
-[fuchsia-cprng.clarify]
-license = "BSD-3-Clause"
-
-[[fuchsia-cprng.clarify.files]]
-path     = "LICENSE"
-checksum = "03b114f53e6587a398931762ee11e2395bfdba252a329940e2c8c9e81813845b"
+# mdbook-html uses Font Awesome icons in the documentation renderer.
+[font-awesome-as-a-crate]
+accepted = ["CC-BY-4.0"]
