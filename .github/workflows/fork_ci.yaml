@@ -128,6 +128,22 @@ jobs:
         with: { install: false, cache: false }
       - run: mise exec node rshellcheck ruff -- actionlint
 
+  licenses:
+    name: Check release licenses
+    if: github.repository == 'kjanat/zed-editor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, ref: "${{ inputs.source_ref || github.sha }}" }
+      - uses: kjanat/mise-action@v6
+        with: { install_args: cargo-about, cache_save: "${{ github.ref == 'refs/heads/master' }}" }
+      - name: Generate the release license notices
+        env: { ALLOW_MISSING_LICENSES: "" }
+        run: |
+          cargo metadata --locked --format-version 1 > /dev/null
+          script/generate-licenses.bash "${RUNNER_TEMP}/licenses.md"
+
   clippy:
     name: Clippy (${{ matrix.os }})
     if: github.repository == 'kjanat/zed-editor'
@@ -244,15 +260,16 @@ jobs:
     # Branch protection requires this check name. A skipped matrix must also fail the gate.
     name: Test suites (ubuntu-latest, affected)
     if: ${{ !cancelled() && github.repository == 'kjanat/zed-editor' }}
-    needs: [linux_archive, linux_tests]
+    needs: [licenses, linux_archive, linux_tests]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
+          LICENSES: ${{ needs.licenses.result }}
           ARCHIVE: ${{ needs.linux_archive.result }}
           TESTS: ${{ needs.linux_tests.result }}
           HOT_RELOAD: ${{ needs.linux_archive.outputs.hot_reload }}
-        run: '[[ "${ARCHIVE}" == success && "${TESTS}" == success && ( "${HOT_RELOAD}" == success || "${HOT_RELOAD}" == skipped ) ]]'
+        run: '[[ "${LICENSES}" == success && "${ARCHIVE}" == success && "${TESTS}" == success && ( "${HOT_RELOAD}" == success || "${HOT_RELOAD}" == skipped ) ]]'
 
   test_suites:
     name: Test suites (${{ matrix.os }}, ${{ matrix.suite }}${{ case(matrix.package != null, format(', {0}', matrix.package), '') }})
