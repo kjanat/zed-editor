@@ -518,6 +518,7 @@ objc2-app-kit                  = {
     "objc2-core-foundation",
   ]
 }
+objc2-core-audio               = { version = "=0.3.2", default-features = false }
 objc2-core-foundation          = { version = "=0.3.2", default-features = false }
 objc2-core-graphics            = { version = "=0.3.2", default-features = false, features = ["CGDirectDisplay"] }
 objc2-core-media               = { version = "=0.3.2", default-features = false, features = ["CMSampleBuffer", "objc2-core-video"] }

@@ -13,6 +13,13 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
+// WebRTC's screencast portal calls GIO directly. webrtc-sys 0.4.1
+// probes these libraries for headers only, so link them here.
+#[link(name = "gio-2.0")]
+#[link(name = "gobject-2.0")]
+#[link(name = "glib-2.0")]
+unsafe extern "C" {}
+
 static NEXT_WAYLAND_SHARE_ID: AtomicU64 = AtomicU64::new(1);
 const PIPEWIRE_TIMEOUT_S: u64 = 30;
 

@@ -10837,6 +10837,7 @@ dependencies = [
  "livekit_api",
  "log",
  "nanoid",
+ "objc2-core-audio",
  "objc2-core-foundation",
  "objc2-core-video",
  "parking_lot 0.13.0",

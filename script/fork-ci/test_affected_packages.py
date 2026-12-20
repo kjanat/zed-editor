@@ -1,7 +1,14 @@
 import unittest
 from pathlib import PurePosixPath
 
-from affected_packages import Dependency, Manifest, Metadata, parse_packages, plan
+from affected_packages import (
+    Dependency,
+    Manifest,
+    Metadata,
+    needs_arm64_link,
+    parse_packages,
+    plan,
+)
 
 ROOT = "/work/zed"
 
@@ -44,6 +51,32 @@ PACKAGES = parse_packages(
         manifest("zed", "crates/zed", "crates/vim", "crates/fs", "crates/fs/macros"),
     )
 )
+
+
+class Arm64LinkTest(unittest.TestCase):
+    def test_native_inputs_and_unknown_base(self):
+        self.assertTrue(needs_arm64_link(None))
+        for path in (
+            "Cargo.lock",
+            "crates/zed/Cargo.toml",
+            "crates/zed/build.rs",
+            ".cargo/bundle-config.toml",
+            ".github/workflows/fork_ci.yaml",
+            "script/linux",
+            "script/bundle-linux",
+            "crates/livekit_client/src/livekit_client/linux.rs",
+            "crates/gpui_linux/src/window.rs",
+            "crates/foo/src/aarch64.rs",
+            "crates/foo/native/shim.cpp",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(needs_arm64_link(["README.md", path]))
+
+    def test_unrelated_changes(self):
+        self.assertFalse(needs_arm64_link([]))
+        self.assertFalse(
+            needs_arm64_link(["docs/linux-arm64.md", "crates/editor/src/editor.rs"])
+        )
 
 
 class PlanTest(unittest.TestCase):
