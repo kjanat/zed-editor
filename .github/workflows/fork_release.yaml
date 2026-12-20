@@ -175,7 +175,7 @@ jobs:
         env: { SENTRY_AUTH_TOKEN: &SENTRY_TOKEN "${{ secrets.SENTRY_AUTH_TOKEN }}" }
         run: mise exec "${SENTRY_CLI}" -- sentry-cli info
       - name: Bundle
-        run: mise run bundle-linux
+        run: mise run bundle-linux -- --skip-sentry
       - name: Collect the debug symbols
         env: { arch: "${{ matrix.arch }}" }
         run: tar -czf "target/zed.symbols-linux-${arch}.dbg.tar.gz"
