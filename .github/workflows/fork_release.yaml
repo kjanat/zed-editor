@@ -242,7 +242,7 @@ jobs:
       - *SentryCheck
       - name: Bundle
         env: { target: "${{ matrix.arch }}-apple-darwin" }
-        run: mise run bundle-mac "${target}"
+        run: mise run bundle-mac -- -s "${target}"
       - name: Collect the debug symbols
         env: { target: "${{ matrix.arch }}-apple-darwin", arch: "${{ matrix.arch }}" }
         run: tar -czf "target/zed.symbols-macos-${arch}.dwarf.tar.gz" -C "target/${target}/release" zed.dwarf remote_server.dwarf
