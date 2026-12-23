@@ -227,12 +227,11 @@ pub fn init(
     }
 
     if !fs.is_fake() {
-        languages
-            .load_user_languages(
-                paths::config_dir().join("languages"),
-                cfg!(feature = "load-grammars"),
-            )
-            .detach();
+        languages.watch_user_languages(
+            fs,
+            paths::config_dir().join("languages"),
+            cfg!(feature = "load-grammars"),
+        );
     }
 
     // Register globally available language servers.

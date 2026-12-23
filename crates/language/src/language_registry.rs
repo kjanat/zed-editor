@@ -33,13 +33,16 @@ use std::{
 use text::Rope;
 use theme::Theme;
 
-use util::{maybe, post_inc};
+use util::post_inc;
+
+mod user_languages;
 
 pub struct LanguageRegistry {
     state: RwLock<LanguageRegistryState>,
     language_server_download_dir: Option<Arc<Path>>,
     executor: BackgroundExecutor,
     lsp_binary_status_tx: ServerStatusSender,
+    user_language_watch: Mutex<Option<oneshot::Sender<()>>>,
 }
 
 /// A language to register with [`LanguageRegistry::update_extension_languages`].
@@ -200,6 +203,7 @@ impl LanguageRegistry {
             }),
             language_server_download_dir: None,
             lsp_binary_status_tx: Default::default(),
+            user_language_watch: Mutex::default(),
             executor,
         };
         this.add(PLAIN_TEXT.clone());
@@ -436,123 +440,6 @@ impl LanguageRegistry {
     #[cfg(any(feature = "test-support", test))]
     pub fn has_fake_lsp_server(&self, lsp_name: &LanguageServerName) -> bool {
         self.state.read().fake_server_entries.contains_key(lsp_name)
-    }
-
-    /// Discover definitions in the user's config directory. The headless server only
-    /// needs file matching and language settings, so it can skip parsers and queries.
-    pub fn load_user_languages(
-        self: &Arc<Self>,
-        directory: PathBuf,
-        load_grammars: bool,
-    ) -> Task<()> {
-        let registry = self.clone();
-        self.executor.spawn(async move {
-            let entries = match std::fs::read_dir(&directory) {
-                Ok(entries) => entries,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-                Err(error) => {
-                    log::error!("reading user languages in {}: {error}", directory.display());
-                    return;
-                }
-            };
-            let mut paths = Vec::new();
-            for entry in entries {
-                match entry {
-                    Ok(entry) if entry.path().is_dir() => paths.push(entry.path()),
-                    Ok(_) => {}
-                    Err(error) => log::error!("reading {}: {error}", directory.display()),
-                }
-            }
-            paths.sort();
-            for path in paths {
-                if let Err(error) = registry.register_user_language(&path, load_grammars) {
-                    log::error!("loading user language from {}: {error:#}", path.display());
-                }
-            }
-        })
-    }
-
-    fn register_user_language(&self, directory: &Path, load_grammars: bool) -> Result<()> {
-        let mut config = LanguageConfig::load(directory.join(LanguageConfig::FILE_NAME))?;
-        anyhow::ensure!(
-            !config.name.as_ref().trim().is_empty(),
-            "missing language name"
-        );
-        if !load_grammars {
-            config.grammar = None;
-        }
-        let origin = LanguageOrigin::User(config.name.clone());
-        let mut grammar = None;
-        if let Some(name) = &config.grammar {
-            anyhow::ensure!(
-                !name.is_empty()
-                    && name
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')),
-                "expected a grammar name, got {name:?}"
-            );
-            let path = directory.join(format!("{name}.wasm"));
-            if path.try_exists()? {
-                grammar = Some((
-                    GrammarKey {
-                        name: name.clone(),
-                        origin: origin.clone(),
-                    },
-                    AvailableGrammar::Unloaded(path),
-                ));
-            } else {
-                anyhow::ensure!(
-                    self.is_native_grammar(name),
-                    "missing grammar {}",
-                    path.display()
-                );
-            }
-        }
-
-        let directory = directory.to_owned();
-        let state = &mut *self.state.write();
-        anyhow::ensure!(
-            state
-                .available_languages
-                .find_by_name(config.name.as_ref())
-                .is_none(),
-            "language {} is already registered",
-            config.name
-        );
-        if let Some((key, grammar)) = grammar {
-            state.grammars.insert(key, grammar);
-        }
-        state.available_languages.register(
-            config.name.clone(),
-            config.grammar.clone(),
-            config.matcher.clone(),
-            config.hidden,
-            None,
-            Arc::new(move || {
-                let directory = directory.clone();
-                let config = config.clone();
-                async move {
-                    let queries = if config.grammar.is_some() {
-                        load_user_queries(&directory)?
-                    } else {
-                        LanguageQueries::default()
-                    };
-                    Ok(LoadedLanguage {
-                        config,
-                        queries,
-                        context_provider: None,
-                        toolchain_provider: None,
-                        manifest_name: None,
-                    })
-                }
-                .boxed()
-            }),
-            origin,
-        );
-        state.version += 1;
-        state.reload_count += 1;
-        *state.subscription.0.borrow_mut() = ();
-        Ok(())
     }
 
     /// Adds a language to the registry, which can be loaded if needed.
@@ -1177,20 +1064,7 @@ impl LanguageRegistry {
                     *grammar = AvailableGrammar::Loading(load_id.clone(), vec![tx]);
                     self.executor
                         .spawn(async move {
-                            let grammar_result = maybe!({
-                                let wasm_bytes = std::fs::read(&wasm_path)?;
-                                let grammar_name = wasm_path
-                                    .file_stem()
-                                    .and_then(OsStr::to_str)
-                                    .context("invalid grammar filename")?;
-                                anyhow::Ok(with_parser(|parser| {
-                                    let mut store = parser.take_wasm_store().unwrap();
-                                    let grammar = store.load_language(grammar_name, &wasm_bytes);
-                                    parser.set_wasm_store(store).unwrap();
-                                    grammar
-                                })?)
-                            })
-                            .map_err(Arc::new);
+                            let grammar_result = load_wasm_grammar(&wasm_path).map_err(Arc::new);
 
                             let value = match &grammar_result {
                                 Ok(grammar) => AvailableGrammar::Loaded(wasm_path, grammar.clone()),
@@ -1332,17 +1206,18 @@ impl LanguageRegistry {
     }
 }
 
-fn load_user_queries(directory: &Path) -> Result<LanguageQueries> {
-    let mut files = Vec::new();
-    for query in QueryFiles::all().query_files() {
-        let path = directory.join(query.file_name());
-        match std::fs::read_to_string(&path) {
-            Ok(contents) => files.push(QueryFileContents::new(query, contents.into())),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error).with_context(|| format!("reading {}", path.display())),
-        }
-    }
-    Ok(LanguageQueries::from_files(files))
+fn load_wasm_grammar(path: &Path) -> Result<tree_sitter::Language> {
+    let bytes = std::fs::read(path)?;
+    let name = path
+        .file_stem()
+        .and_then(OsStr::to_str)
+        .context("invalid grammar filename")?;
+    with_parser(|parser| {
+        let mut store = parser.take_wasm_store().context("missing WASM store")?;
+        let grammar = store.load_language(name, &bytes);
+        parser.set_wasm_store(store)?;
+        Ok(grammar?)
+    })
 }
 
 impl LanguageRegistryState {
@@ -1504,9 +1379,9 @@ mod tests {
         .expect("write WASM grammar");
         let registry = Arc::new(LanguageRegistry::test(cx.executor()));
         registry.register_native_grammars([("json", tree_sitter_json::LANGUAGE)]);
-        registry
-            .load_user_languages(tree.path().to_owned(), true)
-            .await;
+        let fs = fs::FakeFs::new(cx.executor());
+        registry.watch_user_languages(fs.clone(), tree.path().to_owned(), true);
+        cx.run_until_parked();
         let records = registry
             .load_language_for_file_path(Path::new("test.rec"))
             .await
@@ -1546,15 +1421,121 @@ mod tests {
         assert!(registry.language_for_name("Invalid").await.is_err());
         assert!(registry.language_for_name("Missing").await.is_err());
         let headless = Arc::new(LanguageRegistry::test(cx.executor()));
-        headless
-            .load_user_languages(tree.path().to_owned(), false)
-            .await;
+        headless.watch_user_languages(fs, tree.path().to_owned(), false);
+        cx.run_until_parked();
         let language = headless
             .load_language_for_file_path(Path::new("test.rec"))
             .await
             .expect("match without a parser");
         assert_eq!(language.name(), records.name());
         assert!(language.grammar().is_none());
+    }
+
+    #[gpui::test]
+    async fn user_language_reloads_edits_and_recovers_missed_events(cx: &mut TestAppContext) {
+        let tree = TempTree::new(serde_json::json!({
+            "records": {
+                "config.toml": "name = 'Records'\ngrammar = 'json'\npath_suffixes = ['rec']",
+                "highlights.scm": "(number) @number",
+            },
+            "other": { "config.toml": "name = 'Other'\npath_suffixes = ['other']" }
+        }));
+        let folder = tree.path().join("records");
+        let config = folder.join("config.toml");
+        let query = folder.join("highlights.scm");
+        let wasm = folder.join("json.wasm");
+        std::fs::write(&wasm, include_bytes!("../test_data/json.wasm")).expect("write parser");
+        let fs = fs::FakeFs::new(cx.executor());
+        fs.insert_tree_from_real_fs(tree.path(), tree.path()).await;
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        registry.watch_user_languages(fs.clone(), tree.path().to_owned(), true);
+        cx.run_until_parked();
+        let current = || {
+            registry
+                .language_for_file_path(Path::new("sample.rec"))
+                .expect("Records")
+        };
+        let original = current();
+        let other = registry.language_for_name("Other").await.expect("Other");
+        let edit = |path: &Path, contents: &str| {
+            std::fs::write(path, contents).expect("edit definition");
+            fs.emit_fs_event(path, Some(fs::PathEventKind::Changed));
+            cx.run_until_parked();
+        };
+        edit(&query, "(invalid_node) @number");
+        assert_eq!(current(), original);
+        edit(&query, "(number) @constant");
+        let updated = current();
+        assert_ne!(updated, original);
+        let language = registry
+            .language_for_name("Records")
+            .await
+            .expect("edited Records");
+        let theme =
+            theme::SyntaxTheme::new([("constant".to_owned(), gpui::rgba(0xff0000ff).into())]);
+        language.set_theme(&theme);
+        let text = Rope::from("[42]");
+        assert_eq!(
+            language
+                .highlight_text(&text, 0..4)
+                .next()
+                .map(|(_, id)| theme.get_capture_name(id)),
+            Some(Some("constant"))
+        );
+        edit(&folder.join("README.md"), "unrelated");
+        edit(&config, "name = [");
+        assert_eq!(current(), updated);
+        edit(
+            &config,
+            "name = 'Records'\ngrammar = 'json'\npath_suffixes = ['rec', 'record']",
+        );
+        let working = current();
+        assert_ne!(working, updated);
+        edit(&wasm, "invalid wasm");
+        assert_eq!(current(), working);
+        std::fs::write(&wasm, include_bytes!("../test_data/json.wasm")).expect("repair parser");
+        fs.emit_fs_event(&wasm, Some(fs::PathEventKind::Changed));
+        cx.run_until_parked();
+        assert_ne!(current(), working);
+        assert_eq!(
+            registry
+                .language_for_name("Other")
+                .await
+                .expect("other language")
+                .id(),
+            other.id()
+        );
+
+        // No event for this write. Direct reconciliation must still discover it.
+        std::fs::write(&config, "name = 'Entries'\npath_suffixes = ['entry']")
+            .expect("rename language");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(35));
+        cx.run_until_parked();
+        assert!(registry.language_for_name("Records").await.is_err());
+        assert!(
+            registry
+                .language_for_file_path(Path::new("sample.entry"))
+                .is_some()
+        );
+
+        std::fs::remove_file(&config).expect("remove definition");
+        fs.emit_fs_event(&config, Some(fs::PathEventKind::Removed));
+        cx.run_until_parked();
+        assert!(registry.language_for_name("Entries").await.is_err());
+        edit(&config, "name = 'Records'\npath_suffixes = ['rec']");
+        assert_ne!(current(), original);
+        std::fs::remove_dir_all(&folder).expect("remove folder");
+        fs.emit_fs_event(&folder, Some(fs::PathEventKind::Removed));
+        cx.run_until_parked();
+        assert!(registry.language_for_name("Records").await.is_err());
+
+        std::fs::create_dir(&folder).expect("recreate folder");
+        std::fs::write(&config, "name = 'Restored'\npath_suffixes = ['rec']")
+            .expect("add definition");
+        fs.emit_fs_event(&folder, Some(fs::PathEventKind::Created));
+        cx.run_until_parked();
+        assert!(registry.language_for_name("Restored").await.is_ok());
     }
 
     fn grammar_fixtures() -> Result<TempTree> {

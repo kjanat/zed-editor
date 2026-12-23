@@ -3403,16 +3403,16 @@ async fn test_custom_language_and_server_without_an_extension(cx: &mut TestAppCo
         }),
     )
     .await;
-    let project = Project::test(fs, [path!("/root").as_ref()], cx).await;
+    let project = Project::test(fs.clone(), [path!("/root").as_ref()], cx).await;
     let languages = project.read_with(cx, |project, _| project.languages().clone());
     let mut servers = languages.register_fake_lsp_server(
         LanguageServerName::new_static("records-lsp"),
         Default::default(),
         None,
     );
-    languages
-        .load_user_languages(definitions.path().to_owned(), true)
+    fs.insert_tree_from_real_fs(definitions.path(), definitions.path())
         .await;
+    languages.watch_user_languages(fs.clone(), definitions.path().to_owned(), true);
     cx.run_until_parked();
     let (buffer, _handle) = project
         .update(cx, |project, cx| {
@@ -3434,6 +3434,15 @@ async fn test_custom_language_and_server_without_an_extension(cx: &mut TestAppCo
             .expect("loaded grammar");
         assert!(grammar.ts_language.is_wasm());
         assert!(grammar.highlights_config.is_some());
+    });
+    let config = definitions.path().join("records/config.toml");
+    std::fs::write(&config, "name = 'Receipts'\npath_suffixes = ['rec']").expect("change language");
+    fs.emit_fs_event(config, Some(PathEventKind::Changed));
+    cx.run_until_parked();
+    buffer.read_with(cx, |buffer, _| {
+        let language = buffer.language().expect("re-detected open buffer");
+        assert_eq!(language.name().as_ref(), "Receipts");
+        assert!(language.grammar().is_none());
     });
 }
 

@@ -106,8 +106,11 @@ complex naming conventions in your projects.
 
 Create a folder for each language under `languages` next to your **user**
 `settings.json`. On Windows the default folder is `%APPDATA%\Zed\languages`.
-On macOS and Linux it is usually `~/.config/zed/languages`. Zed reads these
-definitions at startup. It ignores language definitions in project directories.
+On macOS and Linux it is usually `~/.config/zed/languages`. Zed watches this
+folder and updates open files when you edit the configuration, parser, or
+queries. If an edit is invalid, Zed keeps the last working definition.
+Delete the folder for a language or its `config.toml` to unregister it.
+Zed ignores language definitions in project directories.
 
 For example, to treat `.rec` files as a language called Records, create
 `languages/records/config.toml` with the following contents.
@@ -140,7 +143,7 @@ names. For the JSON example, use the following patterns.
 (number) @number
 ```
 
-Restart Zed and open a file named `sample.rec` containing `["score", 42]`.
+Open a file named `sample.rec` containing `["score", 42]`.
 The status bar should show Records, and the theme should color the string
 and number. You can add other [Tree-sitter queries](./extensions/languages.md#tree-sitter-queries)
 such as `indents.scm`, `outline.scm`, and `injections.scm` in the same folder.

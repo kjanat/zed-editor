@@ -180,6 +180,12 @@ impl AvailableLanguages {
         }
     }
 
+    pub(super) fn remove_user_language(&mut self, name: &LanguageName) {
+        self.0.retain(
+            |language| !matches!(&language.origin, LanguageOrigin::User(user) if user == name),
+        );
+    }
+
     pub(super) fn remove_extension_languages(
         &mut self,
         names: &[LanguageName],
