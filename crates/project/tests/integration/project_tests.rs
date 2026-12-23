@@ -3378,6 +3378,66 @@ async fn test_log_messages_sent_before_initialize_reach_the_log(cx: &mut gpui::T
 }
 
 #[gpui::test]
+async fn test_custom_language_and_server_without_an_extension(cx: &mut TestAppContext) {
+    init_test(cx);
+    let definitions = TempTree::new(json!({
+        "records": {
+            "config.toml": "name = 'Records'\npath_suffixes = ['rec']\ngrammar = 'json'",
+            "highlights.scm": "(number) @number"
+        }
+    }));
+    std::fs::write(
+        definitions.path().join("records/json.wasm"),
+        include_bytes!("../../../language/test_data/json.wasm"),
+    )
+    .expect("write local parser");
+    let fs = FakeFs::new(cx.executor());
+    fs.insert_tree(
+        path!("/root"),
+        json!({
+            ".zed": {"settings.json": json!({
+                "languages": {"Records": {"language_servers": ["records-lsp"]}},
+                "lsp": {"records-lsp": {"binary": {"path": "records-lsp"}}}
+            }).to_string()},
+            "sample.rec": "[42]",
+        }),
+    )
+    .await;
+    let project = Project::test(fs, [path!("/root").as_ref()], cx).await;
+    let languages = project.read_with(cx, |project, _| project.languages().clone());
+    let mut servers = languages.register_fake_lsp_server(
+        LanguageServerName::new_static("records-lsp"),
+        Default::default(),
+        None,
+    );
+    languages
+        .load_user_languages(definitions.path().to_owned(), true)
+        .await;
+    cx.run_until_parked();
+    let (buffer, _handle) = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer_with_lsp(path!("/root/sample.rec"), cx)
+        })
+        .await
+        .expect("open user-defined language");
+    let mut server = servers.next().await.expect("custom language server");
+    let document = server
+        .receive_notification::<lsp::notification::DidOpenTextDocument>()
+        .await
+        .text_document;
+    assert_eq!(document.language_id, "records");
+    assert_eq!(document.text, "[42]");
+    buffer.read_with(cx, |buffer, _| {
+        let grammar = buffer
+            .language()
+            .and_then(|language| language.grammar())
+            .expect("loaded grammar");
+        assert!(grammar.ts_language.is_wasm());
+        assert!(grammar.highlights_config.is_some());
+    });
+}
+
+#[gpui::test]
 async fn test_custom_language_server_without_an_adapter(cx: &mut TestAppContext) {
     init_test(cx);
     let fs = FakeFs::new(cx.executor());

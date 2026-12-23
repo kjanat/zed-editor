@@ -129,7 +129,7 @@ pub struct FakeLanguageServerEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct GrammarKey {
     name: Arc<str>,
-    extension_id: Option<Arc<str>>,
+    origin: LanguageOrigin,
 }
 
 enum AvailableGrammar {
@@ -438,6 +438,123 @@ impl LanguageRegistry {
         self.state.read().fake_server_entries.contains_key(lsp_name)
     }
 
+    /// Discover definitions in the user's config directory. The headless server only
+    /// needs file matching and language settings, so it can skip parsers and queries.
+    pub fn load_user_languages(
+        self: &Arc<Self>,
+        directory: PathBuf,
+        load_grammars: bool,
+    ) -> Task<()> {
+        let registry = self.clone();
+        self.executor.spawn(async move {
+            let entries = match std::fs::read_dir(&directory) {
+                Ok(entries) => entries,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+                Err(error) => {
+                    log::error!("reading user languages in {}: {error}", directory.display());
+                    return;
+                }
+            };
+            let mut paths = Vec::new();
+            for entry in entries {
+                match entry {
+                    Ok(entry) if entry.path().is_dir() => paths.push(entry.path()),
+                    Ok(_) => {}
+                    Err(error) => log::error!("reading {}: {error}", directory.display()),
+                }
+            }
+            paths.sort();
+            for path in paths {
+                if let Err(error) = registry.register_user_language(&path, load_grammars) {
+                    log::error!("loading user language from {}: {error:#}", path.display());
+                }
+            }
+        })
+    }
+
+    fn register_user_language(&self, directory: &Path, load_grammars: bool) -> Result<()> {
+        let mut config = LanguageConfig::load(directory.join(LanguageConfig::FILE_NAME))?;
+        anyhow::ensure!(
+            !config.name.as_ref().trim().is_empty(),
+            "missing language name"
+        );
+        if !load_grammars {
+            config.grammar = None;
+        }
+        let origin = LanguageOrigin::User(config.name.clone());
+        let mut grammar = None;
+        if let Some(name) = &config.grammar {
+            anyhow::ensure!(
+                !name.is_empty()
+                    && name
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')),
+                "expected a grammar name, got {name:?}"
+            );
+            let path = directory.join(format!("{name}.wasm"));
+            if path.try_exists()? {
+                grammar = Some((
+                    GrammarKey {
+                        name: name.clone(),
+                        origin: origin.clone(),
+                    },
+                    AvailableGrammar::Unloaded(path),
+                ));
+            } else {
+                anyhow::ensure!(
+                    self.is_native_grammar(name),
+                    "missing grammar {}",
+                    path.display()
+                );
+            }
+        }
+
+        let directory = directory.to_owned();
+        let state = &mut *self.state.write();
+        anyhow::ensure!(
+            state
+                .available_languages
+                .find_by_name(config.name.as_ref())
+                .is_none(),
+            "language {} is already registered",
+            config.name
+        );
+        if let Some((key, grammar)) = grammar {
+            state.grammars.insert(key, grammar);
+        }
+        state.available_languages.register(
+            config.name.clone(),
+            config.grammar.clone(),
+            config.matcher.clone(),
+            config.hidden,
+            None,
+            Arc::new(move || {
+                let directory = directory.clone();
+                let config = config.clone();
+                async move {
+                    let queries = if config.grammar.is_some() {
+                        load_user_queries(&directory)?
+                    } else {
+                        LanguageQueries::default()
+                    };
+                    Ok(LoadedLanguage {
+                        config,
+                        queries,
+                        context_provider: None,
+                        toolchain_provider: None,
+                        manifest_name: None,
+                    })
+                }
+                .boxed()
+            }),
+            origin,
+        );
+        state.version += 1;
+        state.reload_count += 1;
+        *state.subscription.0.borrow_mut() = ();
+        Ok(())
+    }
+
     /// Adds a language to the registry, which can be loaded if needed.
     pub fn register_language(
         &self,
@@ -532,9 +649,7 @@ impl LanguageRegistry {
             .retain(|id, _| state.available_languages.get_language(*id).is_some());
         let previous_grammar_count = state.grammars.len();
         state.grammars.retain(|key, _| {
-            key.extension_id
-                .as_ref()
-                .is_none_or(|id| !extensions_to_remove.contains(id))
+            !matches!(&key.origin, LanguageOrigin::Extension(id) if extensions_to_remove.contains(id))
         });
 
         let changed = !removed.is_empty()
@@ -564,7 +679,7 @@ impl LanguageRegistry {
                 (
                     GrammarKey {
                         name: name.into(),
-                        extension_id: None,
+                        origin: LanguageOrigin::Native,
                     },
                     AvailableGrammar::Native(grammar.into()),
                 )
@@ -575,7 +690,7 @@ impl LanguageRegistry {
         matches!(
             self.state.read().grammars.get(&GrammarKey {
                 name: name.into(),
-                extension_id: None,
+                origin: LanguageOrigin::Native,
             }),
             Some(AvailableGrammar::Native(_))
         )
@@ -604,7 +719,7 @@ impl LanguageRegistry {
             let previous = state.grammars.insert(
                 GrammarKey {
                     name: name.clone(),
-                    extension_id: Some(extension_id.clone()),
+                    origin: LanguageOrigin::Extension(extension_id.clone()),
                 },
                 AvailableGrammar::Unloaded(path),
             );
@@ -1022,11 +1137,7 @@ impl LanguageRegistry {
                     &LanguageOrigin::Native,
                     Some(&extension_id),
                 )?;
-                let origin = key
-                    .extension_id
-                    .map(LanguageOrigin::Extension)
-                    .unwrap_or(LanguageOrigin::Native);
-                let grammar = this.get_or_load_grammar(name, &origin).await?;
+                let grammar = this.get_or_load_grammar(name, &key.origin).await?;
                 Language::new(config, Some(grammar)).with_queries(queries)?;
             }
             Ok(())
@@ -1221,6 +1332,19 @@ impl LanguageRegistry {
     }
 }
 
+fn load_user_queries(directory: &Path) -> Result<LanguageQueries> {
+    let mut files = Vec::new();
+    for query in QueryFiles::all().query_files() {
+        let path = directory.join(query.file_name());
+        match std::fs::read_to_string(&path) {
+            Ok(contents) => files.push(QueryFileContents::new(query, contents.into())),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error).with_context(|| format!("reading {}", path.display())),
+        }
+    }
+    Ok(LanguageQueries::from_files(files))
+}
+
 impl LanguageRegistryState {
     fn grammar_key(
         &self,
@@ -1228,27 +1352,25 @@ impl LanguageRegistryState {
         origin: &LanguageOrigin,
         excluded_extension: Option<&str>,
     ) -> Result<GrammarKey> {
-        if let LanguageOrigin::Extension(extension_id) = origin {
-            let key = GrammarKey {
-                name: name.clone(),
-                extension_id: Some(extension_id.clone()),
-            };
-            if key.extension_id.as_deref() != excluded_extension && self.grammars.contains_key(&key)
-            {
-                return Ok(key);
-            }
+        let own_key = GrammarKey {
+            name: name.clone(),
+            origin: origin.clone(),
+        };
+        if self.grammars.contains_key(&own_key)
+            && !matches!(origin, LanguageOrigin::Extension(id) if Some(id.as_ref()) == excluded_extension)
+        {
+            return Ok(own_key);
         }
         let native_key = GrammarKey {
             name: name.clone(),
-            extension_id: None,
+            origin: LanguageOrigin::Native,
         };
         if self.grammars.contains_key(&native_key) {
             return Ok(native_key);
         }
         let mut candidates = self.grammars.keys().filter(|key| {
             key.name == name
-                && (excluded_extension.is_none()
-                    || key.extension_id.as_deref() != excluded_extension)
+                && matches!(&key.origin, LanguageOrigin::Extension(id) if Some(id.as_ref()) != excluded_extension)
         });
         match (candidates.next(), candidates.next()) {
             (Some(key), None) => Ok(key.clone()),
@@ -1358,6 +1480,82 @@ mod tests {
     use super::*;
     use gpui::TestAppContext;
     use util::test::TempTree;
+
+    #[gpui::test]
+    async fn user_language_highlights_with_its_own_wasm_grammar(cx: &mut TestAppContext) {
+        let tree = TempTree::new(serde_json::json!({
+            "records": {
+                "config.toml": "name = 'Records'\ngrammar = 'json'\npath_suffixes = ['rec']",
+                "highlights.scm": "(number) @number",
+            },
+            "native": {
+                "config.toml": "name = 'Native JSON'\ngrammar = 'json'\npath_suffixes = ['native']",
+                "highlights.scm": "(string) @string",
+            },
+            "malformed": {"config.toml": "name = ["},
+            "duplicate": {"config.toml": "name = 'plain text'\npath_suffixes = ['bad']"},
+            "missing": {"config.toml": "name = 'Missing'\ngrammar = 'missing'"},
+            "invalid": {"config.toml": "name = 'Invalid'\ngrammar = '../records/json'"},
+        }));
+        std::fs::write(
+            tree.path().join("records/json.wasm"),
+            include_bytes!("../test_data/json.wasm"),
+        )
+        .expect("write WASM grammar");
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        registry.register_native_grammars([("json", tree_sitter_json::LANGUAGE)]);
+        registry
+            .load_user_languages(tree.path().to_owned(), true)
+            .await;
+        let records = registry
+            .load_language_for_file_path(Path::new("test.rec"))
+            .await
+            .expect("load Records");
+        assert_eq!(records.name().as_ref(), "Records");
+        assert!(
+            records
+                .grammar()
+                .expect("local grammar")
+                .ts_language
+                .is_wasm()
+        );
+        let theme = theme::SyntaxTheme::new([("number".to_owned(), gpui::rgba(0xff0000ff).into())]);
+        records.set_theme(&theme);
+        let text = Rope::from("[42]");
+        let captures = records
+            .highlight_text(&text, 0..4)
+            .map(|(range, id)| (range, theme.get_capture_name(id)))
+            .collect::<Vec<_>>();
+        assert_eq!(captures, vec![(1..3, Some("number"))]);
+        let native = registry
+            .language_for_name("Native JSON")
+            .await
+            .expect("reuse built-in parser");
+        assert!(
+            !native
+                .grammar()
+                .expect("native grammar")
+                .ts_language
+                .is_wasm()
+        );
+        assert!(
+            registry
+                .language_for_file_path(Path::new("test.bad"))
+                .is_none()
+        );
+        assert!(registry.language_for_name("Invalid").await.is_err());
+        assert!(registry.language_for_name("Missing").await.is_err());
+        let headless = Arc::new(LanguageRegistry::test(cx.executor()));
+        headless
+            .load_user_languages(tree.path().to_owned(), false)
+            .await;
+        let language = headless
+            .load_language_for_file_path(Path::new("test.rec"))
+            .await
+            .expect("match without a parser");
+        assert_eq!(language.name(), records.name());
+        assert!(language.grammar().is_none());
+    }
 
     fn grammar_fixtures() -> Result<TempTree> {
         let tree = TempTree::new(serde_json::json!({"html": {}, "html-jinja": {}}));

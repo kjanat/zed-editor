@@ -21,9 +21,10 @@ pub struct AvailableLanguage {
     pub(super) origin: LanguageOrigin,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum LanguageOrigin {
     Native,
+    User(LanguageName),
     Extension(Arc<str>),
 }
 
@@ -73,7 +74,7 @@ impl AvailableLanguages {
             .find(|existing_language| existing_language.name == name)
         {
             if matches!(origin, LanguageOrigin::Extension(_))
-                && existing_language.origin == LanguageOrigin::Native
+                && !matches!(existing_language.origin, LanguageOrigin::Extension(_))
             {
                 return None;
             }

@@ -226,6 +226,15 @@ pub fn init(
         );
     }
 
+    if !fs.is_fake() {
+        languages
+            .load_user_languages(
+                paths::config_dir().join("languages"),
+                cfg!(feature = "load-grammars"),
+            )
+            .detach();
+    }
+
     // Register globally available language servers.
     //
     // This will allow users to add support for a built-in language server (e.g., Tailwind)

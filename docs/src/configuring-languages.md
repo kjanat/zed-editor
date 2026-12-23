@@ -15,9 +15,9 @@ Zed's language support is built on two technologies:
 This page covers language-specific settings, file associations, language server
 configuration, formatting, linting, and syntax highlighting.
 
-For a list of supported languages, see [Supported Languages](./languages.md). To
-add support for new languages, see
-[Language Extensions](./extensions/languages.md).
+See [Supported Languages](./languages.md) for the list of available languages.
+You can [define a language locally](#add-a-language-without-an-extension)
+or [build an extension](./extensions/languages.md) to distribute it.
 
 ## Language-specific Settings
 
@@ -99,6 +99,69 @@ This configuration tells Zed to:
 
 You can use glob patterns for more flexible matching, allowing you to handle
 complex naming conventions in your projects.
+
+## Add a Language Without an Extension
+
+Create a folder for each language under `languages` next to your **user**
+`settings.json`. On Windows the default folder is `%APPDATA%\Zed\languages`.
+On macOS and Linux it is usually `~/.config/zed/languages`. Zed reads these
+definitions at startup. It ignores language definitions in project directories.
+
+For example, to treat `.rec` files as a language called Records, create
+`languages/records/config.toml` with the following contents.
+
+```toml
+name          = "Records"
+path_suffixes = ["rec"]
+grammar       = "json"
+```
+
+Choose a unique language name. You can use the same
+[language metadata](./extensions/languages.md#language-metadata) as an extension,
+including `first_line_pattern`, `line_comments`, and `brackets`. Omit `grammar`
+if you only need file detection and a language server.
+
+### Use a Tree-sitter Grammar
+
+The example uses Zed's built-in JSON parser. To supply your own parser, put
+a Tree-sitter WebAssembly file named `<grammar>.wasm` beside `config.toml`.
+For example, for a parser exporting `tree_sitter_records`, set
+`grammar = "records"` and save the file as `records.wasm`. The local parser
+takes precedence for this language only. You supply the compiled parser and
+update it yourself.
+
+Create `languages/records/highlights.scm` with queries for your grammar's node
+names. For the JSON example, use the following patterns.
+
+```scheme
+(string) @string
+(number) @number
+```
+
+Restart Zed and open a file named `sample.rec` containing `["score", 42]`.
+The status bar should show Records, and the theme should color the string
+and number. You can add other [Tree-sitter queries](./extensions/languages.md#tree-sitter-queries)
+such as `indents.scm`, `outline.scm`, and `injections.scm` in the same folder.
+
+To [run a local language server](#run-a-language-server-without-an-extension),
+use the name from `config.toml` under `languages` in `settings.json`. For
+example, if you have a server called `records-lsp` on your `PATH`, use these
+settings.
+
+```json [settings]
+{
+  "languages": {
+    "Records": { "language_servers": ["records-lsp"] }
+  },
+  "lsp": {
+    "records-lsp": { "binary": { "path": "records-lsp" } }
+  }
+}
+```
+
+For SSH projects, also place `config.toml` in the remote user's Zed language
+folder and install the server on the remote machine. Keep the parser and
+queries on the machine running the editor.
 
 ## Working with Language Servers
 
@@ -266,8 +329,8 @@ override.
 
 You can also set `binary.env`, `initialization_options`, and `settings` as
 described under [Configuring Language Servers](#configuring-language-servers).
-This adds a server to a language Zed recognizes. It does not install a grammar
-or add syntax highlighting for a new language.
+For a new language, [add a local definition](#add-a-language-without-an-extension)
+to configure file detection and syntax highlighting.
 
 ### Toolchains
 
