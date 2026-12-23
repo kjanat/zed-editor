@@ -467,7 +467,7 @@ impl LocalLspStore {
     ) -> LanguageServerId {
         let key = LanguageServerSeed {
             worktree_id: worktree_handle.read(cx).id(),
-            name: disposition.server_name.clone(),
+            name: disposition.adapter.name.clone(),
             settings: LanguageServerSeedSettings {
                 binary: disposition.settings.binary.clone(),
                 initialization_options: disposition.settings.initialization_options.clone(),
@@ -478,16 +478,10 @@ impl LocalLspStore {
             state.project_roots.insert(disposition.path.path.clone());
             state.id
         } else {
-            let adapter = self
-                .languages
-                .lsp_adapters(language_name)
-                .into_iter()
-                .find(|adapter| adapter.name() == disposition.server_name)
-                .expect("To find LSP adapter");
             let new_language_server_id = self.start_language_server(
                 worktree_handle,
                 delegate,
-                adapter,
+                disposition.adapter.clone(),
                 disposition.settings.clone(),
                 key.clone(),
                 language_name.clone(),
@@ -3594,7 +3588,7 @@ impl LocalLspStore {
             let workspace_folder = workspace_folder_uri(worktree.read(cx), &path.path);
             let key = LanguageServerSeed {
                 worktree_id: worktree.read(cx).id(),
-                name: disposition.server_name.clone(),
+                name: disposition.adapter.name.clone(),
                 settings: LanguageServerSeedSettings {
                     binary: disposition.settings.binary.clone(),
                     initialization_options: disposition.settings.initialization_options.clone(),
@@ -6671,32 +6665,33 @@ impl LspStore {
         buffer: &Entity<Buffer>,
         cx: &App,
     ) -> HashSet<LanguageServerId> {
-        let buffer_id = buffer.read(cx).remote_id();
+        self.server_ids_for_buffer(buffer.read(cx))
+    }
+
+    pub(crate) fn server_ids_for_buffer(&self, buffer: &Buffer) -> HashSet<LanguageServerId> {
         if let Some(local) = self.as_local() {
             return local
                 .buffers_opened_in_servers
-                .get(&buffer_id)
-                .into_iter()
-                .flatten()
-                .copied()
-                .collect();
+                .get(&buffer.remote_id())
+                .cloned()
+                .unwrap_or_default();
         }
 
-        let Some(language) = buffer.read(cx).language().cloned() else {
+        let Some(language) = buffer.language().map(|language| language.name()) else {
             return HashSet::default();
         };
         let registered_language_servers = self
             .languages
-            .lsp_adapters(&language.name())
+            .lsp_adapters(&language)
             .into_iter()
             .map(|lsp_adapter| lsp_adapter.name())
             .collect::<HashSet<_>>();
         self.language_server_statuses
             .iter()
             .filter_map(|(server_id, server_status)| {
-                registered_language_servers
-                    .contains(&server_status.name)
-                    .then_some(*server_id)
+                (registered_language_servers.contains(&server_status.name)
+                    || server_status.language_name.as_ref() == Some(&language))
+                .then_some(*server_id)
             })
             .collect()
     }
@@ -14860,17 +14855,30 @@ impl LspStore {
         };
         buffers.into_iter().any(|buffer| {
             let buffer = buffer.read(cx);
-            let in_worktree = File::from_dyn(buffer.file()).is_some_and(|file| {
-                worktree_id.is_none_or(|worktree_id| file.worktree_id(cx) == worktree_id)
-            });
-            in_worktree
-                && (!adapter_known
-                    || buffer.language().is_some_and(|language| {
-                        self.languages
-                            .lsp_adapters(&language.name())
-                            .iter()
-                            .any(|adapter| adapter.name() == *name)
-                    }))
+            let Some(file) = File::from_dyn(buffer.file()) else {
+                return false;
+            };
+            if worktree_id.is_some_and(|id| file.worktree_id(cx) != id) {
+                return false;
+            }
+            if !adapter_known {
+                return true;
+            }
+            let Some(language) = buffer.language() else {
+                return false;
+            };
+            if self.languages.lsp_adapter(&language.name(), name).is_some() {
+                return true;
+            }
+            let location = SettingsLocation {
+                worktree_id: file.worktree_id(cx),
+                path: file.path(),
+            };
+            let settings = LanguageSettings::for_buffer(buffer, cx);
+            settings.enable_language_server
+                && settings.customized_language_servers(&[]).contains(name)
+                && language_server_settings_for(location, name, cx)
+                    .is_some_and(has_configured_binary)
         })
     }
 
@@ -15800,20 +15808,16 @@ impl LspStore {
         self.lsp_server_capabilities
             .insert(server_id, server_capabilities);
 
-        // Tell the language server about every open buffer in the worktree that matches the language.
-        // Also check for buffers in worktrees that reused this server
-        let mut worktrees_using_server = vec![key.worktree_id];
+        // The tree includes settings-only adapters and worktrees sharing this server.
+        let mut server_languages = HashSet::default();
         if let Some(local) = self.as_local() {
-            // Find all worktrees that have this server in their language server tree
             for (worktree_id, servers) in &local.lsp_tree.instances {
-                if *worktree_id != key.worktree_id {
-                    for server_map in servers.roots.values() {
-                        if server_map
-                            .values()
-                            .any(|(node, _)| node.id() == Some(server_id))
-                        {
-                            worktrees_using_server.push(*worktree_id);
-                        }
+                for root in servers.roots.values() {
+                    if let Some((node, languages)) = root.get(&key.name)
+                        && node.id() == Some(server_id)
+                    {
+                        server_languages
+                            .extend(languages.iter().map(|name| (*worktree_id, name.clone())));
                     }
                 }
             }
@@ -15821,7 +15825,6 @@ impl LspStore {
 
         let mut buffer_paths_registered = Vec::new();
         self.buffer_store.clone().update(cx, |buffer_store, cx| {
-            let mut lsp_adapters = HashMap::default();
             for buffer_handle in buffer_store.buffers() {
                 let buffer = buffer_handle.read(cx);
                 let file = match File::from_dyn(buffer.file()) {
@@ -15836,13 +15839,7 @@ impl LspStore {
                     continue;
                 }
 
-                if !worktrees_using_server.contains(&file.worktree.read(cx).id())
-                    || !lsp_adapters
-                        .entry(language.name())
-                        .or_insert_with(|| self.languages.lsp_adapters(&language.name()))
-                        .iter()
-                        .any(|a| a.name == key.name)
-                {
+                if !server_languages.contains(&(file.worktree_id(cx), language.name())) {
                     continue;
                 }
                 // didOpen
@@ -19251,6 +19248,84 @@ pub fn glob_literal_prefix(glob: &Path) -> PathBuf {
             _ => true,
         })
         .collect()
+}
+
+struct ConfiguredLspAdapter {
+    name: LanguageServerName,
+    root: Arc<RelPath>,
+}
+
+fn has_configured_binary(settings: &LspSettings) -> bool {
+    settings
+        .binary
+        .as_ref()
+        .and_then(|binary| binary.path.as_deref())
+        .is_some_and(|path| !path.trim().is_empty())
+}
+
+pub(crate) fn configured_lsp_adapter(
+    name: LanguageServerName,
+    settings: &LspSettings,
+    root: Arc<RelPath>,
+) -> Option<Arc<CachedLspAdapter>> {
+    if !has_configured_binary(settings) || name.0.trim().is_empty() {
+        return None;
+    }
+    Some(CachedLspAdapter::new(Arc::new(ConfiguredLspAdapter {
+        name,
+        root,
+    })))
+}
+
+#[async_trait(?Send)]
+impl LspAdapter for ConfiguredLspAdapter {
+    fn name(&self) -> LanguageServerName {
+        self.name.clone()
+    }
+
+    async fn workspace_configuration(
+        self: Arc<Self>,
+        delegate: &Arc<dyn LspAdapterDelegate>,
+        _: Option<Toolchain>,
+        _: Option<Uri>,
+        cx: &mut AsyncApp,
+    ) -> Result<Value> {
+        Ok(cx.update(|cx| {
+            let location = SettingsLocation {
+                worktree_id: delegate.worktree_id(),
+                path: &self.root,
+            };
+            language_server_settings_for(location, &self.name, cx)
+                .and_then(|settings| settings.settings.clone())
+                .unwrap_or_else(|| serde_json::json!({}))
+        }))
+    }
+}
+
+// Explicit binaries go through get_language_server_binary, including the worktree
+// trust check. There is no installer or implicit PATH fallback for unknown names.
+#[async_trait(?Send)]
+impl language::DynLspInstaller for ConfiguredLspAdapter {
+    fn get_language_server_command(
+        self: Arc<Self>,
+        _: Arc<dyn LspAdapterDelegate>,
+        _: Option<Toolchain>,
+        _: LanguageServerBinaryOptions,
+        _: futures::lock::OwnedMutexGuard<Option<(bool, LanguageServerBinary)>>,
+        _: AsyncApp,
+    ) -> language::LanguageServerBinaryLocations {
+        async move { (Err(anyhow!("Missing lsp.{}.binary.path", self.name)), None) }.boxed_local()
+    }
+
+    async fn try_fetch_server_binary(
+        &self,
+        _: &Arc<dyn LspAdapterDelegate>,
+        _: PathBuf,
+        _: bool,
+        _: &mut AsyncApp,
+    ) -> Result<LanguageServerBinary> {
+        anyhow::bail!("Configure lsp.{}.binary.path to use this server", self.name)
+    }
 }
 
 pub fn language_server_settings<'a>(

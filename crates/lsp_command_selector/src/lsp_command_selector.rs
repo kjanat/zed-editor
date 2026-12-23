@@ -455,9 +455,10 @@ fn available_commands<'a>(
     let project = project.read(cx);
     let lsp_store = project.lsp_store().read(cx);
     let buffer = buffer.read(cx);
-    let adapters = buffer
-        .language()
-        .map(|language| project.languages().lsp_adapters(&language.name()))
+    let language_name = buffer.language().map(|language| language.name());
+    let adapters = language_name
+        .as_ref()
+        .map(|language| project.languages().lsp_adapters(language))
         .unwrap_or_default();
     let worktree_owning_servers = File::from_dyn(buffer.file())
         .and_then(|file| project.worktree_for_id(file.worktree_id(cx), cx))
@@ -468,14 +469,16 @@ fn available_commands<'a>(
     project
         .language_server_statuses(cx)
         .filter(move |(server_id, status)| {
+            if let Some(server_ids) = opened_in_servers {
+                return server_ids.contains(server_id);
+            }
+            if let (Some(owner), Some(worktree)) = (worktree_owning_servers, status.worktree)
+                && owner != worktree
+            {
+                return false;
+            }
             adapters.iter().any(|adapter| adapter.name() == status.name)
-                && match (opened_in_servers, worktree_owning_servers, status.worktree) {
-                    (Some(server_ids), _, _) => server_ids.contains(server_id),
-                    (None, Some(buffer_worktree), Some(server_worktree)) => {
-                        buffer_worktree == server_worktree
-                    }
-                    (None, _, _) => true,
-                }
+                || language_name.is_some() && language_name == status.language_name
         })
         .filter_map(move |(server_id, status)| {
             let provider = lsp_store

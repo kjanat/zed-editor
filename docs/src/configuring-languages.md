@@ -227,6 +227,48 @@ outside the `languages` map. Top-level entries are the default for all
 languages: a language-specific value always **replaces** the top-level one
 entirely, the two are never merged.
 
+### Run a Language Server Without an Extension
+
+Install a language server that communicates over standard input and output
+(stdio). In your user settings or `.zed/settings.json`, choose a name for the
+server, set its `binary.path`, and list that name under each language that
+should use it.
+
+For example, to use a locally installed `marksman` for Markdown, add the following
+to your settings.
+
+```json [settings]
+{
+  "lsp": {
+    "local-marksman": {
+      "binary": {
+        "path": "marksman",
+        "arguments": ["server"]
+      }
+    }
+  },
+  "languages": {
+    "Markdown": {
+      "language_servers": ["local-marksman", "..."]
+    }
+  }
+}
+```
+
+Use an absolute path, a project-relative path, or a command on your `PATH`.
+Zed waits for workspace trust before starting the server. You manage its
+installation and updates.
+
+The `"..."` keeps the other Markdown servers enabled. A custom server only
+starts when you list it by name. If a built-in or extension adapter already
+handles that name for the language, Zed uses that adapter with your binary
+override.
+
+You can also set `binary.env`, `initialization_options`, and `settings` as
+described under [Configuring Language Servers](#configuring-language-servers).
+This adds a server to a language Zed recognizes. It does not install a grammar
+or add syntax highlighting for a new language.
+
 ### Toolchains
 
 Some language servers need to be configured with a current "toolchain", which is

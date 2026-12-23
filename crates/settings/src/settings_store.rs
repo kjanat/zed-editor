@@ -1285,7 +1285,7 @@ impl SettingsStore {
             });
         }
 
-        generator.subschema_for::<LspSettings>();
+        let lsp_settings_ref = generator.subschema_for::<LspSettings>().to_value();
 
         let lsp_settings_definition = generator
             .definitions()
@@ -1328,7 +1328,8 @@ impl SettingsStore {
 
                 json_schema!({
                     "type": "object",
-                    "properties": lsp_properties
+                    "properties": lsp_properties,
+                    "additionalProperties": lsp_settings_ref
                 })
             });
         }
@@ -3520,6 +3521,11 @@ mod tests {
             deprecation_messages: &HashMap::default(),
         });
 
+        assert_eq!(
+            schema.pointer("/$defs/LspSettingsMap/additionalProperties/$ref"),
+            Some(&serde_json::json!("#/$defs/LspSettings"))
+        );
+
         let properties = schema
             .pointer("/$defs/LspSettingsMap/properties")
             .expect("LspSettingsMap should have properties")
@@ -3574,6 +3580,11 @@ mod tests {
             deprecations: &HashMap::default(),
             deprecation_messages: &HashMap::default(),
         });
+
+        assert_eq!(
+            schema.pointer("/$defs/LspSettingsMap/additionalProperties/$ref"),
+            Some(&serde_json::json!("#/$defs/LspSettings"))
+        );
 
         let properties = schema
             .pointer("/$defs/LspSettingsMap/properties")
