@@ -3378,6 +3378,333 @@ async fn test_log_messages_sent_before_initialize_reach_the_log(cx: &mut gpui::T
 }
 
 #[gpui::test]
+async fn test_custom_language_and_server_without_an_extension(cx: &mut TestAppContext) {
+    init_test(cx);
+    let definitions = TempTree::new(json!({
+        "records": {
+            "config.toml": "name = 'Records'\npath_suffixes = ['rec']\ngrammar = 'json'",
+            "highlights.scm": "(number) @number"
+        }
+    }));
+    std::fs::write(
+        definitions.path().join("records/json.wasm"),
+        include_bytes!("../../../language/test_data/json.wasm"),
+    )
+    .expect("write local parser");
+    let fs = FakeFs::new(cx.executor());
+    fs.insert_tree(
+        path!("/root"),
+        json!({
+            ".zed": {"settings.json": json!({
+                "languages": {"Records": {"language_servers": ["records-lsp"]}},
+                "lsp": {"records-lsp": {"binary": {"path": "records-lsp"}}}
+            }).to_string()},
+            "sample.rec": "[42]",
+        }),
+    )
+    .await;
+    let project = Project::test(fs.clone(), [path!("/root").as_ref()], cx).await;
+    let languages = project.read_with(cx, |project, _| project.languages().clone());
+    let mut servers = languages.register_fake_lsp_server(
+        LanguageServerName::new_static("records-lsp"),
+        Default::default(),
+        None,
+    );
+    fs.insert_tree_from_real_fs(definitions.path(), definitions.path())
+        .await;
+    languages.watch_user_languages(fs.clone(), definitions.path().to_owned(), true);
+    cx.run_until_parked();
+    let (buffer, _handle) = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer_with_lsp(path!("/root/sample.rec"), cx)
+        })
+        .await
+        .expect("open user-defined language");
+    let mut server = servers.next().await.expect("custom language server");
+    let document = server
+        .receive_notification::<lsp::notification::DidOpenTextDocument>()
+        .await
+        .text_document;
+    assert_eq!(document.language_id, "records");
+    assert_eq!(document.text, "[42]");
+    buffer.read_with(cx, |buffer, _| {
+        let grammar = buffer
+            .language()
+            .and_then(|language| language.grammar())
+            .expect("loaded grammar");
+        assert!(grammar.ts_language.is_wasm());
+        assert!(grammar.highlights_config.is_some());
+    });
+    let config = definitions.path().join("records/config.toml");
+    std::fs::write(&config, "name = 'Receipts'\npath_suffixes = ['rec']").expect("change language");
+    fs.emit_fs_event(config, Some(PathEventKind::Changed));
+    cx.run_until_parked();
+    buffer.read_with(cx, |buffer, _| {
+        let language = buffer.language().expect("re-detected open buffer");
+        assert_eq!(language.name().as_ref(), "Receipts");
+        assert!(language.grammar().is_none());
+    });
+}
+
+#[gpui::test]
+async fn test_custom_language_server_without_an_adapter(cx: &mut TestAppContext) {
+    init_test(cx);
+    let fs = FakeFs::new(cx.executor());
+    let settings = json!({
+        "languages": {"Rust": {"language_servers": ["my-lsp", "..."]}},
+        "lsp": {
+            "my-lsp": {
+                "binary": {
+                    "path": path!("tools/my-lsp"),
+                    "arguments": ["--stdio"],
+                    "env": {"CUSTOM_SETTING": "yes"}
+                },
+                "initialization_options": {"index": true},
+                "settings": {"myLsp": {"lint": true}}
+            }
+        }
+    });
+    fs.insert_tree(
+        path!("/root"),
+        json!({
+            ".zed": {"settings.json": settings.to_string()},
+            "main.rs": "fn main() {}",
+        }),
+    )
+    .await;
+    let project = Project::test(fs.clone(), [path!("/root").as_ref()], cx).await;
+    let languages = project.read_with(cx, |project, _| project.languages().clone());
+    languages.add(rust_lang());
+    let name = LanguageServerName::new_static("my-lsp");
+    let mut servers = languages.register_fake_lsp_server(
+        name.clone(),
+        Default::default(),
+        Some(Box::new(|server| {
+            server.set_request_handler::<lsp::request::Initialize, _, _>(|params, _| async move {
+                assert_eq!(params.initialization_options, Some(json!({"index": true})));
+                Ok(lsp::InitializeResult::default())
+            });
+        })),
+    );
+    let mut defaults = languages.register_fake_lsp(
+        "Rust",
+        FakeLspAdapter {
+            name: "default-server",
+            ..Default::default()
+        },
+    );
+    cx.run_until_parked();
+    let (buffer, _handle) = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer_with_lsp(path!("/root/main.rs"), cx)
+        })
+        .await
+        .expect("open Rust buffer");
+    let mut server = servers.next().await.expect("custom server started");
+    assert_eq!(server.binary.path, Path::new(path!("/root/tools/my-lsp")));
+    assert_eq!(
+        server.binary.arguments,
+        [std::ffi::OsString::from("--stdio")]
+    );
+    assert_eq!(
+        binary_env_value(&server.binary, "CUSTOM_SETTING").as_deref(),
+        Some("yes")
+    );
+    assert_eq!(
+        server
+            .receive_notification::<lsp::notification::DidChangeConfiguration>()
+            .await
+            .settings,
+        json!({"myLsp": {"lint": true}})
+    );
+    let document = server
+        .receive_notification::<lsp::notification::DidOpenTextDocument>()
+        .await
+        .text_document;
+    assert_eq!(document.language_id, "rust");
+    assert_eq!(document.text, "fn main() {}");
+    assert!(defaults.next().await.is_some());
+    assert!(languages.adapter_for_name(&name).is_none());
+    assert!(languages.lsp_adapter(&"Rust".into(), &name).is_none());
+    project.read_with(cx, |project, cx| {
+        assert_eq!(
+            project.language_server_id_for_name(buffer.read(cx), &name, cx),
+            Some(server.server.server_id())
+        );
+    });
+    fs.insert_file(path!("/root/.zed/settings.json"), b"{}".to_vec())
+        .await;
+    cx.run_until_parked();
+    project.read_with(cx, |project, cx| {
+        assert!(
+            project
+                .language_server_id_for_name(buffer.read(cx), &name, cx)
+                .is_none()
+        );
+        assert!(
+            project
+                .language_server_statuses(cx)
+                .any(|(_, status)| status.name.0 == "default-server")
+        );
+    });
+}
+
+#[gpui::test]
+async fn test_custom_language_server_resolves_configuration_by_scope(cx: &mut TestAppContext) {
+    init_test(cx);
+    let fs = FakeFs::new(cx.executor());
+    let subproject = |lint: bool| {
+        json!({
+            "pyproject.toml": "",
+            "main.py": "",
+            ".zed": {"settings.json": json!({
+                "lsp": {"my-lsp": {"settings": {"lint": lint}}}
+            }).to_string()}
+        })
+    };
+    fs.insert_tree(
+        path!("/root"),
+        json!({
+            ".zed": {"settings.json": json!({
+                "languages": {"Python": {"language_servers": ["my-lsp"]}},
+                "lsp": {"my-lsp": {"binary": {"path": "my-lsp"}}}
+            }).to_string()},
+            "a": subproject(true),
+            "b": subproject(false),
+            "disabled": {
+                "pyproject.toml": "",
+                "main.py": "",
+                ".zed": {"settings.json": json!({
+                    "languages": {"Python": {"language_servers": []}}
+                }).to_string()}
+            },
+        }),
+    )
+    .await;
+    cx.update(|cx| {
+        ManifestProvidersStore::global(cx).register(Arc::new(PyprojectTomlManifestProvider))
+    });
+    let project = Project::test(fs.clone(), [path!("/root").as_ref()], cx).await;
+    let languages = project.read_with(cx, |project, _| project.languages().clone());
+    languages.add(python_lang(fs));
+    let name = LanguageServerName::new_static("my-lsp");
+    let mut servers = languages.register_fake_lsp_server(name.clone(), Default::default(), None);
+    cx.run_until_parked();
+    let (disabled, _disabled_handle) = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer_with_lsp(path!("/root/disabled/main.py"), cx)
+        })
+        .await
+        .expect("open sibling with no servers before startup");
+    cx.run_until_parked();
+    assert!(servers.try_recv().is_err());
+    let first = path!("/root/a/main.py");
+    let second = path!("/root/b/main.py");
+    let (_a, _a_handle) = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer_with_lsp(first, cx)
+        })
+        .await
+        .expect("open first subproject");
+    let mut server = servers.next().await.expect("custom server started");
+    let (b, _b_handle) = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer_with_lsp(second, cx)
+        })
+        .await
+        .expect("open second subproject");
+    cx.run_until_parked();
+    project.read_with(cx, |project, cx| {
+        assert_eq!(
+            project.language_server_id_for_name(disabled.read(cx), &name, cx),
+            None
+        );
+        assert_eq!(
+            project.language_server_id_for_name(b.read(cx), &name, cx),
+            Some(server.server.server_id())
+        );
+    });
+    for path in [first, second] {
+        let document = server
+            .receive_notification::<lsp::notification::DidOpenTextDocument>()
+            .await
+            .text_document;
+        assert_eq!(
+            document.uri,
+            lsp::Uri::from_file_path(path).expect("file URI")
+        );
+    }
+    assert!(
+        server
+            .try_receive_notification::<lsp::notification::DidOpenTextDocument>()
+            .now_or_never()
+            .is_none()
+    );
+    let response = server
+        .request::<lsp::request::WorkspaceConfiguration>(
+            lsp::ConfigurationParams {
+                items: [Some(first), Some(second), None, Some(path!("/outside.py"))]
+                    .into_iter()
+                    .map(|path| lsp::ConfigurationItem {
+                        scope_uri: path
+                            .map(|path| lsp::Uri::from_file_path(path).expect("file URI")),
+                        section: Some("lint".into()),
+                    })
+                    .collect(),
+            },
+            DEFAULT_LSP_REQUEST_TIMEOUT,
+        )
+        .await
+        .into_response()
+        .expect("workspace configuration");
+    assert_eq!(
+        response,
+        [json!(true), json!(false), json!(true), json!(true)]
+    );
+}
+
+#[gpui::test]
+async fn test_custom_language_server_requires_a_path_and_explicit_selection(
+    cx: &mut TestAppContext,
+) {
+    init_test(cx);
+    let fs = FakeFs::new(cx.executor());
+    let settings = json!({
+        "languages": {"Rust": {"language_servers": ["unknown", "blank", "!disabled", "..."]}},
+        "lsp": {
+            "unknown": {"binary": {"arguments": ["--stdio"]}},
+            "blank": {"binary": {"path": " "}},
+            "disabled": {"binary": {"path": "disabled"}},
+            "unselected": {"binary": {"path": "unselected"}}
+        }
+    });
+    fs.insert_tree(
+        path!("/root"),
+        json!({
+            ".zed": {"settings.json": settings.to_string()},
+            "main.rs": "",
+        }),
+    )
+    .await;
+    let project = Project::test(fs, [path!("/root").as_ref()], cx).await;
+    let languages = project.read_with(cx, |project, _| project.languages().clone());
+    languages.add(rust_lang());
+    let servers = ["unknown", "blank", "disabled", "unselected"]
+        .map(|name| languages.register_fake_lsp_server(name.into(), Default::default(), None));
+    cx.run_until_parked();
+    let _buffer = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer_with_lsp(path!("/root/main.rs"), cx)
+        })
+        .await
+        .expect("open Rust buffer");
+    cx.run_until_parked();
+    for mut server in servers {
+        assert!(server.next().now_or_never().is_none());
+    }
+}
+
+#[gpui::test]
 async fn test_language_server_relative_path(cx: &mut gpui::TestAppContext) {
     init_test(cx);
 

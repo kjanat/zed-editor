@@ -15,31 +15,33 @@ Zed's language support is built on two technologies:
 This page covers language-specific settings, file associations, language server
 configuration, formatting, linting, and syntax highlighting.
 
-For a list of supported languages, see [Supported Languages](./languages.md). To
-add support for new languages, see
-[Language Extensions](./extensions/languages.md).
+See [Supported Languages](./languages.md) for the list of available languages.
+You can [define a language locally](#add-a-language-without-an-extension)
+or [build an extension](./extensions/languages.md) to distribute it.
 
 ## Language-specific Settings
 
-Zed allows you to override global settings for individual languages. These
-custom configurations are defined in your `settings.json` file under the
-`languages` key.
+Open the **Settings Editor** ({#kb zed::OpenSettings}), select **Languages & Tools**,
+and choose a language. Change the settings you want to override for that language.
 
-Here's an example of language-specific settings:
+Or edit the `languages` key in `settings.json`. This example changes indentation
+and formatting for Python and JavaScript.
 
 ```json [settings]
-"languages": {
-  "Python": {
-    "tab_size": 4,
-    "formatter": "language_server",
-    "format_on_save": "on"
-  },
-  "JavaScript": {
-    "tab_size": 2,
-    "formatter": {
-      "external": {
-        "command": "prettier",
-        "arguments": ["--stdin-filepath", "{buffer_path}"]
+{
+  "languages": {
+    "Python": {
+      "tab_size": 4,
+      "formatter": "language_server",
+      "format_on_save": "on"
+    },
+    "JavaScript": {
+      "tab_size": 2,
+      "formatter": {
+        "external": {
+          "command": "prettier",
+          "arguments": ["--stdin-filepath", "{buffer_path}"]
+        }
       }
     }
   }
@@ -99,6 +101,76 @@ This configuration tells Zed to:
 
 You can use glob patterns for more flexible matching, allowing you to handle
 complex naming conventions in your projects.
+
+## Add a Language Without an Extension
+
+Create a folder for each language under `languages` next to your **user**
+`settings.json`. On Windows the default folder is `%APPDATA%\Zed\languages`.
+On macOS and Linux it is usually `~/.config/zed/languages`. Zed watches this
+folder and updates open files when you edit the configuration, parser, or
+queries. If an edit is invalid, Zed keeps the last working definition.
+Delete the folder for a language or its `config.toml` to unregister it.
+Zed ignores language definitions in project directories.
+
+For example, to treat `.rec` files as a language called Records, create
+`languages/records/config.toml` with the following contents.
+
+```toml
+name          = "Records"
+path_suffixes = ["rec"]
+grammar       = "json"
+```
+
+Choose a unique language name. You can use the same
+[language metadata](./extensions/languages.md#language-metadata) as an extension,
+including `first_line_pattern`, `line_comments`, and `brackets`. Omit `grammar`
+if you only need file detection and a language server.
+
+### Use a Tree-sitter Grammar
+
+The example uses Zed's built-in JSON parser. To supply your own parser, put
+a Tree-sitter WebAssembly file named `<grammar>.wasm` beside `config.toml`.
+For example, for a parser exporting `tree_sitter_records`, set
+`grammar = "records"` and save the file as `records.wasm`. The local parser
+takes precedence for this language only. You supply the compiled parser and
+update it yourself.
+
+Create `languages/records/highlights.scm` with queries for your grammar's node
+names. For the JSON example, use the following patterns.
+
+```scheme
+(string) @string
+(number) @number
+```
+
+Open a file named `sample.rec` containing `["score", 42]`.
+The status bar should show Records, and the theme should color the string
+and number. You can add other [Tree-sitter queries](./extensions/languages.md#tree-sitter-queries)
+such as `indents.scm`, `outline.scm`, and `injections.scm` in the same folder.
+
+To [run a local language server](#run-a-language-server-without-an-extension),
+open the **Settings Editor** ({#kb zed::OpenSettings}) and select
+**Languages & Tools → Records**. Under **LSP**, turn on **Enable Language Server**.
+Next to **Language Servers**, choose **Edit in settings.json** to set the
+server name and command.
+
+Or open `settings.json` directly and use the language name from `config.toml`.
+If you have `records-lsp` on your `PATH`, add these settings.
+
+```json [settings]
+{
+  "languages": {
+    "Records": { "language_servers": ["records-lsp"] }
+  },
+  "lsp": {
+    "records-lsp": { "binary": { "path": "records-lsp" } }
+  }
+}
+```
+
+For SSH projects, also place `config.toml` in the remote user's Zed language
+folder and install the server on the remote machine. Keep the parser and
+queries on the machine running the editor.
 
 ## Working with Language Servers
 
@@ -226,6 +298,50 @@ Every language setting can also be set at the top level of `settings.json`,
 outside the `languages` map. Top-level entries are the default for all
 languages: a language-specific value always **replaces** the top-level one
 entirely, the two are never merged.
+
+### Run a Language Server Without an Extension
+
+Install a language server that communicates over standard input and output
+(stdio). In the **Settings Editor** ({#kb zed::OpenSettings}), go to
+**Languages & Tools** and choose your language. Under **LSP**, turn on
+**Enable Language Server**. Next to **Language Servers**, choose
+**Edit in settings.json**. The custom command requires JSON.
+
+Or open your user settings file or `.zed/settings.json` directly. Choose a name
+for the server, set its `binary.path`, and list that name under each language
+that should use it. This example uses a locally installed `marksman` for Markdown.
+
+```json [settings]
+{
+  "lsp": {
+    "local-marksman": {
+      "binary": {
+        "path": "marksman",
+        "arguments": ["server"]
+      }
+    }
+  },
+  "languages": {
+    "Markdown": {
+      "language_servers": ["local-marksman", "..."]
+    }
+  }
+}
+```
+
+Use an absolute path, a project-relative path, or a command on your `PATH`.
+Zed waits for workspace trust before starting the server. You manage its
+installation and updates.
+
+The `"..."` keeps the other Markdown servers enabled. A custom server only
+starts when you list it by name. If a built-in or extension adapter already
+handles that name for the language, Zed uses that adapter with your binary
+override.
+
+You can also set `binary.env`, `initialization_options`, and `settings` as
+described under [Configuring Language Servers](#configuring-language-servers).
+For a new language, [add a local definition](#add-a-language-without-an-extension)
+to configure file detection and syntax highlighting.
 
 ### Toolchains
 

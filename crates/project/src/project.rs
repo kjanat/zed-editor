@@ -7105,26 +7105,12 @@ impl Project {
     }
 
     pub fn any_language_server_supports_inlay_hints(&self, buffer: &Buffer, cx: &mut App) -> bool {
-        let Some(language) = buffer.language().cloned() else {
-            return false;
-        };
-        self.lsp_store.update(cx, |lsp_store, _| {
-            let relevant_language_servers = lsp_store
-                .languages
-                .lsp_adapters(&language.name())
-                .into_iter()
-                .map(|lsp_adapter| lsp_adapter.name())
-                .collect::<HashSet<_>>();
-            lsp_store
-                .language_server_statuses()
-                .filter_map(|(server_id, server_status)| {
-                    relevant_language_servers
-                        .contains(&server_status.name)
-                        .then_some(server_id)
-                })
-                .filter_map(|server_id| lsp_store.lsp_server_capabilities.get(&server_id))
-                .any(InlayHints::check_capabilities)
-        })
+        let store = self.lsp_store.read(cx);
+        store
+            .server_ids_for_buffer(buffer)
+            .iter()
+            .filter_map(|id| store.lsp_server_capabilities.get(id))
+            .any(InlayHints::check_capabilities)
     }
 
     pub fn any_language_server_supports_semantic_tokens(
@@ -7132,24 +7118,11 @@ impl Project {
         buffer: &Buffer,
         cx: &mut App,
     ) -> bool {
-        let Some(language) = buffer.language().cloned() else {
-            return false;
-        };
-        let lsp_store = self.lsp_store.read(cx);
-        let relevant_language_servers = lsp_store
-            .languages
-            .lsp_adapters(&language.name())
-            .into_iter()
-            .map(|lsp_adapter| lsp_adapter.name())
-            .collect::<HashSet<_>>();
-        lsp_store
-            .language_server_statuses()
-            .filter_map(|(server_id, server_status)| {
-                relevant_language_servers
-                    .contains(&server_status.name)
-                    .then_some(server_id)
-            })
-            .filter_map(|server_id| lsp_store.lsp_server_capabilities.get(&server_id))
+        let store = self.lsp_store.read(cx);
+        store
+            .server_ids_for_buffer(buffer)
+            .iter()
+            .filter_map(|id| store.lsp_server_capabilities.get(id))
             .any(|capabilities| capabilities.semantic_tokens_provider.is_some())
     }
 
@@ -7159,27 +7132,11 @@ impl Project {
         name: &LanguageServerName,
         cx: &App,
     ) -> Option<LanguageServerId> {
-        let language = buffer.language()?;
-        let relevant_language_servers = self
-            .languages
-            .lsp_adapters(&language.name())
-            .into_iter()
-            .map(|lsp_adapter| lsp_adapter.name())
-            .collect::<HashSet<_>>();
-        if !relevant_language_servers.contains(name) {
-            return None;
-        }
-        let opened_in_servers = self
-            .lsp_store
-            .read(cx)
-            .language_server_ids_for_opened_buffer(buffer.remote_id());
-        self.language_server_statuses(cx)
-            .filter(|(_, server_status)| relevant_language_servers.contains(&server_status.name))
-            .find_map(|(server_id, server_status)| {
-                (&server_status.name == name
-                    && opened_in_servers.is_none_or(|server_ids| server_ids.contains(&server_id)))
-                .then_some(server_id)
-            })
+        let store = self.lsp_store.read(cx);
+        let ids = store.server_ids_for_buffer(buffer);
+        store
+            .language_server_statuses()
+            .find_map(|(id, status)| (&status.name == name && ids.contains(&id)).then_some(id))
     }
 
     #[cfg(feature = "test-support")]
