@@ -15910,11 +15910,22 @@ impl LspStore {
                     None => continue,
                 };
 
-                let local = self.as_local_mut().unwrap();
-
+                let Some(local) = self.as_local_mut() else {
+                    continue;
+                };
                 let buffer_id = buffer.remote_id();
+                let language_name = language.name();
+                let abs_path = file.abs_path(cx);
+                // The worktree and language can match even when a sibling manifest
+                // selects a different server or disables it altogether.
+                if !buffer_handle.update(cx, |buffer, cx| {
+                    local
+                        .language_server_ids_for_buffer(buffer, cx)
+                        .contains(&server_id)
+                }) {
+                    continue;
+                }
                 if local.registered_buffers.contains_key(&buffer_id) {
-                    let abs_path = file.abs_path(cx);
                     let uri = match lsp::Uri::from_file_path(&abs_path) {
                         Ok(uri) => uri,
                         Err(()) => {
@@ -15937,7 +15948,7 @@ impl LspStore {
                         .or_insert_with(|| {
                             vec![LspBufferSnapshot {
                                 version: 0,
-                                snapshot: buffer.text_snapshot(),
+                                snapshot: buffer_handle.read(cx).text_snapshot(),
                             }]
                         });
 
@@ -15946,7 +15957,7 @@ impl LspStore {
                     let initial_snapshot = &snapshot.snapshot;
                     language_server.register_buffer(
                         uri,
-                        adapter.language_id(&language.name()),
+                        adapter.language_id(&language_name),
                         version,
                         initial_snapshot.text_with_line_endings(),
                     );

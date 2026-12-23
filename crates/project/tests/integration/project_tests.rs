@@ -3562,6 +3562,13 @@ async fn test_custom_language_server_resolves_configuration_by_scope(cx: &mut Te
             }).to_string()},
             "a": subproject(true),
             "b": subproject(false),
+            "disabled": {
+                "pyproject.toml": "",
+                "main.py": "",
+                ".zed": {"settings.json": json!({
+                    "languages": {"Python": {"language_servers": []}}
+                }).to_string()}
+            },
         }),
     )
     .await;
@@ -3574,6 +3581,14 @@ async fn test_custom_language_server_resolves_configuration_by_scope(cx: &mut Te
     let name = LanguageServerName::new_static("my-lsp");
     let mut servers = languages.register_fake_lsp_server(name.clone(), Default::default(), None);
     cx.run_until_parked();
+    let (disabled, _disabled_handle) = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer_with_lsp(path!("/root/disabled/main.py"), cx)
+        })
+        .await
+        .expect("open sibling with no servers before startup");
+    cx.run_until_parked();
+    assert!(servers.try_recv().is_err());
     let first = path!("/root/a/main.py");
     let second = path!("/root/b/main.py");
     let (_a, _a_handle) = project
@@ -3582,7 +3597,7 @@ async fn test_custom_language_server_resolves_configuration_by_scope(cx: &mut Te
         })
         .await
         .expect("open first subproject");
-    let server = servers.next().await.expect("custom server started");
+    let mut server = servers.next().await.expect("custom server started");
     let (b, _b_handle) = project
         .update(cx, |project, cx| {
             project.open_local_buffer_with_lsp(second, cx)
@@ -3592,10 +3607,30 @@ async fn test_custom_language_server_resolves_configuration_by_scope(cx: &mut Te
     cx.run_until_parked();
     project.read_with(cx, |project, cx| {
         assert_eq!(
+            project.language_server_id_for_name(disabled.read(cx), &name, cx),
+            None
+        );
+        assert_eq!(
             project.language_server_id_for_name(b.read(cx), &name, cx),
             Some(server.server.server_id())
         );
     });
+    for path in [first, second] {
+        let document = server
+            .receive_notification::<lsp::notification::DidOpenTextDocument>()
+            .await
+            .text_document;
+        assert_eq!(
+            document.uri,
+            lsp::Uri::from_file_path(path).expect("file URI")
+        );
+    }
+    assert!(
+        server
+            .try_receive_notification::<lsp::notification::DidOpenTextDocument>()
+            .now_or_never()
+            .is_none()
+    );
     let response = server
         .request::<lsp::request::WorkspaceConfiguration>(
             lsp::ConfigurationParams {

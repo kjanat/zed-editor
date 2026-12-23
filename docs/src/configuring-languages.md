@@ -21,25 +21,27 @@ or [build an extension](./extensions/languages.md) to distribute it.
 
 ## Language-specific Settings
 
-Zed allows you to override global settings for individual languages. These
-custom configurations are defined in your `settings.json` file under the
-`languages` key.
+Open the **Settings Editor** ({#kb zed::OpenSettings}), select **Languages & Tools**,
+and choose a language. Change the settings you want to override for that language.
 
-Here's an example of language-specific settings:
+Or edit the `languages` key in `settings.json`. This example changes indentation
+and formatting for Python and JavaScript.
 
 ```json [settings]
-"languages": {
-  "Python": {
-    "tab_size": 4,
-    "formatter": "language_server",
-    "format_on_save": "on"
-  },
-  "JavaScript": {
-    "tab_size": 2,
-    "formatter": {
-      "external": {
-        "command": "prettier",
-        "arguments": ["--stdin-filepath", "{buffer_path}"]
+{
+  "languages": {
+    "Python": {
+      "tab_size": 4,
+      "formatter": "language_server",
+      "format_on_save": "on"
+    },
+    "JavaScript": {
+      "tab_size": 2,
+      "formatter": {
+        "external": {
+          "command": "prettier",
+          "arguments": ["--stdin-filepath", "{buffer_path}"]
+        }
       }
     }
   }
@@ -144,9 +146,13 @@ and number. You can add other [Tree-sitter queries](./extensions/languages.md#tr
 such as `indents.scm`, `outline.scm`, and `injections.scm` in the same folder.
 
 To [run a local language server](#run-a-language-server-without-an-extension),
-use the name from `config.toml` under `languages` in `settings.json`. For
-example, if you have a server called `records-lsp` on your `PATH`, use these
-settings.
+open the **Settings Editor** ({#kb zed::OpenSettings}) and select
+**Languages & Tools → Records**. Under **LSP**, turn on **Enable Language Server**.
+Next to **Language Servers**, choose **Edit in settings.json** to set the
+server name and command.
+
+Or open `settings.json` directly and use the language name from `config.toml`.
+If you have `records-lsp` on your `PATH`, add these settings.
 
 ```json [settings]
 {
@@ -293,12 +299,14 @@ entirely, the two are never merged.
 ### Run a Language Server Without an Extension
 
 Install a language server that communicates over standard input and output
-(stdio). In your user settings or `.zed/settings.json`, choose a name for the
-server, set its `binary.path`, and list that name under each language that
-should use it.
+(stdio). In the **Settings Editor** ({#kb zed::OpenSettings}), go to
+**Languages & Tools** and choose your language. Under **LSP**, turn on
+**Enable Language Server**. Next to **Language Servers**, choose
+**Edit in settings.json**. The custom command requires JSON.
 
-For example, to use a locally installed `marksman` for Markdown, add the following
-to your settings.
+Or open your user settings file or `.zed/settings.json` directly. Choose a name
+for the server, set its `binary.path`, and list that name under each language
+that should use it. This example uses a locally installed `marksman` for Markdown.
 
 ```json [settings]
 {

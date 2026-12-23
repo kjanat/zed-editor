@@ -454,31 +454,21 @@ fn available_commands<'a>(
 ) -> impl Iterator<Item = AvailableCommand> + 'a {
     let project = project.read(cx);
     let lsp_store = project.lsp_store().read(cx);
-    let buffer = buffer.read(cx);
-    let language_name = buffer.language().map(|language| language.name());
-    let adapters = language_name
-        .as_ref()
-        .map(|language| project.languages().lsp_adapters(language))
-        .unwrap_or_default();
-    let worktree_owning_servers = File::from_dyn(buffer.file())
+    let relevant_servers = lsp_store.relevant_server_ids_for_capability_check(buffer, cx);
+    let remote_worktree = lsp_store
+        .as_remote()
+        .and_then(|_| File::from_dyn(buffer.read(cx).file()))
         .and_then(|file| project.worktree_for_id(file.worktree_id(cx), cx))
         .map(|worktree| worktree.read(cx))
         .filter(|worktree| worktree.is_visible())
         .map(|worktree| worktree.id());
-    let opened_in_servers = lsp_store.language_server_ids_for_opened_buffer(buffer.remote_id());
     project
         .language_server_statuses(cx)
         .filter(move |(server_id, status)| {
-            if let Some(server_ids) = opened_in_servers {
-                return server_ids.contains(server_id);
-            }
-            if let (Some(owner), Some(worktree)) = (worktree_owning_servers, status.worktree)
-                && owner != worktree
-            {
-                return false;
-            }
-            adapters.iter().any(|adapter| adapter.name() == status.name)
-                || language_name.is_some() && language_name == status.language_name
+            relevant_servers.contains(server_id)
+                && remote_worktree
+                    .zip(status.worktree)
+                    .is_none_or(|(owner, worktree)| owner == worktree)
         })
         .filter_map(move |(server_id, status)| {
             let provider = lsp_store
