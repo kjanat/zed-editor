@@ -3481,6 +3481,85 @@ async fn test_custom_language_server_without_an_adapter(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+async fn test_custom_language_server_resolves_configuration_by_scope(cx: &mut TestAppContext) {
+    init_test(cx);
+    let fs = FakeFs::new(cx.executor());
+    let subproject = |lint: bool| {
+        json!({
+            "pyproject.toml": "",
+            "main.py": "",
+            ".zed": {"settings.json": json!({
+                "lsp": {"my-lsp": {"settings": {"lint": lint}}}
+            }).to_string()}
+        })
+    };
+    fs.insert_tree(
+        path!("/root"),
+        json!({
+            ".zed": {"settings.json": json!({
+                "languages": {"Python": {"language_servers": ["my-lsp"]}},
+                "lsp": {"my-lsp": {"binary": {"path": "my-lsp"}}}
+            }).to_string()},
+            "a": subproject(true),
+            "b": subproject(false),
+        }),
+    )
+    .await;
+    cx.update(|cx| {
+        ManifestProvidersStore::global(cx).register(Arc::new(PyprojectTomlManifestProvider))
+    });
+    let project = Project::test(fs.clone(), [path!("/root").as_ref()], cx).await;
+    let languages = project.read_with(cx, |project, _| project.languages().clone());
+    languages.add(python_lang(fs));
+    let name = LanguageServerName::new_static("my-lsp");
+    let mut servers = languages.register_fake_lsp_server(name.clone(), Default::default(), None);
+    cx.run_until_parked();
+    let first = path!("/root/a/main.py");
+    let second = path!("/root/b/main.py");
+    let (_a, _a_handle) = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer_with_lsp(first, cx)
+        })
+        .await
+        .expect("open first subproject");
+    let server = servers.next().await.expect("custom server started");
+    let (b, _b_handle) = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer_with_lsp(second, cx)
+        })
+        .await
+        .expect("open second subproject");
+    cx.run_until_parked();
+    project.read_with(cx, |project, cx| {
+        assert_eq!(
+            project.language_server_id_for_name(b.read(cx), &name, cx),
+            Some(server.server.server_id())
+        );
+    });
+    let response = server
+        .request::<lsp::request::WorkspaceConfiguration>(
+            lsp::ConfigurationParams {
+                items: [Some(first), Some(second), None, Some(path!("/outside.py"))]
+                    .into_iter()
+                    .map(|path| lsp::ConfigurationItem {
+                        scope_uri: path
+                            .map(|path| lsp::Uri::from_file_path(path).expect("file URI")),
+                        section: Some("lint".into()),
+                    })
+                    .collect(),
+            },
+            DEFAULT_LSP_REQUEST_TIMEOUT,
+        )
+        .await
+        .into_response()
+        .expect("workspace configuration");
+    assert_eq!(
+        response,
+        [json!(true), json!(false), json!(true), json!(true)]
+    );
+}
+
+#[gpui::test]
 async fn test_custom_language_server_requires_a_path_and_explicit_selection(
     cx: &mut TestAppContext,
 ) {
