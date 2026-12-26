@@ -1432,34 +1432,38 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn user_language_retries_without_a_metadata_change(
-        cx: &mut TestAppContext,
-    ) -> Result<()> {
+    async fn user_language_retries_without_a_metadata_change(cx: &mut TestAppContext) {
         let tree = TempTree::new(serde_json::json!({"retry": {"config.toml": "name = 'Retry'"}}));
         let path = tree.path().join("retry/config.toml");
         let fs = fs::FakeFs::new(cx.executor());
         fs.insert_tree_from_real_fs(tree.path(), tree.path()).await;
-        std::fs::write(&path, "name = 'Retry!")?;
-        let modified = path.metadata()?.modified()?;
+        std::fs::write(&path, "name = 'Retry!").expect("write invalid definition");
+        let modified = path
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .expect("read original modification time");
         let registry = Arc::new(LanguageRegistry::test(cx.executor()));
         registry.watch_user_languages(fs, tree.path().to_owned(), true);
         cx.run_until_parked();
         assert!(registry.language_for_name("Retry").await.is_err());
-        std::fs::write(&path, "name = 'Retry'")?;
+        std::fs::write(&path, "name = 'Retry'").expect("repair definition");
         std::fs::File::options()
             .write(true)
-            .open(&path)?
-            .set_modified(modified)?;
+            .open(&path)
+            .and_then(|file| file.set_modified(modified))
+            .expect("restore modification time");
         cx.executor()
             .advance_clock(std::time::Duration::from_secs(35));
         cx.run_until_parked();
-        registry.language_for_name("Retry").await?;
-        Ok(())
+        registry
+            .language_for_name("Retry")
+            .await
+            .expect("load repaired definition on retry");
     }
 
     #[cfg(unix)]
     #[gpui::test]
-    async fn user_language_reconciles_linked_queries(cx: &mut TestAppContext) -> Result<()> {
+    async fn user_language_reconciles_linked_queries(cx: &mut TestAppContext) {
         let tree = TempTree::new(serde_json::json!({"records": {
             "config.toml": "name = 'Records'\ngrammar = 'json'",
             "queries.scm": "(number) @number",
@@ -1468,31 +1472,52 @@ mod tests {
         std::fs::write(
             folder.join("json.wasm"),
             include_bytes!("../test_data/json.wasm"),
-        )?;
+        )
+        .expect("write JSON parser");
         let fs = fs::FakeFs::new(cx.executor());
         fs.insert_tree_from_real_fs(tree.path(), tree.path()).await;
-        std::os::unix::fs::symlink("queries.scm", folder.join("highlights.scm"))?;
+        std::os::unix::fs::symlink("queries.scm", folder.join("highlights.scm"))
+            .expect("link highlights query");
         let registry = Arc::new(LanguageRegistry::test(cx.executor()));
         registry.watch_user_languages(fs.clone(), tree.path().to_owned(), true);
         cx.run_until_parked();
-        let original = registry.language_for_name("Records").await?.id();
+        let original = registry
+            .language_for_name("Records")
+            .await
+            .expect("load Records")
+            .id();
         let target = folder.join("queries.scm");
-        std::fs::write(&target, "(number) @constant")?;
+        std::fs::write(&target, "(number) @constant").expect("edit linked query");
         fs.emit_fs_event(&target, Some(fs::PathEventKind::Changed));
         cx.run_until_parked();
-        let changed = registry.language_for_name("Records").await?.id();
+        let changed = registry
+            .language_for_name("Records")
+            .await
+            .expect("load Records")
+            .id();
         assert_ne!(changed, original);
-        std::fs::write(&target, "(number) @number")?;
+        std::fs::write(&target, "(number) @number")
+            .expect("restore linked query without a watch event");
         cx.executor()
             .advance_clock(std::time::Duration::from_secs(35));
         cx.run_until_parked();
-        let recovered = registry.language_for_name("Records").await?.id();
+        let recovered = registry
+            .language_for_name("Records")
+            .await
+            .expect("load Records")
+            .id();
         assert_ne!(recovered, changed);
         cx.executor()
             .advance_clock(std::time::Duration::from_secs(35));
         cx.run_until_parked();
-        assert_eq!(registry.language_for_name("Records").await?.id(), recovered);
-        Ok(())
+        assert_eq!(
+            registry
+                .language_for_name("Records")
+                .await
+                .expect("load Records")
+                .id(),
+            recovered
+        );
     }
 
     #[gpui::test]
