@@ -6370,15 +6370,24 @@ pub(crate) mod tests {
         let thread = view.read_with(cx, |view, _| view.thread.clone());
         for output_tokens in [7, 7] {
             thread.update(cx, |thread, cx| {
-                thread.update_session_state(
-                    acp_v2::StateUpdate::RequiresAction(acp_v2::RequiresActionStateUpdate::new()), cx,
-                ).expect("active interval");
-                let idle: acp_v2::StateUpdate = serde_json::from_value(serde_json::json!({
-                    "state": "idle", "stopReason": "end_turn",
-                    "usage": {"totalTokens": 5 + output_tokens, "inputTokens": 5, "outputTokens": output_tokens}
-                })).expect("usage snapshot");
-                thread.update_session_state(idle.clone(), cx).expect("completion");
-                thread.update_session_state(idle, cx).expect("repeat in the same foreground update");
+                thread
+                    .update_session_state(
+                        acp_v2::StateUpdate::RequiresAction(
+                            acp_v2::RequiresActionStateUpdate::new(),
+                        ),
+                        cx,
+                    )
+                    .expect("active interval");
+                thread.record_token_usage(Some(5), Some(output_tokens), cx);
+                let idle = acp_v2::StateUpdate::Idle(
+                    acp_v2::IdleStateUpdate::new().stop_reason(acp_v2::StopReason::EndTurn),
+                );
+                thread
+                    .update_session_state(idle.clone(), cx)
+                    .expect("completion");
+                thread
+                    .update_session_state(idle, cx)
+                    .expect("repeat in the same foreground update");
             });
             cx.run_until_parked();
             view.read_with(cx, |view, _| {
@@ -6386,14 +6395,9 @@ pub(crate) mod tests {
                 assert!(view.turn_fields.turn_started_at.is_none());
             });
         }
-        let correction: acp_v2::StateUpdate = serde_json::from_value(serde_json::json!({
-            "state": "idle", "stopReason": "end_turn",
-            "usage": {"totalTokens": 15, "inputTokens": 5, "outputTokens": 10}
-        }))
-        .expect("corrected idle information");
-        thread
-            .update(cx, |thread, cx| thread.update_session_state(correction, cx))
-            .expect("correction");
+        thread.update(cx, |thread, cx| {
+            thread.record_token_usage(None, Some(3), cx)
+        });
         cx.run_until_parked();
         assert_eq!(
             view.read_with(cx, |view, _| view.turn_fields.last_turn_tokens),
@@ -6523,11 +6527,10 @@ pub(crate) mod tests {
                     cx,
                 )
                 .expect("running");
-            let idle: acp_v2::StateUpdate = serde_json::from_value(serde_json::json!({
-                "state": "idle", "stopReason": "end_turn",
-                "usage": {"totalTokens": 12, "inputTokens": 5, "outputTokens": 7}
-            }))
-            .expect("usage");
+            thread.record_token_usage(Some(5), Some(7), cx);
+            let idle = acp_v2::StateUpdate::Idle(
+                acp_v2::IdleStateUpdate::new().stop_reason(acp_v2::StopReason::EndTurn),
+            );
             thread.update_session_state(idle, cx).expect("idle");
             thread
                 .update_session_state(

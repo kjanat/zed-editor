@@ -195,7 +195,7 @@ dependencies = [
  "language",
  "project",
  "proto",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "ui",
  "util",
  "workspace",
@@ -304,7 +304,7 @@ dependencies = [
  "serde_json",
  "settings",
  "shell_command_parser",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "sqlez",
  "streaming_diff",
  "strsim 0.11.1",
@@ -314,7 +314,7 @@ dependencies = [
  "text",
  "theme",
  "theme_settings",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "ui",
  "unindent",
  "url",
@@ -324,7 +324,7 @@ dependencies = [
  "web_search",
  "zed_env_vars",
  "zlog",
- "zstd 0.14.5",
+ "zstd 0.14.6",
 ]
 
 [[package]]
@@ -406,7 +406,7 @@ dependencies = [
  "task",
  "tempfile",
  "terminal",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "ui",
  "util",
  "uuid",
@@ -620,7 +620,7 @@ dependencies = [
  "component",
  "gpui",
  "language_model",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "telemetry",
  "ui",
  "zed_actions",
@@ -802,7 +802,7 @@ dependencies = [
  "serde",
  "serde_json",
  "strum",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -1447,7 +1447,7 @@ dependencies = [
  "crc32fast",
  "futures-lite 2.7.0",
  "pin-project",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -1545,7 +1545,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "rodio",
  "settings",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "util",
 ]
 
@@ -1651,7 +1651,7 @@ dependencies = [
  "num-traits",
  "pastey 0.1.1",
  "rayon",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "v_frame",
  "y4m",
 ]
@@ -2373,7 +2373,7 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -2695,7 +2695,7 @@ dependencies = [
  "getrandom 0.4.4",
  "indenter",
  "peg",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tracing",
  "utf8-chars",
  "uuid",
@@ -2866,7 +2866,7 @@ dependencies = [
  "cached_proc_macro_types",
  "hashbrown 0.16.1",
  "parking_lot 0.12.5",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "web-time",
 ]
 
@@ -2994,7 +2994,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -3065,7 +3065,7 @@ version = "0.20.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fe4ece8474b5f766c63426647e7b4b316b67431ade1036a8313cee24a03ae917"
 dependencies = [
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "target-lexicon",
 ]
 
@@ -3318,7 +3318,7 @@ dependencies = [
  "telemetry",
  "telemetry_events",
  "text",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "time",
  "tiny_http",
  "tokio",
@@ -3337,7 +3337,7 @@ version = "0.1.0"
 dependencies = [
  "parking_lot 0.13.0",
  "serde",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -3356,7 +3356,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio-rustls",
  "yawc",
 ]
@@ -3409,7 +3409,7 @@ version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -3565,7 +3565,7 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "smol",
  "telemetry",
  "theme",
@@ -3615,7 +3615,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f7cac61f94c3dde1a995a8819fa609572d309118648f02d166c21ed1bdfd977"
 dependencies = [
  "nix 0.32.0",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -4250,7 +4250,7 @@ dependencies = [
  "serde",
  "serde_derive",
  "sha2 0.10.9",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "target-lexicon",
  "wasmtime-internal-core 48.0.11",
 ]
@@ -4281,7 +4281,7 @@ dependencies = [
  "serde",
  "serde_derive",
  "sha2 0.10.9",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "target-lexicon",
  "wasmtime-internal-core 51.0.2",
 ]
@@ -4375,7 +4375,7 @@ dependencies = [
  "cranelift-codegen 0.135.11",
  "hashbrown 0.17.1",
  "log",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "target-lexicon",
 ]
 
@@ -4388,7 +4388,7 @@ dependencies = [
  "cranelift-codegen 0.138.2",
  "hashbrown 0.17.1",
  "log",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "target-lexicon",
 ]
 
@@ -4478,7 +4478,7 @@ dependencies = [
  "serde_json",
  "system_specs",
  "windows 0.101.0",
- "zstd 0.14.5",
+ "zstd 0.14.6",
 ]
 
 [[package]]
@@ -4498,7 +4498,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smol",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "url",
 ]
 
@@ -4690,7 +4690,7 @@ dependencies = [
  "dtoa-short",
  "itoa",
  "phf 0.14.0",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -4829,7 +4829,7 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "smol",
  "task",
  "telemetry",
@@ -5371,7 +5371,7 @@ dependencies = [
  "core-foundation 0.10.1",
  "jni 0.21.1",
  "libc",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "wasm-bindgen",
  "web-sys",
  "windows-sys 0.59.0",
@@ -5604,7 +5604,7 @@ checksum = "c278cf01d971a2ce2e4a97f2af1c13706e111c2c05636a88f93520b61c75b3cb"
 dependencies = [
  "documented-macros",
  "phf 0.13.1",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -5778,7 +5778,7 @@ dependencies = [
  "telemetry",
  "telemetry_events",
  "text",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "toml 1.2.3+spec-1.1.0",
  "ui",
  "util",
@@ -5789,7 +5789,7 @@ dependencies = [
  "zed_credentials_provider",
  "zeta_prompt",
  "zlog",
- "zstd 0.14.5",
+ "zstd 0.14.6",
 ]
 
 [[package]]
@@ -5871,7 +5871,7 @@ dependencies = [
  "project",
  "serde_json",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "telemetry",
  "text",
  "tree-sitter",
@@ -5998,7 +5998,7 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "snippet",
  "sum_tree",
  "task",
@@ -6497,7 +6497,7 @@ dependencies = [
  "lebe",
  "miniz_oxide 0.8.9",
  "rayon-core",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "zune-inflate",
 ]
 
@@ -6567,7 +6567,7 @@ dependencies = [
  "snippet_provider",
  "task",
  "theme_settings",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
  "tree-sitter",
@@ -7184,7 +7184,7 @@ dependencies = [
  "telemetry",
  "tempfile",
  "text",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "trash",
  "unicode-normalization",
  "util",
@@ -7257,7 +7257,7 @@ dependencies = [
  "futures-core",
  "futures-lite 2.7.0",
  "pin-project",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -7554,12 +7554,12 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "smol",
  "sum_tree",
  "tempfile",
  "text",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "time",
  "url",
  "urlencoding",
@@ -7637,7 +7637,7 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "strum",
  "sysinfo 0.40.5",
  "task",
@@ -7855,7 +7855,7 @@ dependencies = [
  "hashbrown 0.16.1",
  "log",
  "presser",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "windows 0.62.2",
 ]
 
@@ -7921,7 +7921,7 @@ dependencies = [
  "serde",
  "serde_json",
  "slotmap",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "smol",
  "spin 0.12.3",
  "stacksafe",
@@ -7929,7 +7929,7 @@ dependencies = [
  "subsecond",
  "sum_tree",
  "taffy",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tiny-skia-path",
  "ttf-parser",
  "unicode-segmentation",
@@ -7976,8 +7976,8 @@ dependencies = [
  "objc2-security",
  "parking_lot 0.13.0",
  "pathfinder_geometry",
- "smallvec 1.16.1",
- "thiserror 2.0.21",
+ "smallvec 1.16.7",
+ "thiserror 2.0.24",
  "zed-font-kit",
 ]
 
@@ -8044,7 +8044,7 @@ dependencies = [
  "open",
  "parking_lot 0.13.0",
  "raw-window-handle",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "smol",
  "strum",
  "url",
@@ -8096,7 +8096,7 @@ dependencies = [
  "scheduler",
  "semver",
  "serde_json",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "strum",
  "uuid",
 ]
@@ -8175,7 +8175,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "raw-window-handle",
  "scheduler",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "unicode-properties",
  "unicode-script",
  "unicode-segmentation",
@@ -8206,7 +8206,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "profiling",
  "raw-window-handle",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "swash",
  "ttf-parser",
  "unicode-bidi",
@@ -8236,7 +8236,7 @@ dependencies = [
  "rand 0.10.5",
  "raw-window-handle",
  "scheduler",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "uuid",
  "windows 0.101.0",
  "windows-core 0.101.0",
@@ -8280,7 +8280,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "05f05586d4d4df3d47123207826c40b252728b438a1a07bad3c01ee6bea401df"
 dependencies = [
  "arraydeque",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -8316,7 +8316,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "static_assertions",
  "target-spec",
 ]
@@ -8372,7 +8372,7 @@ dependencies = [
  "rust-embed",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -8396,7 +8396,7 @@ dependencies = [
  "bytemuck",
  "core_maths",
  "read-fonts 0.37.0",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -8408,7 +8408,7 @@ dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
  "read-fonts 0.47.0",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "yoke",
 ]
 
@@ -8775,7 +8775,7 @@ dependencies = [
  "log",
  "percent-encoding",
  "proxyvars",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "url",
 ]
 
@@ -8831,7 +8831,7 @@ dependencies = [
  "httpdate",
  "itoa",
  "pin-project-lite",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "tokio",
  "want",
 ]
@@ -8982,7 +8982,7 @@ dependencies = [
  "icu_normalizer_data",
  "icu_properties",
  "icu_provider",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "zerovec",
 ]
 
@@ -9041,7 +9041,7 @@ dependencies = [
  "icu_provider",
  "icu_segmenter_data",
  "potential_utf",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "utf8_iter",
  "zerotrie",
  "zerovec",
@@ -9072,7 +9072,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b0875f23caa03898994f6ddc501886a45c7d3d62d04d2d90788d47be1b1e4de"
 dependencies = [
  "idna_adapter",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "utf8_iter",
 ]
 
@@ -9376,7 +9376,7 @@ dependencies = [
  "rustc-hash 2.1.5",
  "serde_core",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "uuid",
  "windows 0.62.2",
 ]
@@ -9597,7 +9597,7 @@ dependencies = [
  "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "walkdir 2.5.0",
  "windows-link 0.2.1",
 ]
@@ -9666,12 +9666,13 @@ dependencies = [
 
 [[package]]
 name = "js-sys"
-version = "0.3.107"
+version = "0.3.108"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a"
+checksum = "33915f1f0a132c7128a9498205a2a52446ad796544e3e3b95dda059c48b7a849"
 dependencies = [
  "cfg-if",
  "futures-util",
+ "tokio",
  "wasm-bindgen",
 ]
 
@@ -9829,7 +9830,7 @@ dependencies = [
  "futures",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "uuid",
 ]
 
@@ -9867,7 +9868,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smol",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "uuid",
  "zeromq",
 ]
@@ -9968,7 +9969,7 @@ dependencies = [
  "arrayvec",
  "euclid",
  "polycool",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -10019,7 +10020,7 @@ dependencies = [
  "serde_json",
  "settings",
  "shellexpand",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "streaming-iterator",
  "strsim 0.11.1",
  "sum_tree",
@@ -10066,7 +10067,7 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "strum",
  "toml 1.2.3+spec-1.1.0",
  "tree-sitter",
@@ -10120,7 +10121,7 @@ dependencies = [
  "language_model_core",
  "log",
  "parking_lot 0.13.0",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -10141,7 +10142,7 @@ dependencies = [
  "serde",
  "serde_json",
  "strum",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -10244,7 +10245,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -10358,7 +10359,7 @@ dependencies = [
  "serde_json",
  "serde_json_lenient",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "smol",
  "snippet",
  "task",
@@ -10462,9 +10463,9 @@ checksum = "2c4a545a15244c7d945065b5d392b2d2d7f21526fba56ce51467b06ed445e8f7"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libflate"
@@ -10547,9 +10548,9 @@ dependencies = [
 
 [[package]]
 name = "libwebrtc"
-version = "0.5.1"
+version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c96c487c894536a351d3d87f70402143baec30796b5050a730eb468ac044f20"
+checksum = "d5b5ed20500bf16a6b0574153de34bc487f5c50a54a0d8ac84d44c7e8a8f4cea"
 dependencies = [
  "cxx",
  "jni 0.21.1",
@@ -10560,7 +10561,7 @@ dependencies = [
  "rtrb",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-stream",
  "wasm-bindgen",
@@ -10691,7 +10692,7 @@ dependencies = [
  "log",
  "parking_lot 0.12.5",
  "prost",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -10712,7 +10713,7 @@ dependencies = [
  "livekit-protocol",
  "log",
  "rand 0.9.4",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-stream",
 ]
@@ -10771,7 +10772,7 @@ dependencies = [
  "log",
  "parking_lot 0.12.5",
  "semver",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "uuid",
 ]
@@ -10795,7 +10796,7 @@ dependencies = [
  "parking_lot 0.12.5",
  "prost",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-util",
  "url",
@@ -10847,7 +10848,7 @@ dependencies = [
  "serde_urlencoded",
  "settings",
  "simplelog",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "tokio",
  "ui",
  "util",
@@ -11084,7 +11085,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7755f08423275157ad1680aaecc9ccb7e0cc633da3240fea2d1522935cc15c72"
 dependencies = [
  "lyon_path",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -11110,9 +11111,9 @@ dependencies = [
 
 [[package]]
 name = "mac-notification-sys"
-version = "0.6.15"
+version = "0.6.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd604973958ddcc11b561193c0fb96ba146506ef2f231ef2e7c35fd2cbc9beca"
+checksum = "3742d444d053d3eef0787b08bebde4839dd4540195c8313d119dc4eccbc444a5"
 dependencies = [
  "cc",
  "log",
@@ -11184,7 +11185,7 @@ dependencies = [
  "serde_json",
  "settings",
  "settings_content",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -11196,7 +11197,7 @@ dependencies = [
  "indexmap 2.15.0",
  "libm",
  "rustc-hash 2.1.5",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -11223,7 +11224,7 @@ dependencies = [
  "mermaid_render",
  "pulldown-cmark",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "stacksafe",
  "sum_tree",
  "theme",
@@ -11494,7 +11495,7 @@ dependencies = [
  "merman-theme-contract",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -11507,7 +11508,7 @@ dependencies = [
  "merman-model",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -11536,7 +11537,7 @@ dependencies = [
  "merman-model",
  "merman-theme-contract",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "unicode-segmentation",
  "unicode-width 0.2.3",
 ]
@@ -11594,7 +11595,7 @@ dependencies = [
  "ryu-js",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -11609,7 +11610,7 @@ dependencies = [
  "merman-model",
  "rustc-hash 2.1.5",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -11707,7 +11708,7 @@ dependencies = [
  "rustc-hash 2.1.5",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "unicode-segmentation",
  "unicode-width 0.2.3",
 ]
@@ -11733,7 +11734,7 @@ dependencies = [
  "rustc-hash 2.1.5",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -11756,7 +11757,7 @@ dependencies = [
  "serde",
  "serde_json",
  "svgtypes",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -11786,7 +11787,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "svgtypes",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "unicode-segmentation",
  "unicode-width 0.2.3",
 ]
@@ -11891,7 +11892,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_path_to_error",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -12025,7 +12026,7 @@ dependencies = [
  "scroll 0.12.0",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -12051,7 +12052,7 @@ dependencies = [
  "scroll 0.13.0",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -12068,7 +12069,7 @@ dependencies = [
  "parking_lot 0.12.5",
  "polling",
  "scroll 0.12.0",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "uds",
 ]
 
@@ -12160,7 +12161,7 @@ dependencies = [
  "equivalent",
  "parking_lot 0.12.5",
  "portable-atomic",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "tagptr",
  "uuid",
 ]
@@ -12212,7 +12213,7 @@ dependencies = [
  "rope",
  "serde",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "sum_tree",
  "text",
  "theme",
@@ -12258,7 +12259,7 @@ dependencies = [
  "once_cell",
  "rustc-hash 1.1.0",
  "spirv",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "unicode-ident",
 ]
 
@@ -12422,7 +12423,7 @@ dependencies = [
  "shellexpand",
  "smol",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "util",
  "watch",
  "which",
@@ -12492,9 +12493,9 @@ dependencies = [
 
 [[package]]
 name = "notify-rust"
-version = "4.19.0"
+version = "4.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57da5b5d3b7809bf71858da5a2818c3404ca4688c02c8abecdda0fcdec235df3"
+checksum = "218ebf2ec539038fbd9ffbc292e78a186586efcf1e39e51a2df102d0b9b4ef46"
 dependencies = [
  "futures-lite 2.7.0",
  "log",
@@ -12587,7 +12588,7 @@ dependencies = [
  "once_cell",
  "rand 0.9.4",
  "serde",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "zeroize",
 ]
 
@@ -13201,9 +13202,9 @@ dependencies = [
 
 [[package]]
 name = "octocrab"
-version = "0.55.5"
+version = "0.55.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0bf2046ebcf2f19e74d8c22a923ccc444bbcf9fb71d7ad1f6bf3edaad7d52ca5"
+checksum = "06299e7811ad1381cb4efb31417b86e890203a3e99b735ecae62abe52ef3cdba"
 dependencies = [
  "arc-swap",
  "base64 0.22.1",
@@ -13365,7 +13366,7 @@ dependencies = [
  "serde",
  "serde_json",
  "strum",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -13405,7 +13406,7 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -13628,7 +13629,7 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "theme",
  "theme_settings",
  "ui",
@@ -13737,7 +13738,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "redox_syscall 0.5.18",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "windows-link 0.2.1",
 ]
 
@@ -13749,7 +13750,7 @@ checksum = "9cfff060068cc18aa7815010fcaf80c68c7fb9e85fc7f5c0f9bf142c21d19826"
 dependencies = [
  "libc",
  "redox_syscall 0.9.5",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "windows-link 0.2.1",
 ]
 
@@ -14762,7 +14763,7 @@ dependencies = [
  "gpui",
  "project",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "theme",
  "theme_settings",
  "ui",
@@ -14773,9 +14774,9 @@ dependencies = [
 
 [[package]]
 name = "plist"
-version = "1.10.5"
+version = "1.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb7a42747bbcc4374e6922a15040dccacf720e4ce48a77e668f7116b9aa19a0a"
+checksum = "24b7d8d5181a0c291c2d97c98490da4bc3bd8968c4826523d80f6f5b04e60a0e"
 dependencies = [
  "base64 0.23.1",
  "indexmap 2.15.0",
@@ -15124,7 +15125,7 @@ dependencies = [
  "log",
  "process-reader",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -15137,7 +15138,7 @@ dependencies = [
  "postcard",
  "process-reader",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -15242,7 +15243,7 @@ dependencies = [
  "settings",
  "sha2 0.11.3",
  "shellexpand",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "smol",
  "snippet",
  "snippet_provider",
@@ -15343,7 +15344,7 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "svg_preview",
  "telemetry",
  "tempfile",
@@ -15393,7 +15394,7 @@ dependencies = [
  "memchr",
  "parking_lot 0.12.5",
  "protobuf",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -15574,7 +15575,7 @@ dependencies = [
  "prost-reflect",
  "prost-types",
  "protox-parse",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -15586,7 +15587,7 @@ dependencies = [
  "logos",
  "miette",
  "prost-types",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -15599,7 +15600,7 @@ dependencies = [
  "percent-encoding",
  "piper",
  "proptest",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "url",
 ]
@@ -15789,7 +15790,7 @@ dependencies = [
  "rustc-hash 2.1.5",
  "rustls",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "web-time",
@@ -15812,7 +15813,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tinyvec",
  "tracing",
  "web-time",
@@ -16004,7 +16005,7 @@ dependencies = [
  "rand 0.9.4",
  "rand_chacha 0.9.0",
  "simd_helpers",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "v_frame",
  "wasm-bindgen",
 ]
@@ -16083,7 +16084,7 @@ dependencies = [
  "foldhash 0.2.0",
  "font-types 0.12.7",
  "once_cell",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "yoke",
 ]
 
@@ -16156,7 +16157,7 @@ checksum = "a4e608c6638b9c18977b00b475ac1f28d14e84b27d8d42f70e0bf1e3dec127ac"
 dependencies = [
  "getrandom 0.2.16",
  "libredox",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -16214,7 +16215,7 @@ dependencies = [
  "log",
  "rustc-hash 2.1.5",
  "serde",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -16285,7 +16286,7 @@ dependencies = [
  "smol",
  "telemetry",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "util",
  "uuid",
  "which",
@@ -16381,7 +16382,7 @@ dependencies = [
  "terminal",
  "theme",
  "theme_settings",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "toml_edit 0.25.22+spec-1.1.0",
  "unindent",
  "util",
@@ -16673,7 +16674,7 @@ dependencies = [
  "num-rational",
  "rtrb",
  "symphonia",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -16756,7 +16757,7 @@ dependencies = [
  "strum",
  "tracing",
  "zlog",
- "zstd 0.14.5",
+ "zstd 0.14.6",
 ]
 
 [[package]]
@@ -16879,15 +16880,15 @@ dependencies = [
 
 [[package]]
 name = "rustix"
-version = "1.1.6"
+version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
 dependencies = [
  "bitflags 2.13.2",
  "errno 0.3.14",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -17276,7 +17277,7 @@ dependencies = [
  "sqlx",
  "sqlx-core",
  "strum",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "time",
  "tracing",
  "url",
@@ -17292,7 +17293,7 @@ checksum = "ce2edbdc3c8e00e855d7911b6c6c4048f61c28eba40a1d40456f363d7b4969a4"
 dependencies = [
  "arrow",
  "sea-query",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -17336,7 +17337,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.117",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -17737,7 +17738,7 @@ dependencies = [
  "settings_content",
  "settings_json",
  "settings_macros",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "unindent",
  "util",
  "zlog",
@@ -18113,7 +18114,7 @@ checksum = "297f631f50729c8c99b84667867963997ec0b50f32b2a7dbcab828ef0541e8bb"
 dependencies = [
  "num-bigint 0.4.8",
  "num-traits",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "time",
 ]
 
@@ -18162,7 +18163,7 @@ dependencies = [
  "bytemuck",
  "once_cell",
  "read-fonts 0.47.0",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "yoke",
 ]
 
@@ -18184,9 +18185,9 @@ dependencies = [
 
 [[package]]
 name = "smallvec"
-version = "1.16.1"
+version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba467056f1b547ed52077911161fc86985becbc60e8e1857c8a144dab0def891"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 dependencies = [
  "serde",
 ]
@@ -18270,7 +18271,7 @@ name = "snippet"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -18327,7 +18328,7 @@ version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3e17e880bafaeb362a7b751ec46bdc5b61445a188f80e0606e68167cd540fa3"
 dependencies = [
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -18387,7 +18388,7 @@ dependencies = [
  "path",
  "pollster 1.0.3",
  "sqlformat",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "thread_local",
  "uuid",
 ]
@@ -18452,8 +18453,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "smallvec 1.16.1",
- "thiserror 2.0.21",
+ "smallvec 1.16.7",
+ "thiserror 2.0.24",
  "time",
  "tokio",
  "tokio-stream",
@@ -18524,7 +18525,7 @@ dependencies = [
  "sha1 0.11.0",
  "sha2 0.11.3",
  "sqlx-core",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "time",
  "tracing",
  "uuid",
@@ -18558,10 +18559,10 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "sqlx-core",
  "stringprep",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "time",
  "tracing",
  "uuid",
@@ -18586,7 +18587,7 @@ dependencies = [
  "percent-encoding",
  "serde",
  "sqlx-core",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "time",
  "tracing",
  "url",
@@ -18783,7 +18784,7 @@ dependencies = [
  "memmap2",
  "serde",
  "subsecond-types",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -19209,7 +19210,7 @@ dependencies = [
  "rustc-hash 2.1.5",
  "serde",
  "slotmap",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -19298,7 +19299,7 @@ version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f37a6c354fd28fc9e322ed9bd47e3959576dad28c9d58ea1cf888cce1c7ccb36"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "windows 0.62.2",
  "windows-version",
 ]
@@ -19378,7 +19379,7 @@ dependencies = [
  "task",
  "theme",
  "theme_settings",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "url",
  "urlencoding",
  "util",
@@ -19453,7 +19454,7 @@ dependencies = [
  "rand 0.10.5",
  "regex",
  "rope",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "sum_tree",
  "util",
  "zlog",
@@ -19475,7 +19476,7 @@ dependencies = [
  "serde_json_lenient",
  "strum",
  "syntax_theme",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "uuid",
 ]
 
@@ -19565,11 +19566,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6"
 dependencies = [
- "thiserror-impl 2.0.21",
+ "thiserror-impl 2.0.24",
 ]
 
 [[package]]
@@ -19585,9 +19586,9 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -19774,7 +19775,7 @@ dependencies = [
  "semver",
  "serde",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "telemetry",
  "theme",
  "theme_settings",
@@ -20176,7 +20177,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sharded-slab",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "thread_local",
  "tracing",
  "tracing-core",
@@ -20503,7 +20504,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "sha1 0.10.6",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "url",
 ]
 
@@ -20522,7 +20523,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "sha1 0.11.0",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -20586,7 +20587,7 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "strum",
  "theme",
  "theme_settings",
@@ -20864,15 +20865,25 @@ dependencies = [
 
 [[package]]
 name = "uuid"
-version = "1.29.3"
+version = "1.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
+checksum = "22fba122fa19a06b197404c06a270ca3f71336b6be37e3caacbb1f8060bd844b"
 dependencies = [
  "getrandom 0.4.4",
  "js-sys",
  "serde_core",
  "sha1_smol",
+ "uuid-rng-internal",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "uuid-rng-internal"
+version = "1.30.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d90d96a7f8195eef73b28dbfe2934da0b4c8b605407bf8c6abd58d7e00ed68cb"
+dependencies = [
+ "getrandom 0.4.4",
 ]
 
 [[package]]
@@ -21123,9 +21134,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen"
-version = "0.2.130"
+version = "0.2.131"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c"
+checksum = "18e5f814917065b8ddd19846d13f505774b4a5467eecb0bbe8d4b09212855868"
 dependencies = [
  "cfg-if",
  "rustversion",
@@ -21135,20 +21146,19 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-futures"
-version = "0.4.80"
+version = "0.4.81"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e14e0327cb5368ad60ccb22d04a9827a693c95a926d8d125e9fa39e0baec501"
+checksum = "251b574f4957d9436b8af2536b4a26570593b4d752187881b07d9e231d5e608c"
 dependencies = [
  "js-sys",
- "tokio",
  "wasm-bindgen",
 ]
 
 [[package]]
 name = "wasm-bindgen-macro"
-version = "0.2.130"
+version = "0.2.131"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6e931a02a39abdbf66966fc35902b5ed58344750a70885bed4ebb3d8eaf28ed9"
+checksum = "d872aa2e0562d356030319721e531a8ed7d9a5993665fdbec34164f39b91b1a8"
 dependencies = [
  "quote",
  "wasm-bindgen-macro-support",
@@ -21156,9 +21166,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-macro-support"
-version = "0.2.130"
+version = "0.2.131"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ca4b54280e455bd831e33a6b8e734baf432fe63fbc35c42ac14ce67a043a53a"
+checksum = "7ee02243e690d838d8614750216a99a50c90d06273916bfe0fc863c708b95fe1"
 dependencies = [
  "bumpalo",
  "proc-macro2",
@@ -21169,9 +21179,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-shared"
-version = "0.2.130"
+version = "0.2.131"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
+checksum = "dade1fafdb9d96e4fe7a4797eab844745770c213fed7782d44f9315167bc87b4"
 dependencies = [
  "unicode-ident",
 ]
@@ -21379,7 +21389,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_derive",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "target-lexicon",
  "wasmparser 0.254.2",
  "wasmtime-environ 48.0.11",
@@ -21420,7 +21430,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_derive",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "target-lexicon",
  "wasmparser 0.263.0",
  "wasmtime-environ 51.0.2",
@@ -21470,7 +21480,7 @@ dependencies = [
  "serde",
  "serde_derive",
  "sha2 0.10.9",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "target-lexicon",
  "wasm-encoder 0.254.2",
  "wasmparser 0.254.2",
@@ -21500,7 +21510,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_derive",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "target-lexicon",
  "wasm-encoder 0.263.0",
  "wasmparser 0.263.0",
@@ -21585,9 +21595,9 @@ dependencies = [
  "log",
  "object 0.39.1",
  "pulley-interpreter 48.0.11",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "target-lexicon",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "wasmparser 0.254.2",
  "wasmtime-environ 48.0.11",
  "wasmtime-internal-core 48.0.11",
@@ -21611,9 +21621,9 @@ dependencies = [
  "log",
  "object 0.40.0",
  "pulley-interpreter 51.0.2",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "target-lexicon",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "wasmparser 0.263.0",
  "wasmtime-environ 51.0.2",
  "wasmtime-internal-core 51.0.2",
@@ -21765,7 +21775,7 @@ dependencies = [
  "rand 0.10.5",
  "rustix",
  "rustix-linux-procfs",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "url",
@@ -21832,7 +21842,7 @@ dependencies = [
  "nom 7.1.3",
  "pori",
  "regex",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -21846,7 +21856,7 @@ dependencies = [
  "log",
  "rustix",
  "scoped-tls",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "wayland-sys",
 ]
 
@@ -21936,9 +21946,9 @@ dependencies = [
 
 [[package]]
 name = "web-sys"
-version = "0.3.107"
+version = "0.3.108"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7d179596ff5ec0f6de4db64d54011bde6289cc49603d3a6e4ce3f329207ab88"
+checksum = "9c9d4be7b2cd23cc3846041f92aad9858065ac34a8c384770c82e5f6a5a2f937"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
@@ -22026,9 +22036,9 @@ dependencies = [
 
 [[package]]
 name = "webrtc-sys"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4e73ad7421bc6a3da3173936701d51a14aebad1b2ebd54d52e226a5b67744400"
+checksum = "1b84005da1a0089470a5f3ff18b99ac1166f8feee5bd5d6e802059697befba09"
 dependencies = [
  "cc",
  "cxx",
@@ -22079,7 +22089,7 @@ dependencies = [
  "naga",
  "profiling",
  "raw-window-handle",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "static_assertions",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -22113,8 +22123,8 @@ dependencies = [
  "raw-window-handle",
  "rustc-hash 1.1.0",
  "scopeguard",
- "smallvec 1.16.1",
- "thiserror 2.0.21",
+ "smallvec 1.16.7",
+ "thiserror 2.0.24",
  "wgpu-core-deps-apple",
  "wgpu-core-deps-emscripten",
  "wgpu-core-deps-linux-android-bsd",
@@ -22211,9 +22221,9 @@ dependencies = [
  "raw-window-metal",
  "renderdoc-sys",
  "scopeguard",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "static_assertions",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "wasm-bindgen",
  "wayland-sys",
  "web-sys",
@@ -22415,7 +22425,7 @@ dependencies = [
  "ctrlc",
  "parking_lot 0.12.5",
  "rayon",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "windows 0.61.3",
  "windows-future 0.2.1",
 ]
@@ -23432,7 +23442,7 @@ dependencies = [
  "serde_json",
  "session",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "sqlez",
  "strum",
  "task",
@@ -23477,7 +23487,7 @@ dependencies = [
  "rpc",
  "serde_json",
  "settings",
- "smallvec 1.16.1",
+ "smallvec 1.16.7",
  "sum_tree",
  "text",
  "tracing",
@@ -23703,7 +23713,7 @@ dependencies = [
  "serde_yaml",
  "strum",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
  "toml_edit 0.25.22+spec-1.1.0",
@@ -23772,7 +23782,7 @@ dependencies = [
  "pin-project",
  "rand 0.8.6",
  "sha1 0.10.6",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-rustls",
  "tokio-util",
@@ -24427,7 +24437,7 @@ dependencies = [
  "regex",
  "scc",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "uuid",
 ]
 
@@ -24578,11 +24588,11 @@ dependencies = [
 
 [[package]]
 name = "zstd"
-version = "0.14.5"
+version = "0.14.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "465cb081cac3a28a84ef547702dba1fe0f4a9f22e4e57a0b675ceee028c2af80"
+checksum = "d25f36787002b70aac879a442581115c6e081666bcb8c3ed9e84ce39d7808e7f"
 dependencies = [
- "zstd-safe 8.4.0",
+ "zstd-safe 8.5.0",
 ]
 
 [[package]]
@@ -24596,18 +24606,18 @@ dependencies = [
 
 [[package]]
 name = "zstd-safe"
-version = "8.4.0"
+version = "8.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b09bddd92c53b91833f4df03e0ea07e02d8367cfcd15a3b9acda94fc273f793"
+checksum = "0f95732a2aa71ff534f91aeeab9563307c63f6cf74e84c6dac899e6bcdec8fcc"
 dependencies = [
  "zstd-sys",
 ]
 
 [[package]]
 name = "zstd-sys"
-version = "2.2.0+zstd.1.6.0"
+version = "2.2.1+zstd.1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
+checksum = "f2942abde77c8e89708627091e1001f664c8f50e4979ca99d0d30a4ee5f40127"
 dependencies = [
  "cc",
  "pkg-config",

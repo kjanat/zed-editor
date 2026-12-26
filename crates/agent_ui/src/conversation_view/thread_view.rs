@@ -1862,6 +1862,9 @@ impl ThreadView {
                     self.turn_fields.turn_started_at = started_at;
                     self.turn_fields.reported_activity_generation = Some(activity_generation);
                 }
+                if let Some(output_tokens) = output_tokens {
+                    self.turn_fields.turn_tokens = Some(output_tokens);
+                }
             }
             ForegroundActivity::Idle => {
                 if self.turn_fields.turn_started_at.is_some() {

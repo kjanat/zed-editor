@@ -27,7 +27,7 @@ fn counting_waker() -> (Waker, Arc<WakeCounter>) {
 }
 
 fn poll_changed<T>(receiver: &mut Receiver<T>, waker: &Waker) -> Poll<Result<(), NoSenderError>> {
-    let mut changed = Box::pin(receiver.changed());
+    let mut changed = std::pin::pin!(receiver.changed());
     changed.as_mut().poll(&mut Context::from_waker(waker))
 }
 
@@ -138,7 +138,7 @@ fn final_publication_precedes_channel_closure() {
 fn sender_drop_wakes_a_pending_change() {
     let (sender, mut receiver) = channel(0);
     let (waker, counter) = counting_waker();
-    let mut changed = Box::pin(receiver.changed());
+    let mut changed = std::pin::pin!(receiver.changed());
     assert_eq!(
         changed.as_mut().poll(&mut Context::from_waker(&waker)),
         Poll::Pending
@@ -173,7 +173,7 @@ fn dropping_changed_unregisters_its_waker_and_repoll_replaces_it() {
     let (second_waker, second_counter) = counting_waker();
 
     {
-        let mut changed = Box::pin(receiver.changed());
+        let mut changed = std::pin::pin!(receiver.changed());
         assert_eq!(
             changed
                 .as_mut()
@@ -197,7 +197,7 @@ fn dropping_changed_unregisters_its_waker_and_repoll_replaces_it() {
     );
     let (cancelled_waker, cancelled_counter) = counting_waker();
     {
-        let mut changed = Box::pin(receiver.changed());
+        let mut changed = std::pin::pin!(receiver.changed());
         assert_eq!(
             changed
                 .as_mut()
@@ -217,9 +217,9 @@ fn publication_wakes_all_registered_receivers() {
     let (first_waker, first_counter) = counting_waker();
     let (second_waker, second_counter) = counting_waker();
     let (third_waker, third_counter) = counting_waker();
-    let mut first_changed = Box::pin(first_receiver.changed());
-    let mut second_changed = Box::pin(second_receiver.changed());
-    let mut third_changed = Box::pin(third_receiver.changed());
+    let mut first_changed = std::pin::pin!(first_receiver.changed());
+    let mut second_changed = std::pin::pin!(second_receiver.changed());
+    let mut third_changed = std::pin::pin!(third_receiver.changed());
 
     assert_eq!(
         first_changed
