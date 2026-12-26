@@ -61,7 +61,24 @@ struct Definition {
     config: Entry,
     wasm: Option<Entry>,
     queries: Vec<(QueryFile, Entry)>,
-    linked_queries: BTreeMap<RelativePath, String>,
+    contents: BTreeMap<RelativePath, u64>,
+    linked_files: BTreeSet<RelativePath>,
+}
+
+fn fingerprint(bytes: &[u8]) -> u64 {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut hasher = DefaultHasher::new();
+    hasher.write(bytes);
+    hasher.finish()
+}
+
+impl Definition {
+    fn record(&mut self, entry: &Entry, bytes: &[u8]) {
+        self.contents.insert(entry.path.clone(), fingerprint(bytes));
+        if entry.kind() == EntryKind::Symlink {
+            self.linked_files.insert(entry.path.clone());
+        }
+    }
 }
 
 impl UserLanguages {
@@ -139,7 +156,7 @@ impl UserLanguages {
                     // Permissions and symlink targets can change without a tree delta.
                     let mut paths = self.failed.clone();
                     for (path, definition) in &self.definitions {
-                        if !definition.linked_queries.is_empty() {
+                        if !definition.linked_files.is_empty() {
                             paths.insert(path.clone());
                         }
                     }
@@ -250,14 +267,17 @@ impl UserLanguages {
                 .collect::<Vec<_>>()
         };
         if let Some(old) = old
+            && !self.failed.contains(&folder.path)
             && old.config == *config_entry
             && old.grammar.as_ref().is_none_or(|name| {
                 old.wasm.as_ref() == child(&format!("{name}.wasm")) && old.queries == queries()
             })
         {
             let mut changed = false;
-            for (path, previous) in &old.linked_queries {
-                if std::fs::read_to_string(path.under(&self.directory))? != *previous {
+            for path in &old.linked_files {
+                if old.contents.get(path)
+                    != Some(&fingerprint(&std::fs::read(path.under(&self.directory))?))
+                {
                     changed = true;
                     break;
                 }
@@ -267,7 +287,8 @@ impl UserLanguages {
             }
         }
 
-        let mut config = LanguageConfig::load(config_entry.path.under(&self.directory))?;
+        let source = std::fs::read_to_string(config_entry.path.under(&self.directory))?;
+        let mut config = LanguageConfig::from_toml(&source)?;
         anyhow::ensure!(
             !config.name.as_ref().trim().is_empty(),
             "missing language name"
@@ -282,8 +303,10 @@ impl UserLanguages {
             config: config_entry.clone(),
             wasm: None,
             queries: Vec::new(),
-            linked_queries: BTreeMap::new(),
+            contents: BTreeMap::new(),
+            linked_files: BTreeSet::new(),
         };
+        definition.record(config_entry, source.as_bytes());
         let mut local = None;
         let mut files = Vec::new();
         let parser = if let Some(name) = &config.grammar {
@@ -294,15 +317,11 @@ impl UserLanguages {
                         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')),
                 "expected a grammar name, got {name:?}"
             );
-            definition.queries = queries();
-            for (query, entry) in &definition.queries {
+            for (query, entry) in queries() {
                 let contents = std::fs::read_to_string(entry.path.under(&self.directory))?;
-                if entry.kind() == EntryKind::Symlink {
-                    definition
-                        .linked_queries
-                        .insert(entry.path.clone(), contents.clone());
-                }
-                files.push(QueryFileContents::new(*query, contents.into()));
+                definition.record(&entry, contents.as_bytes());
+                definition.queries.push((query, entry));
+                files.push(QueryFileContents::new(query, contents.into()));
             }
             if let Some(wasm) = child(&format!("{name}.wasm")) {
                 let key = GrammarKey {
@@ -310,17 +329,22 @@ impl UserLanguages {
                     origin: origin.clone(),
                 };
                 let path = wasm.path.under(&self.directory);
-                let cached = if old.and_then(|old| old.wasm.as_ref()) == Some(wasm)
-                    && let Some(AvailableGrammar::Loaded(_, parser)) =
-                        registry.state.read().grammars.get(&key)
-                {
-                    Some(parser.clone())
+                let cached = old
+                    .filter(|old| {
+                        old.wasm.as_ref() == Some(wasm) && wasm.kind() != EntryKind::Symlink
+                    })
+                    .and_then(|old| old.contents.get(&wasm.path))
+                    .and_then(|hash| match registry.state.read().grammars.get(&key) {
+                        Some(AvailableGrammar::Loaded(_, parser)) => Some((*hash, parser.clone())),
+                        _ => None,
+                    });
+                let parser = if let Some((hash, parser)) = cached {
+                    definition.contents.insert(wasm.path.clone(), hash);
+                    parser
                 } else {
-                    None
-                };
-                let parser = match cached {
-                    Some(parser) => parser,
-                    None => load_wasm_grammar(&path)?,
+                    let bytes = std::fs::read(&path)?;
+                    definition.record(wasm, &bytes);
+                    load_wasm_grammar_bytes(&path, &bytes)?
                 };
                 local = Some((key, AvailableGrammar::Loaded(path, parser.clone())));
                 definition.wasm = Some(wasm.clone());
@@ -339,6 +363,15 @@ impl UserLanguages {
         } else {
             None
         };
+
+        // A directory rescan can refresh entry identities even when no
+        // language input changed. Preserve the active language in that case.
+        if old.is_some_and(|old| old.contents == definition.contents)
+            && !self.failed.contains(&folder.path)
+        {
+            self.definitions.insert(folder.path.clone(), definition);
+            return Ok(());
+        }
 
         // Validate before replacing the working language. Freeze the same query
         // sources for registry reloads while a subsequent edit is invalid.

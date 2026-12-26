@@ -1207,14 +1207,17 @@ impl LanguageRegistry {
 }
 
 fn load_wasm_grammar(path: &Path) -> Result<tree_sitter::Language> {
-    let bytes = std::fs::read(path)?;
+    load_wasm_grammar_bytes(path, &std::fs::read(path)?)
+}
+
+fn load_wasm_grammar_bytes(path: &Path, bytes: &[u8]) -> Result<tree_sitter::Language> {
     let name = path
         .file_stem()
         .and_then(OsStr::to_str)
         .context("invalid grammar filename")?;
     with_parser(|parser| {
         let mut store = parser.take_wasm_store().context("missing WASM store")?;
-        let grammar = store.load_language(name, &bytes);
+        let grammar = store.load_language(name, bytes);
         parser.set_wasm_store(store)?;
         Ok(grammar?)
     })
@@ -1459,6 +1462,64 @@ mod tests {
             .language_for_name("Retry")
             .await
             .expect("load repaired definition on retry");
+    }
+
+    #[cfg(unix)]
+    #[gpui::test]
+    async fn user_language_reconciles_linked_config_and_parser(cx: &mut TestAppContext) {
+        let tree = TempTree::new(serde_json::json!({"records": {}}));
+        let folder = tree.path().join("records");
+        let config = tree.path().join("definition.toml");
+        let wasm = tree.path().join("parser.wasm");
+        let parser = include_bytes!("../test_data/json.wasm");
+        std::fs::write(&config, "name = 'Records'\ngrammar = 'json'").expect("write config");
+        std::fs::write(&wasm, parser).expect("write parser");
+        let fs = fs::FakeFs::new(cx.executor());
+        fs.insert_tree_from_real_fs(tree.path(), tree.path()).await;
+        std::os::unix::fs::symlink(&config, folder.join("config.toml")).expect("link config");
+        std::os::unix::fs::symlink(&wasm, folder.join("json.wasm")).expect("link parser");
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        registry.watch_user_languages(fs, tree.path().to_owned(), true);
+        cx.run_until_parked();
+        let reconcile = || {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_secs(35));
+            cx.run_until_parked();
+        };
+        registry
+            .language_for_name("Records")
+            .await
+            .expect("initial definition");
+        std::fs::write(&config, "name = 'Entries'\ngrammar = 'json'").expect("edit config");
+        reconcile();
+        let original = registry
+            .language_for_name("Entries")
+            .await
+            .expect("renamed definition")
+            .id();
+        std::fs::write(&wasm, "broken").expect("break parser");
+        reconcile();
+        assert_eq!(
+            registry
+                .language_for_name("Entries")
+                .await
+                .expect("last valid parser")
+                .id(),
+            original
+        );
+        let mut replacement = parser.to_vec();
+        // An empty custom section changes the module without changing its grammar.
+        replacement.extend_from_slice(&[0, 2, 1, b'x']);
+        std::fs::write(&wasm, replacement).expect("replace parser");
+        reconcile();
+        assert_ne!(
+            registry
+                .language_for_name("Entries")
+                .await
+                .expect("new parser")
+                .id(),
+            original
+        );
     }
 
     #[cfg(unix)]

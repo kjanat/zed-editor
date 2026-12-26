@@ -32,6 +32,8 @@ use super::ManifestTree;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ServersForWorktree {
+    // An empty server selection is still a manifest boundary for this language.
+    pub(crate) manifests: BTreeMap<LanguageName, BTreeSet<Arc<RelPath>>>,
     pub(crate) roots: BTreeMap<
         Arc<RelPath>,
         BTreeMap<LanguageServerName, (Arc<InnerTreeNode>, BTreeSet<LanguageName>)>,
@@ -147,11 +149,9 @@ impl LanguageServerTree {
     pub(crate) fn has_superseded_adapter(&self) -> bool {
         self.instances.values().any(|servers| {
             servers.roots.values().any(|nodes| {
-                nodes.iter().any(|(name, (node, languages))| {
+                nodes.iter().any(|(name, (node, _))| {
                     node.disposition.adapter.adapter.is_project_defined()
-                        && languages
-                            .iter()
-                            .any(|language| self.languages.lsp_adapter(language, name).is_some())
+                        && self.languages.adapter_for_name(name).is_some()
                 })
             })
         })
@@ -192,6 +192,13 @@ impl LanguageServerTree {
         adapters: IndexMap<LanguageServerName, (LspSettings, Arc<CachedLspAdapter>)>,
         cx: &'a App,
     ) -> impl Iterator<Item = LanguageServerTreeNode> + 'a {
+        self.instances
+            .entry(root_path.worktree_id)
+            .or_default()
+            .manifests
+            .entry(language_name.clone())
+            .or_default()
+            .insert(root_path.path.clone());
         adapters.into_iter().map(move |(_, (settings, adapter))| {
             let root_path = root_path.clone();
             let inner_node = self
@@ -314,6 +321,12 @@ impl LanguageServerTree {
                     });
                 let adapter = if let Some(adapter) = registered {
                     registered_adapters.insert(adapter.name(), adapter.clone());
+                    adapter
+                } else if crate::lsp_store::has_configured_binary(&adapter_settings)
+                    && let Some(adapter) = self.languages.adapter_for_name(&desired_adapter)
+                {
+                    // The same server can already be registered for another language.
+                    // This explicit selection must not make it a global default here.
                     adapter
                 } else {
                     // A command from one project must never become a default in another.

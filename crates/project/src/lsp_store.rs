@@ -1552,10 +1552,29 @@ impl LocalLspStore {
                                     id: adapter.language_id(name),
                                     project_defined: adapter.adapter.is_project_defined(),
                                     roots: BTreeSet::new(),
+                                    exclusions: BTreeSet::new(),
                                 });
                         binding
                             .roots
                             .insert((worktree.to_proto(), root.to_rel_path_buf()));
+                    }
+                }
+            }
+        }
+        for (language, binding) in &mut bindings {
+            for (worktree, servers) in &tree.instances {
+                let Some(manifests) = servers.manifests.get(language) else {
+                    continue;
+                };
+                for path in manifests {
+                    let boundary = (worktree.to_proto(), path.to_rel_path_buf());
+                    if !binding.roots.contains(&boundary)
+                        && binding
+                            .roots
+                            .iter()
+                            .any(|(id, root)| *id == boundary.0 && path.starts_with(root))
+                    {
+                        binding.exclusions.insert(boundary);
                     }
                 }
             }
@@ -3537,29 +3556,57 @@ impl LocalLspStore {
         else {
             return;
         };
-        let servers_and_adapters = self
-            .start_language_servers_for_path(
-                &worktree,
-                ProjectPath { worktree_id, path },
-                &language,
-                |server_node| {
-                    if only_register_servers.is_empty() {
-                        return true;
-                    }
-                    if let Some(server_id) = server_node.server_id()
-                        && !only_register_servers.contains(&LanguageServerSelector::Id(server_id))
-                    {
-                        return false;
-                    }
-                    if let Some(name) = server_node.name()
-                        && !only_register_servers.contains(&LanguageServerSelector::Name(name))
-                    {
-                        return false;
-                    }
-                    true
-                },
-                cx,
-            )
+        let manifest_count = |tree: &LanguageServerTree| {
+            tree.instances
+                .get(&worktree_id)
+                .and_then(|servers| servers.manifests.get(&language.name()))
+                .map_or(0, BTreeSet::len)
+        };
+        let before = manifest_count(&self.lsp_tree);
+        let selected = self.start_language_servers_for_path(
+            &worktree,
+            ProjectPath { worktree_id, path },
+            &language,
+            |server_node| {
+                if only_register_servers.is_empty() {
+                    return true;
+                }
+                if let Some(server_id) = server_node.server_id()
+                    && !only_register_servers.contains(&LanguageServerSelector::Id(server_id))
+                {
+                    return false;
+                }
+                if let Some(name) = server_node.name()
+                    && !only_register_servers.contains(&LanguageServerSelector::Name(name))
+                {
+                    return false;
+                }
+                true
+            },
+            cx,
+        );
+        if manifest_count(&self.lsp_tree) != before {
+            // A nested project can deselect a running ancestor, even when no
+            // server starts and there is no didOpen to announce the change.
+            let affected = self
+                .language_servers
+                .iter()
+                .filter_map(|(id, state)| {
+                    let LanguageServerState::Running {
+                        language_bindings, ..
+                    } = state
+                    else {
+                        return None;
+                    };
+                    (language_bindings.contains_key(&language.name()) && !selected.contains(id))
+                        .then_some(*id)
+                })
+                .collect::<Vec<_>>();
+            for id in affected {
+                self.refresh_language_bindings(id, cx);
+            }
+        }
+        let servers_and_adapters = selected
             .into_iter()
             .filter_map(|server_id| match self.language_servers.get(&server_id)? {
                 LanguageServerState::Running {
@@ -5268,14 +5315,24 @@ pub struct SyncedLanguage {
     id: String,
     project_defined: bool,
     roots: BTreeSet<(u64, RelPathBuf)>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    exclusions: BTreeSet<(u64, RelPathBuf)>,
 }
 
 impl SyncedLanguage {
     fn serves(&self, file: &File, cx: &App) -> bool {
-        let worktree_id = file.worktree_id(cx).to_proto();
-        self.roots
-            .iter()
-            .any(|(id, root)| *id == worktree_id && file.path().starts_with(root))
+        self.serves_path(file.worktree_id(cx).to_proto(), file.path())
+    }
+
+    fn serves_path(&self, worktree: u64, path: &RelPath) -> bool {
+        let deepest = |roots: &BTreeSet<(u64, RelPathBuf)>| {
+            roots
+                .iter()
+                .filter(|(id, root)| *id == worktree && path.starts_with(root))
+                .map(|(_, root)| root.len())
+                .max()
+        };
+        deepest(&self.roots) > deepest(&self.exclusions)
     }
 }
 
@@ -19462,7 +19519,7 @@ struct ConfiguredLspAdapter {
     root: Arc<RelPath>,
 }
 
-fn has_configured_binary(settings: &LspSettings) -> bool {
+pub(crate) fn has_configured_binary(settings: &LspSettings) -> bool {
     settings
         .binary
         .as_ref()
@@ -20567,8 +20624,8 @@ mod tests {
         languages.add(language::json_lang());
         let name = LanguageServerName::new_static("shared");
         if registered {
-            languages.register_fake_available_lsp_adapter(
-                name.clone(),
+            languages.register_fake_lsp_adapter(
+                "Rust",
                 language::FakeLspAdapter {
                     name: "shared",
                     ..Default::default()
@@ -20613,6 +20670,30 @@ mod tests {
             .try_recv()
             .expect("metadata for new language")
             .expect("capabilities");
+        // A manifest with no adapters still has to invalidate the ancestor's
+        // live binding and be present in later join snapshots.
+        host.update(cx, |store, cx| {
+            let local = store.as_local_mut().expect("local host");
+            let worktree = File::from_dyn(json.read(cx).file())
+                .expect("JSON file")
+                .worktree_id(cx);
+            let servers = local
+                .lsp_tree
+                .instances
+                .get_mut(&worktree)
+                .expect("worktree servers");
+            servers
+                .manifests
+                .entry("JSON".into())
+                .or_default()
+                .insert(RelPath::new_test("a").into_arc());
+            local.refresh_language_bindings(id, cx);
+        });
+        cx.run_until_parked();
+        let boundary_update = rx
+            .try_recv()
+            .expect("manifest boundary update")
+            .expect("capabilities");
         let snapshot = host.read_with(cx, |store, _| {
             store
                 .serialize_synced_server_capabilities(
@@ -20632,7 +20713,9 @@ mod tests {
             )
         });
         guest.update(cx, |guest, cx| {
-            for capabilities in [live, snapshot] {
+            for (capabilities, excluded) in
+                [(live, false), (boundary_update, true), (snapshot, true)]
+            {
                 guest.set_language_server_statuses_from_proto(
                     project.downgrade(),
                     vec![proto::LanguageServer {
@@ -20670,6 +20753,16 @@ mod tests {
                     .expect("JSON");
                 assert_eq!(binding.project_defined, !registered);
                 let worktree = binding.roots.first().expect("JSON root").0;
+                assert_eq!(
+                    binding.serves_path(worktree, &RelPath::new_test("a/nested/data.json")),
+                    !excluded
+                );
+                binding
+                    .roots
+                    .insert((worktree, RelPath::new_test("a/active").to_rel_path_buf()));
+                assert!(binding.serves_path(worktree, &RelPath::new_test("abc/data.json")));
+                assert!(binding.serves_path(worktree, &RelPath::new_test("a/active/data.json")));
+
                 binding.roots =
                     BTreeSet::from([(worktree, RelPath::new_test("sibling").to_rel_path_buf())]);
                 assert!(!guest.server_ids_for_buffer(json.read(cx), cx).contains(&id));
@@ -20716,6 +20809,7 @@ mod tests {
                     id: "rust".into(),
                     project_defined: false,
                     roots: BTreeSet::from([(1, RelPathBuf::new())]),
+                    exclusions: BTreeSet::new(),
                 },
             )]),
             server_capabilities: server_capabilities.clone(),
