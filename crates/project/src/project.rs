@@ -7107,7 +7107,7 @@ impl Project {
     pub fn any_language_server_supports_inlay_hints(&self, buffer: &Buffer, cx: &mut App) -> bool {
         let store = self.lsp_store.read(cx);
         store
-            .server_ids_for_buffer(buffer)
+            .server_ids_for_buffer(buffer, cx)
             .iter()
             .filter_map(|id| store.lsp_server_capabilities.get(id))
             .any(InlayHints::check_capabilities)
@@ -7120,7 +7120,7 @@ impl Project {
     ) -> bool {
         let store = self.lsp_store.read(cx);
         store
-            .server_ids_for_buffer(buffer)
+            .server_ids_for_buffer(buffer, cx)
             .iter()
             .filter_map(|id| store.lsp_server_capabilities.get(id))
             .any(|capabilities| capabilities.semantic_tokens_provider.is_some())
@@ -7133,7 +7133,7 @@ impl Project {
         cx: &App,
     ) -> Option<LanguageServerId> {
         let store = self.lsp_store.read(cx);
-        let ids = store.server_ids_for_buffer(buffer);
+        let ids = store.server_ids_for_buffer(buffer, cx);
         store
             .language_server_statuses()
             .find_map(|(id, status)| (&status.name == name && ids.contains(&id)).then_some(id))

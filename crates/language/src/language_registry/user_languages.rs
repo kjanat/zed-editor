@@ -6,9 +6,12 @@ use futures::StreamExt as _;
 use std::{sync::Weak, time::Duration};
 use tree::{TreeRuntime, WatchedFileSystem};
 use tree_fucker::{
-    Config, Entry, LoadDepth, MetadataFields, PathChange, RelativePath, Snapshot, Tree, UpdateEvent,
+    Config, Entry, EntryKind, LoadDepth, MetadataFields, PathChange, RelativePath, Snapshot, Tree,
+    UpdateEvent,
 };
 use util::ResultExt as _;
+
+const RECONCILE_INTERVAL: Duration = Duration::from_secs(30);
 
 impl LanguageRegistry {
     /// Watch the per-user languages directory for the lifetime of this registry.
@@ -31,6 +34,7 @@ impl LanguageRegistry {
             directory,
             load_grammars,
             definitions: BTreeMap::new(),
+            failed: BTreeSet::new(),
         };
         let runtime = TreeRuntime(self.executor.clone());
         self.executor
@@ -48,6 +52,7 @@ struct UserLanguages {
     directory: PathBuf,
     load_grammars: bool,
     definitions: BTreeMap<RelativePath, Definition>,
+    failed: BTreeSet<RelativePath>,
 }
 
 struct Definition {
@@ -56,6 +61,7 @@ struct Definition {
     config: Entry,
     wasm: Option<Entry>,
     queries: Vec<(QueryFile, Entry)>,
+    linked_queries: BTreeMap<RelativePath, String>,
 }
 
 impl UserLanguages {
@@ -75,9 +81,10 @@ impl UserLanguages {
                 size: true,
                 ..MetadataFields::NONE
             },
-            fixed_interval: Some(Duration::from_secs(30)),
+            fixed_interval: Some(RECONCILE_INTERVAL),
             ..Default::default()
         };
+        let executor = runtime.0.clone();
         let runtime = Arc::new(runtime);
         // Each GPUI test has a separate simulated clock and scheduler. Sharing
         // reservations would wake tasks on the wrong test's thread.
@@ -110,6 +117,7 @@ impl UserLanguages {
         self.apply(&snapshot, None);
         drop(snapshot);
         let mut hints = hints.fuse();
+        let mut retry = executor.timer(RECONCILE_INTERVAL).fuse();
         loop {
             futures::select_biased! {
                 _ = stopped => break,
@@ -127,6 +135,19 @@ impl UserLanguages {
                     }
                     _ => {}
                 },
+                _ = retry => {
+                    // Permissions and symlink targets can change without a tree delta.
+                    let mut paths = self.failed.clone();
+                    for (path, definition) in &self.definitions {
+                        if !definition.linked_queries.is_empty() {
+                            paths.insert(path.clone());
+                        }
+                    }
+                    if !paths.is_empty() {
+                        self.apply_directories(&tree.snapshot(), paths);
+                    }
+                    retry = executor.timer(RECONCILE_INTERVAL).fuse();
+                },
                 batch = hints.select_next_some() => disk.hint(&self.directory, batch),
             }
         }
@@ -135,9 +156,6 @@ impl UserLanguages {
     }
 
     fn apply(&mut self, snapshot: &Snapshot, changes: Option<&[PathChange]>) {
-        let Some(registry) = self.registry.upgrade() else {
-            return;
-        };
         let mut directories = BTreeSet::new();
         if let Some(changes) = changes {
             for change in changes {
@@ -157,6 +175,7 @@ impl UserLanguages {
             }
         } else {
             directories.extend(self.definitions.keys().cloned());
+            directories.extend(self.failed.iter().cloned());
             if let Some(root) = snapshot.root() {
                 directories.extend(
                     snapshot
@@ -167,6 +186,13 @@ impl UserLanguages {
             }
         }
 
+        self.apply_directories(snapshot, directories);
+    }
+
+    fn apply_directories(&mut self, snapshot: &Snapshot, directories: BTreeSet<RelativePath>) {
+        let Some(registry) = self.registry.upgrade() else {
+            return;
+        };
         // Unregister removals first, so a renamed folder can keep its language name.
         let mut pending = Vec::new();
         for path in directories {
@@ -179,7 +205,11 @@ impl UserLanguages {
                     snapshot.child_by_name(folder.id, OsStr::new(LanguageConfig::FILE_NAME))
             {
                 pending.push((folder, config));
-            } else if let Some(old) = self.definitions.remove(&path) {
+            } else {
+                self.failed.remove(&path);
+                let Some(old) = self.definitions.remove(&path) else {
+                    continue;
+                };
                 let mut state = registry.state.write();
                 state.remove_user_language(&old.name);
                 state.reload_count += 1;
@@ -188,11 +218,18 @@ impl UserLanguages {
             }
         }
         for (folder, config) in pending {
-            if let Err(error) = self.update(&registry, snapshot, folder, config) {
-                log::error!(
-                    "loading {}: {error:#}",
-                    config.path.under(&self.directory).display()
-                );
+            match self.update(&registry, snapshot, folder, config) {
+                Ok(()) => {
+                    self.failed.remove(&folder.path);
+                }
+                Err(error) => {
+                    if self.failed.insert(folder.path.clone()) {
+                        log::error!(
+                            "loading {}: {error:#}",
+                            config.path.under(&self.directory).display()
+                        );
+                    }
+                }
             }
         }
     }
@@ -214,10 +251,18 @@ impl UserLanguages {
         };
         if let Some(old) = old
             && old.config == *config_entry
-        {
-            if old.grammar.as_ref().is_none_or(|name| {
+            && old.grammar.as_ref().is_none_or(|name| {
                 old.wasm.as_ref() == child(&format!("{name}.wasm")) && old.queries == queries()
-            }) {
+            })
+        {
+            let mut changed = false;
+            for (path, previous) in &old.linked_queries {
+                if std::fs::read_to_string(path.under(&self.directory))? != *previous {
+                    changed = true;
+                    break;
+                }
+            }
+            if !changed {
                 return Ok(());
             }
         }
@@ -237,6 +282,7 @@ impl UserLanguages {
             config: config_entry.clone(),
             wasm: None,
             queries: Vec::new(),
+            linked_queries: BTreeMap::new(),
         };
         let mut local = None;
         let mut files = Vec::new();
@@ -251,6 +297,11 @@ impl UserLanguages {
             definition.queries = queries();
             for (query, entry) in &definition.queries {
                 let contents = std::fs::read_to_string(entry.path.under(&self.directory))?;
+                if entry.kind() == EntryKind::Symlink {
+                    definition
+                        .linked_queries
+                        .insert(entry.path.clone(), contents.clone());
+                }
                 files.push(QueryFileContents::new(*query, contents.into()));
             }
             if let Some(wasm) = child(&format!("{name}.wasm")) {

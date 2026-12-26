@@ -3547,6 +3547,108 @@ async fn test_custom_language_server_without_an_adapter(cx: &mut TestAppContext)
                 .any(|(_, status)| status.name.0 == "default-server")
         );
     });
+
+    fs.insert_file(
+        path!("/root/.zed/settings.json"),
+        settings.to_string().into_bytes(),
+    )
+    .await;
+    cx.run_until_parked();
+    let fallback = servers.next().await.expect("fallback restarted");
+    languages.register_fake_lsp_adapter(
+        "Rust",
+        FakeLspAdapter {
+            name: "my-lsp",
+            ..Default::default()
+        },
+    );
+    cx.run_until_parked();
+    let replacement = servers.next().await.expect("registered adapter started");
+    assert_ne!(replacement.server.server_id(), fallback.server.server_id());
+    project.read_with(cx, |project, cx| {
+        assert_eq!(
+            project.language_server_id_for_name(buffer.read(cx), &name, cx),
+            Some(replacement.server.server_id())
+        );
+        assert!(
+            !project
+                .language_server_statuses(cx)
+                .any(|(id, _)| id == fallback.server.server_id())
+        );
+    });
+}
+
+#[gpui::test]
+async fn test_custom_server_opens_reused_external_buffer_after_initialization(
+    cx: &mut TestAppContext,
+) {
+    init_test(cx);
+    let fs = FakeFs::new(cx.executor());
+    fs.insert_tree(
+        path!("/root"),
+        json!({
+            ".zed": {"settings.json": json!({
+                "languages": {"Rust": {"language_servers": ["custom"]}},
+                "lsp": {"custom": {"binary": {"path": "custom"}}}
+            }).to_string()},
+            "main.rs": "main",
+        }),
+    )
+    .await;
+    fs.insert_tree(path!("/outside"), json!({"other.rs": "external"}))
+        .await;
+    let project = Project::test(fs, [path!("/root").as_ref()], cx).await;
+    let languages = project.read_with(cx, |project, _| project.languages().clone());
+    languages.add(rust_lang());
+    let (release, wait) = async_channel::bounded(1);
+    let mut servers = languages.register_fake_lsp_server(
+        LanguageServerName::new_static("custom"),
+        Default::default(),
+        Some(Box::new(move |server| {
+            let wait = wait.clone();
+            server.set_request_handler::<lsp::request::Initialize, _, _>(move |_, _| {
+                let wait = wait.clone();
+                async move {
+                    wait.recv().await?;
+                    Ok(lsp::InitializeResult::default())
+                }
+            });
+        })),
+    );
+    let _main = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer_with_lsp(path!("/root/main.rs"), cx)
+        })
+        .await
+        .expect("main");
+    cx.run_until_parked();
+    let _external_tree = project
+        .update(cx, |project, cx| {
+            project.create_worktree(path!("/outside"), false, cx)
+        })
+        .await
+        .expect("external worktree");
+    let _external = project
+        .update(cx, |project, cx| {
+            project.open_local_buffer_with_lsp(path!("/outside/other.rs"), cx)
+        })
+        .await
+        .expect("external");
+    cx.run_until_parked();
+    release.try_send(()).expect("finish initialization");
+    let mut server = servers.next().await.expect("shared server");
+    let mut opened = Vec::new();
+    for _ in 0..2 {
+        opened.push(
+            server
+                .receive_notification::<lsp::notification::DidOpenTextDocument>()
+                .await
+                .text_document
+                .text,
+        );
+    }
+    opened.sort();
+    assert_eq!(opened, ["external", "main"]);
 }
 
 #[gpui::test]
@@ -3575,7 +3677,8 @@ async fn test_custom_language_server_resolves_configuration_by_scope(cx: &mut Te
                 "pyproject.toml": "",
                 "main.py": "",
                 ".zed": {"settings.json": json!({
-                    "languages": {"Python": {"language_servers": []}}
+                    "languages": {"Python": {"language_servers": []}},
+                    "lsp": {"my-lsp": {"settings": {"lint": "private"}}}
                 }).to_string()}
             },
         }),
@@ -3643,14 +3746,19 @@ async fn test_custom_language_server_resolves_configuration_by_scope(cx: &mut Te
     let response = server
         .request::<lsp::request::WorkspaceConfiguration>(
             lsp::ConfigurationParams {
-                items: [Some(first), Some(second), None, Some(path!("/outside.py"))]
-                    .into_iter()
-                    .map(|path| lsp::ConfigurationItem {
-                        scope_uri: path
-                            .map(|path| lsp::Uri::from_file_path(path).expect("file URI")),
-                        section: Some("lint".into()),
-                    })
-                    .collect(),
+                items: [
+                    Some(first),
+                    Some(second),
+                    None,
+                    Some(path!("/outside.py")),
+                    Some(path!("/root/disabled/main.py")),
+                ]
+                .into_iter()
+                .map(|path| lsp::ConfigurationItem {
+                    scope_uri: path.map(|path| lsp::Uri::from_file_path(path).expect("file URI")),
+                    section: Some("lint".into()),
+                })
+                .collect(),
             },
             DEFAULT_LSP_REQUEST_TIMEOUT,
         )
@@ -3659,7 +3767,13 @@ async fn test_custom_language_server_resolves_configuration_by_scope(cx: &mut Te
         .expect("workspace configuration");
     assert_eq!(
         response,
-        [json!(true), json!(false), json!(true), json!(true)]
+        [
+            json!(true),
+            json!(false),
+            json!(true),
+            json!(true),
+            json!(true)
+        ]
     );
 }
 

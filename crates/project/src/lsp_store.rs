@@ -283,6 +283,7 @@ struct LanguageServerSeedSettings {
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 struct LanguageServerSeed {
+    project_defined: bool,
     worktree_id: WorktreeId,
     name: LanguageServerName,
     toolchain: Option<Toolchain>,
@@ -466,6 +467,7 @@ impl LocalLspStore {
         cx: &mut App,
     ) -> LanguageServerId {
         let key = LanguageServerSeed {
+            project_defined: disposition.adapter.adapter.is_project_defined(),
             worktree_id: worktree_handle.read(cx).id(),
             name: disposition.adapter.name.clone(),
             settings: LanguageServerSeedSettings {
@@ -1062,6 +1064,32 @@ impl LocalLspStore {
                                 // We've already queried workspace configuration of this URI.
                                 continue;
                             };
+                            // A custom server can share several manifests, but a URI
+                            // supplied by the process cannot grant it another one's settings.
+                            let scope_uri = if adapter.is_project_defined() {
+                                this.read_with(&cx, |store, _| {
+                                    let local = store.as_local()?;
+                                    let worktree = delegate.worktree_root_path();
+                                    let requested = scope_uri?.to_file_path().ok()?;
+                                    let relative = requested.strip_prefix(worktree).ok()?;
+                                    let path = RelPath::new(relative, PathStyle::local()).ok()?;
+                                    let servers =
+                                        local.lsp_tree.instances.get(&delegate.worktree_id())?;
+                                    let (root, _) = servers
+                                        .roots
+                                        .iter()
+                                        .filter(|(root, nodes)| {
+                                            path.starts_with(root)
+                                                && nodes.get(&adapter.name()).is_some_and(
+                                                    |(node, _)| node.id() == Some(server_id),
+                                                )
+                                        })
+                                        .max_by_key(|(root, _)| root.len())?;
+                                    Uri::from_file_path(worktree.join(root.as_std_path())).ok()
+                                })?
+                            } else {
+                                scope_uri
+                            };
                             let workspace_config = Self::workspace_configuration_for_adapter(
                                 adapter.clone(),
                                 &delegate,
@@ -1505,6 +1533,64 @@ impl LocalLspStore {
             })
     }
 
+    fn language_bindings(
+        tree: &LanguageServerTree,
+        server_id: LanguageServerId,
+        adapter: &CachedLspAdapter,
+    ) -> BTreeMap<LanguageName, SyncedLanguage> {
+        let mut bindings = BTreeMap::new();
+        for (worktree, servers) in &tree.instances {
+            for (root, nodes) in &servers.roots {
+                if let Some((node, names)) = nodes.get(&adapter.name)
+                    && node.id() == Some(server_id)
+                {
+                    for name in names {
+                        let binding =
+                            bindings
+                                .entry(name.clone())
+                                .or_insert_with(|| SyncedLanguage {
+                                    id: adapter.language_id(name),
+                                    project_defined: adapter.adapter.is_project_defined(),
+                                    roots: BTreeSet::new(),
+                                });
+                        binding
+                            .roots
+                            .insert((worktree.to_proto(), root.to_rel_path_buf()));
+                    }
+                }
+            }
+        }
+        bindings
+    }
+
+    fn refresh_language_bindings(
+        &mut self,
+        server_id: LanguageServerId,
+        cx: &mut Context<LspStore>,
+    ) {
+        let Some(LanguageServerState::Running {
+            adapter,
+            language_bindings,
+            ..
+        }) = self.language_servers.get_mut(&server_id)
+        else {
+            return;
+        };
+        let updated = Self::language_bindings(&self.lsp_tree, server_id, adapter);
+        if *language_bindings == updated {
+            return;
+        }
+        *language_bindings = updated;
+        let store = cx.entity();
+        cx.defer(move |cx| {
+            store.update(cx, |store, cx| {
+                if let Some(server) = store.language_server_for_id(server_id) {
+                    store.notify_server_capabilities_updated(&server, cx);
+                }
+            });
+        });
+    }
+
     fn language_server_ids_for_project_path(
         &self,
         project_path: ProjectPath,
@@ -1518,6 +1604,27 @@ impl LocalLspStore {
         else {
             return Vec::new();
         };
+        // A reused server was selected by the visible project. The external
+        // file does not inherit that project's language settings.
+        if !worktree.read(cx).is_visible()
+            && let Some(nodes) = self
+                .lsp_tree
+                .instances
+                .get(&project_path.worktree_id)
+                .and_then(|servers| servers.roots.get(RelPath::empty()))
+        {
+            let reused = nodes
+                .values()
+                .filter(|(node, languages)| {
+                    node.is_reused_in(project_path.worktree_id)
+                        && languages.contains(&language.name())
+                })
+                .filter_map(|(node, _)| node.id())
+                .collect::<Vec<_>>();
+            if !reused.is_empty() {
+                return reused;
+            }
+        }
         let delegate: Arc<dyn ManifestDelegate> =
             Arc::new(ManifestQueryDelegate::new(worktree.read(cx).snapshot()));
 
@@ -3503,24 +3610,7 @@ impl LocalLspStore {
                 .or_default()
                 .insert(server.server_id());
             if registered {
-                if let Some(LanguageServerState::Running {
-                    language_ids: Some(language_ids),
-                    ..
-                }) = self.language_servers.get_mut(&server.server_id())
-                    && let std::collections::btree_map::Entry::Vacant(entry) =
-                        language_ids.entry(language.name())
-                {
-                    entry.insert(adapter.language_id(&language.name()));
-                    let store = cx.entity();
-                    let server_id = server.server_id();
-                    cx.defer(move |cx| {
-                        store.update(cx, |store, cx| {
-                            if let Some(server) = store.language_server_for_id(server_id) {
-                                store.notify_server_capabilities_updated(&server, cx);
-                            }
-                        });
-                    });
-                }
+                self.refresh_language_bindings(server.server_id(), cx);
                 cx.emit(LspStoreEvent::LanguageServerUpdate {
                     language_server_id: server.server_id(),
                     name: None,
@@ -3605,6 +3695,7 @@ impl LocalLspStore {
             let path = &disposition.path;
             let workspace_folder = workspace_folder_uri(worktree.read(cx), &path.path);
             let key = LanguageServerSeed {
+                project_defined: disposition.adapter.adapter.is_project_defined(),
                 worktree_id: worktree.read(cx).id(),
                 name: disposition.adapter.name.clone(),
                 settings: LanguageServerSeedSettings {
@@ -5172,16 +5263,32 @@ enum ChunkFetch {
     Running(CacheInlayHintsTask),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SyncedLanguage {
+    id: String,
+    project_defined: bool,
+    roots: BTreeSet<(u64, RelPathBuf)>,
+}
+
+impl SyncedLanguage {
+    fn serves(&self, file: &File, cx: &App) -> bool {
+        let worktree_id = file.worktree_id(cx).to_proto();
+        self.roots
+            .iter()
+            .any(|(id, root)| *id == worktree_id && file.path().starts_with(root))
+    }
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct SyncedServerCapabilities {
     #[serde(flatten)]
     server_capabilities: lsp::ServerCapabilities,
     #[serde(
-        rename = "zedLanguageIds",
+        rename = "zedLanguageBindings",
         default,
         skip_serializing_if = "BTreeMap::is_empty"
     )]
-    language_ids: BTreeMap<LanguageName, String>,
+    language_bindings: BTreeMap<LanguageName, SyncedLanguage>,
     #[serde(
         rename = "zedInitialServerCapabilities",
         default,
@@ -5205,7 +5312,7 @@ pub struct FormattableBuffer {
 }
 
 pub struct RemoteLspStore {
-    language_ids: HashMap<LanguageServerId, BTreeMap<LanguageName, String>>,
+    language_bindings: HashMap<LanguageServerId, BTreeMap<LanguageName, SyncedLanguage>>,
     upstream_client: Option<AnyProtoClient>,
     upstream_project_id: u64,
     runtime: RuntimeState,
@@ -5836,7 +5943,7 @@ impl LspStore {
         };
         Self {
             mode: LspStoreMode::Remote(RemoteLspStore {
-                language_ids: HashMap::default(),
+                language_bindings: HashMap::default(),
                 upstream_client: Some(upstream_client),
                 upstream_project_id: project_id,
                 runtime: RuntimeState::default(),
@@ -6357,6 +6464,14 @@ impl LspStore {
                     }
 
                     this.update(cx, |this, cx| {
+                        // Rebase before ordinary registration can replace the last
+                        // reference to a fallback process and leave it running.
+                        if this
+                            .as_local()
+                            .is_some_and(|local| local.lsp_tree.has_superseded_adapter())
+                        {
+                            this.refresh_server_tree(cx);
+                        }
                         let mut buffers_to_detect = Vec::new();
                         let mut buffers_with_language = Vec::new();
                         let mut buffers_with_unknown_injections = Vec::new();
@@ -6691,10 +6806,14 @@ impl LspStore {
         buffer: &Entity<Buffer>,
         cx: &App,
     ) -> HashSet<LanguageServerId> {
-        self.server_ids_for_buffer(buffer.read(cx))
+        self.server_ids_for_buffer(buffer.read(cx), cx)
     }
 
-    pub(crate) fn server_ids_for_buffer(&self, buffer: &Buffer) -> HashSet<LanguageServerId> {
+    pub(crate) fn server_ids_for_buffer(
+        &self,
+        buffer: &Buffer,
+        cx: &App,
+    ) -> HashSet<LanguageServerId> {
         if let Some(local) = self.as_local() {
             return local
                 .buffers_opened_in_servers
@@ -6718,11 +6837,16 @@ impl LspStore {
         self.language_server_statuses
             .iter()
             .filter_map(|(server_id, server_status)| {
+                if let Some(bindings) = remote.language_bindings.get(server_id)
+                    && let Some(file) = File::from_dyn(buffer.file())
+                {
+                    return bindings
+                        .get(&language)?
+                        .serves(file, cx)
+                        .then_some(*server_id);
+                }
                 (registered_language_servers.contains(&server_status.name)
-                    || remote.language_ids.get(server_id).map_or_else(
-                        || server_status.language_name.as_ref() == Some(&language),
-                        |ids| ids.contains_key(&language),
-                    ))
+                    || server_status.language_name.as_ref() == Some(&language))
                 .then_some(*server_id)
             })
             .collect()
@@ -6751,18 +6875,17 @@ impl LspStore {
                 (initial_server_capabilities, text_document_registrations)
             })
             .unwrap_or_default();
-        let language_ids = match self
+        let language_bindings = match self
             .as_local()
             .and_then(|local| local.language_servers.get(&server.server_id()))
         {
             Some(LanguageServerState::Running {
-                language_ids: Some(language_ids),
-                ..
-            }) => language_ids.clone(),
+                language_bindings, ..
+            }) => language_bindings.clone(),
             _ => BTreeMap::default(),
         };
         SyncedServerCapabilities {
-            language_ids,
+            language_bindings,
             server_capabilities: server.capabilities(),
             initial_server_capabilities,
             text_document_registrations,
@@ -6782,9 +6905,9 @@ impl LspStore {
     ) -> Option<serde_json::Result<String>> {
         let server_capabilities = self.lsp_server_capabilities.get(&server_id)?.clone();
         Some(serde_json::to_string(&SyncedServerCapabilities {
-            language_ids: self
+            language_bindings: self
                 .as_remote()
-                .and_then(|remote| remote.language_ids.get(&server_id))
+                .and_then(|remote| remote.language_bindings.get(&server_id))
                 .cloned()
                 .unwrap_or_default(),
             server_capabilities,
@@ -6849,12 +6972,12 @@ impl LspStore {
             serde_json::from_str::<SyncedServerCapabilities>(capabilities_json).log_err()
         {
             if let LspStoreMode::Remote(remote) = &mut self.mode {
-                if capabilities.language_ids.is_empty() {
-                    remote.language_ids.remove(&server_id);
+                if capabilities.language_bindings.is_empty() {
+                    remote.language_bindings.remove(&server_id);
                 } else {
                     remote
-                        .language_ids
-                        .insert(server_id, capabilities.language_ids);
+                        .language_bindings
+                        .insert(server_id, capabilities.language_bindings);
                 }
             }
             self.lsp_server_capabilities
@@ -6922,10 +7045,10 @@ impl LspStore {
         let server_name = &self.language_server_statuses.get(&server_id)?.name;
         let language_id = self
             .as_remote()?
-            .language_ids
+            .language_bindings
             .get(&server_id)
-            .and_then(|ids| ids.get(language))
-            .cloned()
+            .and_then(|bindings| bindings.get(language))
+            .map(|binding| binding.id.clone())
             .or_else(|| {
                 self.languages
                     .lsp_adapter(language, server_name)
@@ -7579,6 +7702,11 @@ impl LspStore {
             cx.emit(message);
         }
         local.lsp_tree = new_tree;
+        for id in local.language_servers.keys().copied().collect::<Vec<_>>() {
+            if !to_stop.contains_key(&id) {
+                local.refresh_language_bindings(id, cx);
+            }
+        }
         local.rebind_virtual_documents(
             &buffer_store,
             |seed| {
@@ -11634,7 +11762,7 @@ impl LspStore {
             .map(|lsp_store| lsp_store.0.clone());
 
         if let LspStoreMode::Remote(remote) = &mut self.mode {
-            remote.language_ids.clear();
+            remote.language_bindings.clear();
         }
         self.language_server_statuses = language_servers
             .into_iter()
@@ -15802,28 +15930,21 @@ impl LspStore {
             .into_iter()
             .collect();
         // A second language may already have attached while the server was starting.
-        let mut server_languages = HashSet::default();
-        for (worktree_id, servers) in &local.lsp_tree.instances {
-            for root in servers.roots.values() {
-                if let Some((node, languages)) = root.get(&key.name)
-                    && node.id() == Some(server_id)
-                {
-                    server_languages
-                        .extend(languages.iter().map(|name| (*worktree_id, name.clone())));
-                }
-            }
-        }
+        let language_bindings =
+            LocalLspStore::language_bindings(&local.lsp_tree, server_id, &adapter);
+        let server_languages = language_bindings
+            .iter()
+            .flat_map(|(name, binding)| {
+                binding
+                    .roots
+                    .iter()
+                    .map(move |(worktree, _)| (WorktreeId::from_proto(*worktree), name.clone()))
+            })
+            .collect::<HashSet<_>>();
         local.language_servers.insert(
             server_id,
             LanguageServerState::Running {
-                // Guests need their own matching adapter to select the right semantic
-                // token legend for a registered server.
-                language_ids: adapter.adapter.is_project_defined().then(|| {
-                    server_languages
-                        .iter()
-                        .map(|(_, name)| (name.clone(), adapter.language_id(name)))
-                        .collect()
-                }),
+                language_bindings,
                 workspace_diagnostics_refresh_tasks,
                 adapter: adapter.clone(),
                 server: language_server.clone(),
@@ -16541,7 +16662,7 @@ impl LspStore {
 
     fn cleanup_lsp_data(&mut self, for_server: LanguageServerId) {
         if let LspStoreMode::Remote(remote) = &mut self.mode {
-            remote.language_ids.remove(&for_server);
+            remote.language_bindings.remove(&for_server);
         }
         self.lsp_server_capabilities.remove(&for_server);
         self.lsp_server_initial_capabilities.remove(&for_server);
@@ -19158,7 +19279,7 @@ pub enum LanguageServerState {
     Running {
         adapter: Arc<CachedLspAdapter>,
         server: Arc<LanguageServer>,
-        language_ids: Option<BTreeMap<LanguageName, String>>,
+        language_bindings: BTreeMap<LanguageName, SyncedLanguage>,
         simulate_disk_based_diagnostics_completion: Option<Task<()>>,
         workspace_diagnostics_refresh_tasks: HashMap<Option<String>, WorkspaceRefreshTask>,
     },
@@ -20409,6 +20530,15 @@ mod tests {
 
     #[gpui::test]
     async fn test_custom_server_syncs_late_language_to_remote_clients(cx: &mut TestAppContext) {
+        check_late_language_sync(cx, false).await;
+    }
+
+    #[gpui::test]
+    async fn test_registered_server_syncs_late_language_to_remote_clients(cx: &mut TestAppContext) {
+        check_late_language_sync(cx, true).await;
+    }
+
+    async fn check_late_language_sync(cx: &mut TestAppContext, registered: bool) {
         cx.update(|cx| {
             let settings = SettingsStore::test(cx);
             cx.set_global(settings);
@@ -20436,6 +20566,15 @@ mod tests {
         languages.add(language::rust_lang());
         languages.add(language::json_lang());
         let name = LanguageServerName::new_static("shared");
+        if registered {
+            languages.register_fake_available_lsp_adapter(
+                name.clone(),
+                language::FakeLspAdapter {
+                    name: "shared",
+                    ..Default::default()
+                },
+            );
+        }
         let mut servers =
             languages.register_fake_lsp_server(name.clone(), Default::default(), None);
         cx.run_until_parked();
@@ -20469,7 +20608,7 @@ mod tests {
             .await
             .expect("open JSON buffer");
         cx.run_until_parked();
-        assert!(languages.adapter_for_name(&name).is_none());
+        assert_eq!(languages.adapter_for_name(&name).is_some(), registered);
         let live = rx
             .try_recv()
             .expect("metadata for new language")
@@ -20486,7 +20625,7 @@ mod tests {
             LspStore::new_remote(
                 host.buffer_store.clone(),
                 host.worktree_store.clone(),
-                languages,
+                Arc::new(LanguageRegistry::test(cx.background_executor().clone())),
                 AnyProtoClient::new(rpc::NoopProtoClient::new()),
                 1,
                 cx,
@@ -20506,7 +20645,11 @@ mod tests {
                     cx,
                 );
                 for buffer in [&rust, &json] {
-                    assert!(guest.server_ids_for_buffer(buffer.read(cx)).contains(&id));
+                    assert!(
+                        guest
+                            .server_ids_for_buffer(buffer.read(cx), cx)
+                            .contains(&id)
+                    );
                 }
                 let context = guest
                     .remote_document_selector_context(
@@ -20516,6 +20659,20 @@ mod tests {
                     )
                     .expect("JSON selector");
                 assert_eq!(context.language_id.as_deref(), Some("json"));
+                let LspStoreMode::Remote(remote) = &mut guest.mode else {
+                    unreachable!()
+                };
+                let binding = remote
+                    .language_bindings
+                    .get_mut(&id)
+                    .expect("server")
+                    .get_mut("JSON")
+                    .expect("JSON");
+                assert_eq!(binding.project_defined, !registered);
+                let worktree = binding.roots.first().expect("JSON root").0;
+                binding.roots =
+                    BTreeSet::from([(worktree, RelPath::new_test("sibling").to_rel_path_buf())]);
+                assert!(!guest.server_ids_for_buffer(json.read(cx), cx).contains(&id));
             }
         });
     }
@@ -20553,7 +20710,14 @@ mod tests {
         };
 
         let envelope = serde_json::to_string(&SyncedServerCapabilities {
-            language_ids: BTreeMap::from([("Rust".into(), "rust".into())]),
+            language_bindings: BTreeMap::from([(
+                "Rust".into(),
+                SyncedLanguage {
+                    id: "rust".into(),
+                    project_defined: false,
+                    roots: BTreeSet::from([(1, RelPathBuf::new())]),
+                },
+            )]),
             server_capabilities: server_capabilities.clone(),
             initial_server_capabilities: Some(initial_server_capabilities.clone()),
             text_document_registrations: Some(registrations.clone()),
@@ -20567,7 +20731,10 @@ mod tests {
         );
         let parsed = serde_json::from_str::<SyncedServerCapabilities>(&envelope).unwrap();
         assert_eq!(
-            parsed.language_ids.get("Rust").map(String::as_str),
+            parsed
+                .language_bindings
+                .get("Rust")
+                .map(|binding| binding.id.as_str()),
             Some("rust")
         );
         assert_eq!(parsed.server_capabilities, server_capabilities);
@@ -20584,7 +20751,7 @@ mod tests {
             parsed_plain.server_capabilities, server_capabilities,
             "payloads from peers without the extra field should parse as an envelope",
         );
-        assert!(parsed_plain.language_ids.is_empty());
+        assert!(parsed_plain.language_bindings.is_empty());
         assert_eq!(parsed_plain.initial_server_capabilities, None);
         assert_eq!(parsed_plain.text_document_registrations, None);
     }

@@ -116,6 +116,15 @@ impl InnerTreeNode {
         }
     }
 
+    fn matches_adapter(&self, adapter: &CachedLspAdapter) -> bool {
+        self.disposition.adapter.adapter.is_project_defined()
+            == adapter.adapter.is_project_defined()
+    }
+
+    pub(crate) fn is_reused_in(&self, worktree_id: WorktreeId) -> bool {
+        self.disposition.path.worktree_id != worktree_id
+    }
+
     pub(crate) fn id(&self) -> Option<LanguageServerId> {
         self.id.get().copied()
     }
@@ -133,6 +142,19 @@ impl LanguageServerTree {
             languages,
             toolchains,
         }
+    }
+
+    pub(crate) fn has_superseded_adapter(&self) -> bool {
+        self.instances.values().any(|servers| {
+            servers.roots.values().any(|nodes| {
+                nodes.iter().any(|(name, (node, languages))| {
+                    node.disposition.adapter.adapter.is_project_defined()
+                        && languages
+                            .iter()
+                            .any(|language| self.languages.lsp_adapter(language, name).is_some())
+                })
+            })
+        })
     }
 
     /// Get all initialized language server IDs for a given path.
@@ -180,7 +202,7 @@ impl LanguageServerTree {
                 .entry(root_path.path.clone())
                 .or_default()
                 .entry(adapter.name());
-            let (node, languages) = inner_node.or_insert_with(|| {
+            let new_node = || {
                 let toolchain = self.toolchains.read(cx).active_toolchain(
                     root_path.worktree_id,
                     &root_path.path,
@@ -189,14 +211,18 @@ impl LanguageServerTree {
 
                 (
                     Arc::new(InnerTreeNode::new(
-                        adapter,
+                        adapter.clone(),
                         root_path.clone(),
                         settings.clone(),
                         toolchain,
                     )),
-                    Default::default(),
+                    BTreeSet::new(),
                 )
-            });
+            };
+            let (node, languages) = inner_node.or_insert_with(new_node);
+            if !node.matches_adapter(&adapter) {
+                *node = new_node().0;
+            }
             languages.insert(language_name.clone());
             Arc::downgrade(node).into()
         })
@@ -215,6 +241,9 @@ impl LanguageServerTree {
                 .roots
                 .get(&root_path.path)?
                 .get(&adapter.name())?;
+            if !inner_node.0.matches_adapter(&adapter) {
+                return None;
+            }
             inner_node.0.id.get().copied()
         })
     }
@@ -449,7 +478,8 @@ impl ServerTreeRebase {
                 // Only compare settings that require server restart.
                 // Dynamic settings (settings.settings) can be updated via DidChangeConfiguration
                 // without restarting the server.
-                if disposition.toolchain == existing_node.disposition.toolchain
+                if existing_node.matches_adapter(&disposition.adapter)
+                    && disposition.toolchain == existing_node.disposition.toolchain
                     && disposition.settings.binary == existing_node.disposition.settings.binary
                     && disposition.settings.initialization_options
                         == existing_node.disposition.settings.initialization_options

@@ -576,11 +576,25 @@ impl LspStore {
         }
 
         if let Some(initial_capabilities) = self.lsp_server_initial_capabilities.get(&server_id) {
-            let context = self.remote_document_selector_context(
-                server_id,
-                language,
-                DocumentSelectorPath::Unknown,
-            );
+            // Association with a registered server does not establish that the
+            // guest can interpret its dynamically selected token legend.
+            let context = language.and_then(|language| {
+                let name = &self.language_server_statuses.get(&server_id)?.name;
+                let project_defined = self
+                    .as_remote()?
+                    .language_bindings
+                    .get(&server_id)
+                    .and_then(|bindings| bindings.get(language))
+                    .is_some_and(|binding| binding.project_defined);
+                if !project_defined && self.languages.lsp_adapter(language, name).is_none() {
+                    return None;
+                }
+                self.remote_document_selector_context(
+                    server_id,
+                    Some(language),
+                    DocumentSelectorPath::Unknown,
+                )
+            });
             if let Some(registrations) = self
                 .lsp_server_text_document_registrations
                 .get(&server_id)

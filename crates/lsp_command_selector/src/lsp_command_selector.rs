@@ -455,6 +455,11 @@ fn available_commands<'a>(
     let project = project.read(cx);
     let lsp_store = project.lsp_store().read(cx);
     let relevant_servers = lsp_store.relevant_server_ids_for_capability_check(buffer, cx);
+    let untitled_language = buffer
+        .read(cx)
+        .language()
+        .filter(|_| buffer.read(cx).file().is_none())
+        .map(|language| language.name());
     let remote_worktree = lsp_store
         .as_remote()
         .and_then(|_| File::from_dyn(buffer.read(cx).file()))
@@ -465,6 +470,12 @@ fn available_commands<'a>(
     project
         .language_server_statuses(cx)
         .filter(move |(server_id, status)| {
+            if let Some(language) = &untitled_language {
+                return project
+                    .languages()
+                    .lsp_adapter(language, &status.name)
+                    .is_some();
+            }
             relevant_servers.contains(server_id)
                 && remote_worktree
                     .zip(status.worktree)
@@ -508,6 +519,23 @@ mod tests {
         AppState, MultiWorkspace, OpenOptions, OpenVisible, Pane,
         item::test::{HookBits, TestItem},
     };
+
+    #[gpui::test]
+    async fn test_untitled_buffer_uses_running_language_commands(cx: &mut TestAppContext) {
+        let SelectorTest {
+            workspace, mut cx, ..
+        } = init_selector_test(cx).await;
+        let project = workspace.read_with(&cx, |workspace, _| workspace.project().clone());
+        let markdown = project
+            .read_with(&cx, |project, _| project.languages().clone())
+            .language_for_name("Markdown")
+            .await
+            .expect("Markdown");
+        cx.update(|_, cx| {
+            let buffer = cx.new(|cx| Buffer::local("", cx).with_language(markdown, cx));
+            assert_eq!(available_commands(&buffer, &project, cx).count(), 2);
+        });
+    }
 
     #[gpui::test]
     async fn test_executing_commands_from_the_picker(cx: &mut TestAppContext) {
