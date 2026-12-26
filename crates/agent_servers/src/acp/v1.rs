@@ -520,7 +520,7 @@ fn client_builder(
         )
 }
 
-fn client_capabilities_for_agent(agent_id: &AgentId) -> acp::ClientCapabilities {
+fn client_capabilities_for_agent(agent_id: &AgentId, token_usage: bool) -> acp::ClientCapabilities {
     let mut meta = acp::Meta::from_iter([
         ("terminal_output".into(), true.into()),
         ("terminal-auth".into(), true.into()),
@@ -531,6 +531,7 @@ fn client_capabilities_for_agent(agent_id: &AgentId) -> acp::ClientCapabilities 
     }
 
     let session_capabilities = acp::ClientSessionCapabilities::new()
+        .token_usage(token_usage.then(acp::TokenUsageCapabilities::new))
         .config_options(
             acp::SessionConfigOptionsCapabilities::new()
                 .boolean(acp::BooleanConfigOptionCapabilities::new()),
@@ -609,7 +610,10 @@ impl AcpConnection {
         let client_session_list: Rc<RefCell<Option<Rc<AcpSessionList>>>> =
             Rc::new(RefCell::new(None));
         let request_elicitations = cx.new(|_| ElicitationStore::default());
-        let client_capabilities = client_capabilities_for_agent(&agent_id);
+        let client_capabilities = client_capabilities_for_agent(
+            &agent_id,
+            cx.update(|cx| cx.has_flag::<AcpBetaFeatureFlag>()),
+        );
 
         let accepts_subagent_updates = client_capabilities.subagents.is_some();
         let auth_status = ConnectionAuthStatus::new();
@@ -5315,7 +5319,6 @@ mod tests {
             (json!({"state": "running"}), ForegroundActivity::Running),
             (
                 json!({"state": "idle", "stopReason": "end_turn",
-                "usage": {"totalTokens": 26, "inputTokens": 17, "outputTokens": 9},
                 "_meta": {"scope": "idle"}}),
                 ForegroundActivity::Idle,
             ),
@@ -5333,6 +5336,14 @@ mod tests {
         ] {
             let expected: acp_v2::StateUpdate =
                 serde_json::from_value(state.clone()).expect("reported state");
+            if state.get("stopReason").and_then(serde_json::Value::as_str) == Some("end_turn") {
+                harness.send_to(
+                    "reported-session",
+                    json!({"sessionUpdate": "token_usage",
+                        "usage": {"totalTokens": 26, "inputTokens": 17, "outputTokens": 9}}),
+                    None,
+                );
+            }
             let mut update = state;
             update["sessionUpdate"] = json!("state_update");
             harness.send_to(
@@ -5371,7 +5382,7 @@ mod tests {
         thread.read_with(cx, |thread, _| {
             assert!(thread.had_error());
             assert_eq!(thread.activity_generation(), 2);
-            let usage = thread.token_usage().expect("reported idle usage");
+            let usage = thread.token_usage().expect("reported model usage");
             assert_eq!(usage.input_tokens, 17);
             assert_eq!(usage.output_tokens, 9);
         });
@@ -5640,7 +5651,7 @@ mod tests {
 
     #[test]
     fn client_capabilities_include_elicitation() {
-        let capabilities = client_capabilities_for_agent(&AgentId::new("codex-acp"));
+        let capabilities = client_capabilities_for_agent(&AgentId::new("codex-acp"), true);
         let elicitation = capabilities
             .elicitation
             .expect("elicitation should always be advertised");
@@ -5653,7 +5664,7 @@ mod tests {
     fn client_capabilities_advertise_stable_subagents_and_plan_operations() {
         for agent_id in ["codex-acp", CURSOR_ID] {
             let capabilities =
-                serde_json::to_value(client_capabilities_for_agent(&AgentId::new(agent_id)))
+                serde_json::to_value(client_capabilities_for_agent(&AgentId::new(agent_id), true))
                     .expect("capabilities serialize");
             assert_eq!(capabilities.get("subagents"), Some(&serde_json::json!({})));
             assert_eq!(capabilities.get("plan"), Some(&serde_json::json!({})));
@@ -5964,7 +5975,7 @@ mod tests {
 
     #[test]
     fn cursor_client_capabilities_include_parameterized_model_picker_meta() {
-        let capabilities = client_capabilities_for_agent(&AgentId::new(CURSOR_ID));
+        let capabilities = client_capabilities_for_agent(&AgentId::new(CURSOR_ID), true);
         let meta = capabilities
             .meta
             .expect("expected client capabilities meta");
@@ -5979,7 +5990,7 @@ mod tests {
 
     #[test]
     fn non_cursor_client_capabilities_do_not_include_parameterized_model_picker_meta() {
-        let capabilities = client_capabilities_for_agent(&AgentId::new("codex-acp"));
+        let capabilities = client_capabilities_for_agent(&AgentId::new("codex-acp"), true);
         let meta = capabilities
             .meta
             .expect("expected client capabilities meta");
@@ -5989,7 +6000,7 @@ mod tests {
 
     #[test]
     fn client_capabilities_include_boolean_config_options() {
-        let capabilities = client_capabilities_for_agent(&AgentId::new("codex-acp"));
+        let capabilities = client_capabilities_for_agent(&AgentId::new("codex-acp"), true);
 
         assert!(
             capabilities
@@ -6001,14 +6012,26 @@ mod tests {
     }
 
     #[test]
-    fn client_capabilities_include_compaction_and_notices() {
-        let capabilities = client_capabilities_for_agent(&AgentId::new("codex-acp"));
+    fn token_usage_requires_acp_beta() {
+        let capabilities = client_capabilities_for_agent(&AgentId::new("codex-acp"), false);
+        assert!(
+            capabilities
+                .session
+                .expect("session capabilities")
+                .token_usage
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn client_capabilities_include_compaction_notices_and_token_usage() {
+        let capabilities = client_capabilities_for_agent(&AgentId::new("codex-acp"), true);
         let capabilities =
             serde_json::to_value(capabilities).expect("client capabilities should serialize");
         let session = capabilities
             .get("session")
             .expect("session capabilities should be advertised");
-        for capability in ["compaction", "notices"] {
+        for capability in ["compaction", "notices", "tokenUsage"] {
             assert_eq!(
                 session.get(capability),
                 Some(&serde_json::json!({})),
@@ -8457,7 +8480,7 @@ exit 7
         let response = client_conn
             .send_request(
                 acp::InitializeRequest::new(ProtocolVersion::V1).client_capabilities(
-                    client_capabilities_for_agent(&AgentId::new("fake-agent"))
+                    client_capabilities_for_agent(&AgentId::new("fake-agent"), true)
                         .subagents(accepts_subagent_updates.then(acp::SubagentCapabilities::new)),
                 ),
             )
@@ -8968,7 +8991,7 @@ exit 7
         assert_eq!(error.code, ErrorCode::InternalError);
 
         let (sender, mut receiver) = mpsc::unbounded::<ForegroundWork>();
-        let mut cleanup = Box::pin(settle_after_disconnect(sender));
+        let mut cleanup = std::pin::pin!(settle_after_disconnect(sender));
         assert!(cleanup.as_mut().now_or_never().is_none());
         let accepted = futures::executor::block_on(receiver.next()).expect("accepted cleanup");
         drop(accepted);
@@ -9251,8 +9274,8 @@ exit 7
         };
         let (sender, mut receiver) = mpsc::unbounded::<ForegroundWork>();
         let cleanup = settle_after_disconnect(sender.clone()).boxed().shared();
-        let mut close_callback = Box::pin(cleanup.clone());
-        let mut connection_finished = Box::pin(cleanup.clone());
+        let mut close_callback = std::pin::pin!(cleanup.clone());
+        let mut connection_finished = std::pin::pin!(cleanup.clone());
         assert!(close_callback.as_mut().now_or_never().is_none());
         assert!(connection_finished.as_mut().now_or_never().is_none());
         let work = receiver.next().await.expect("one cleanup work item");
