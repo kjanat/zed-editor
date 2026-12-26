@@ -1450,8 +1450,11 @@ impl ConversationView {
         let thread_location = "current_worktree";
 
         let load_task = cx.spawn_in(window, async move |this, cx| {
-            let connection = match connect_result.await {
-                Ok(AgentConnectedState { connection, .. }) => connection,
+            let AgentConnectedState {
+                connection,
+                npm_fallback,
+            } = match connect_result.await {
+                Ok(connected) => connected,
                 Err(err) => {
                     this.update_in(cx, |this, window, cx| {
                         this.handle_load_error(err, window, cx);
@@ -1590,6 +1593,14 @@ impl ConversationView {
                             window,
                             cx,
                         );
+
+                        if let Some((installed, target)) = npm_fallback {
+                            current.update(cx, |view, cx| {
+                                view.installed_npm_version = Some(installed.into());
+                                view.new_server_version_available = Some(target.into());
+                                cx.notify();
+                            });
+                        }
 
                         if let Some(recovery) = &this.recovery {
                             current.update(cx, |view, cx| {
@@ -9081,6 +9092,37 @@ pub(crate) mod tests {
                 ),
             }
         });
+    }
+
+    #[gpui::test]
+    async fn test_failed_agent_update_preserves_conversation(cx: &mut TestAppContext) {
+        use std::sync::atomic::Ordering;
+
+        init_test(cx);
+        let connection = StubAgentConnection::new().with_supports_load_session(true);
+        let (server, fail) = FlakyAgentServer::new(connection.clone());
+        fail.store(false, Ordering::SeqCst);
+        let (conversation_view, cx) = setup_conversation_view(server, cx).await;
+        add_to_workspace_with_size(conversation_view.clone(), true, cx);
+        let original = active_thread(&conversation_view, cx);
+        fail.store(true, Ordering::SeqCst);
+        original.update_in(cx, |view, window, cx| {
+            view.message_editor.update(cx, |editor, cx| {
+                editor.set_text("unsent draft", window, cx);
+            });
+            view.update_agent(window, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(original, active_thread(&conversation_view, cx));
+        assert_eq!(
+            message_editor(&conversation_view, cx).read_with(cx, |editor, cx| editor.text(cx)),
+            "unsent draft"
+        );
+        assert_eq!(connection.shutdown_calls(), 0);
+        fail.store(false, Ordering::SeqCst);
+        original.update_in(cx, |view, window, cx| view.update_agent(window, cx));
+        cx.run_until_parked();
+        assert_ne!(original, active_thread(&conversation_view, cx));
     }
 
     #[gpui::test]

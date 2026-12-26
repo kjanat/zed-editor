@@ -800,9 +800,11 @@ fn first_class_terminal_auth_task(
     cx: &App,
 ) -> Task<Result<SpawnInTerminal>> {
     cx.spawn(async move |cx| {
-        // The login runs in a terminal that outlives this task, so nothing here can hold
-        // the installation lease for it.
-        let ResolvedAgentServerCommand { command, .. } = store
+        let ResolvedAgentServerCommand {
+            command,
+            installation_lease,
+            ..
+        } = store
             .update(cx, |store, cx| {
                 let agent = store
                     .get_external_agent(&agent_id)
@@ -820,6 +822,9 @@ fn first_class_terminal_auth_task(
             })?
             .context("Failed to get agent command")?
             .await?;
+        if let Some(lease) = installation_lease {
+            store.update(cx, |store, _| store.retain_detached_installation(lease))?;
+        }
         Ok(terminal_auth_task(&command, &agent_id, &terminal))
     })
 }
