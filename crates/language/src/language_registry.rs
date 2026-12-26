@@ -1464,6 +1464,85 @@ mod tests {
             .expect("load repaired definition on retry");
     }
 
+    #[gpui::test]
+    async fn user_language_reloads_wasm_with_unchanged_metadata(cx: &mut TestAppContext) {
+        let tree = TempTree::new(serde_json::json!({
+            "records": {"config.toml": "name = 'Records'\ngrammar = 'json'"}
+        }));
+        let folder = tree.path().join("records");
+        let wasm = folder.join("json.wasm");
+        let mut parser = include_bytes!("../test_data/json.wasm").to_vec();
+        // Rename an empty custom section to produce two valid, equal-size modules.
+        parser.extend_from_slice(&[0, 2, 1, b'x']);
+        std::fs::write(&wasm, &parser).expect("write parser");
+        let modified = wasm
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .expect("mtime");
+        let replace = |bytes: &[u8]| {
+            std::fs::write(&wasm, bytes).expect("rewrite parser");
+            std::fs::File::options()
+                .write(true)
+                .open(&wasm)
+                .and_then(|file| file.set_modified(modified))
+                .expect("restore mtime");
+        };
+        let fs = fs::FakeFs::new(cx.executor());
+        fs.insert_tree_from_real_fs(tree.path(), tree.path()).await;
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        registry.watch_user_languages(fs, tree.path().to_owned(), true);
+        cx.run_until_parked();
+        let reconcile = || {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_secs(35));
+            cx.run_until_parked();
+        };
+        let original = registry
+            .language_for_name("Records")
+            .await
+            .expect("initial parser");
+        *parser.last_mut().expect("custom section name") = b'y';
+        replace(&parser);
+        reconcile();
+        let updated = registry
+            .language_for_name("Records")
+            .await
+            .expect("new parser");
+        assert_ne!(original.id(), updated.id());
+        reconcile();
+        assert_eq!(
+            registry
+                .language_for_name("Records")
+                .await
+                .expect("unchanged parser")
+                .id(),
+            updated.id()
+        );
+
+        // A config edit must not publish the old parser under a new definition.
+        replace(&vec![0; parser.len()]);
+        std::fs::write(
+            folder.join("config.toml"),
+            "name = 'Records'\ngrammar = 'json'\npath_suffixes = ['rec']",
+        )
+        .expect("edit config");
+        reconcile();
+        assert_eq!(
+            registry
+                .language_for_name("Records")
+                .await
+                .expect("last good parser")
+                .id(),
+            updated.id()
+        );
+        replace(&parser);
+        reconcile();
+        registry
+            .load_language_for_file_path(Path::new("test.rec"))
+            .await
+            .expect("repaired parser with updated config");
+    }
+
     #[cfg(unix)]
     #[gpui::test]
     async fn user_language_reconciles_linked_config_and_parser(cx: &mut TestAppContext) {

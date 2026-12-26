@@ -62,7 +62,7 @@ struct Definition {
     wasm: Option<Entry>,
     queries: Vec<(QueryFile, Entry)>,
     contents: BTreeMap<RelativePath, u64>,
-    linked_files: BTreeSet<RelativePath>,
+    recheck_contents: BTreeSet<RelativePath>,
 }
 
 fn fingerprint(bytes: &[u8]) -> u64 {
@@ -73,11 +73,13 @@ fn fingerprint(bytes: &[u8]) -> u64 {
 }
 
 impl Definition {
-    fn record(&mut self, entry: &Entry, bytes: &[u8]) {
-        self.contents.insert(entry.path.clone(), fingerprint(bytes));
+    fn record(&mut self, entry: &Entry, bytes: &[u8]) -> u64 {
+        let hash = fingerprint(bytes);
+        self.contents.insert(entry.path.clone(), hash);
         if entry.kind() == EntryKind::Symlink {
-            self.linked_files.insert(entry.path.clone());
+            self.recheck_contents.insert(entry.path.clone());
         }
+        hash
     }
 }
 
@@ -153,10 +155,11 @@ impl UserLanguages {
                     _ => {}
                 },
                 _ = retry => {
-                    // Permissions and symlink targets can change without a tree delta.
+                    // Permissions, symlink targets and in-place WASM rewrites can
+                    // change without a tree delta.
                     let mut paths = self.failed.clone();
                     for (path, definition) in &self.definitions {
-                        if !definition.linked_files.is_empty() {
+                        if !definition.recheck_contents.is_empty() {
                             paths.insert(path.clone());
                         }
                     }
@@ -274,7 +277,7 @@ impl UserLanguages {
             })
         {
             let mut changed = false;
-            for path in &old.linked_files {
+            for path in &old.recheck_contents {
                 if old.contents.get(path)
                     != Some(&fingerprint(&std::fs::read(path.under(&self.directory))?))
                 {
@@ -304,7 +307,7 @@ impl UserLanguages {
             wasm: None,
             queries: Vec::new(),
             contents: BTreeMap::new(),
-            linked_files: BTreeSet::new(),
+            recheck_contents: BTreeSet::new(),
         };
         definition.record(config_entry, source.as_bytes());
         let mut local = None;
@@ -329,22 +332,19 @@ impl UserLanguages {
                     origin: origin.clone(),
                 };
                 let path = wasm.path.under(&self.directory);
+                let bytes = std::fs::read(&path)?;
+                let hash = definition.record(wasm, &bytes);
+                // A compiler can replace the bytes while preserving size and mtime.
+                definition.recheck_contents.insert(wasm.path.clone());
                 let cached = old
-                    .filter(|old| {
-                        old.wasm.as_ref() == Some(wasm) && wasm.kind() != EntryKind::Symlink
-                    })
-                    .and_then(|old| old.contents.get(&wasm.path))
-                    .and_then(|hash| match registry.state.read().grammars.get(&key) {
-                        Some(AvailableGrammar::Loaded(_, parser)) => Some((*hash, parser.clone())),
+                    .filter(|old| old.contents.get(&wasm.path) == Some(&hash))
+                    .and_then(|_| match registry.state.read().grammars.get(&key) {
+                        Some(AvailableGrammar::Loaded(_, parser)) => Some(parser.clone()),
                         _ => None,
                     });
-                let parser = if let Some((hash, parser)) = cached {
-                    definition.contents.insert(wasm.path.clone(), hash);
-                    parser
-                } else {
-                    let bytes = std::fs::read(&path)?;
-                    definition.record(wasm, &bytes);
-                    load_wasm_grammar_bytes(&path, &bytes)?
+                let parser = match cached {
+                    Some(parser) => parser,
+                    None => load_wasm_grammar_bytes(&path, &bytes)?,
                 };
                 local = Some((key, AvailableGrammar::Loaded(path, parser.clone())));
                 definition.wasm = Some(wasm.clone());
