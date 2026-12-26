@@ -1693,7 +1693,7 @@ impl ExternalAgentServer for LocalRegistryNpxAgent {
             // Every project and connection calls this, and concurrent `npm install`s in the same
             // directory can leave packages half-extracted (e.g. without a package.json).
             let install_lock = npx_install_lock(&install_dir);
-            let _install_guard = install_lock.lock().await;
+            let mut last_resolution = install_lock.lock().await;
 
             fs.create_dir(&install_dir).await?;
 
@@ -1706,16 +1706,20 @@ impl ExternalAgentServer for LocalRegistryNpxAgent {
                 reasoning: vec!["Set up the registry agent".into()],
                 source: Some(project_environment.entity_id()),
             };
-            let (cached_executable, repair) =
-                match cached_npx_executable(fs.as_ref(), &node_modules_dir, &package).await {
-                    Ok(executable) => (executable, false),
+            let (cached_package, repair) =
+                match installed_npx_package(fs.as_ref(), &node_modules_dir, package_name).await {
+                    Ok((version, executable)) => {
+                        let reuse =
+                            can_reuse_npx_package(&package, &version, last_resolution.as_ref());
+                        (reuse.then_some((version, executable)), false)
+                    }
                     Err(error) => {
                         log::warn!("Unusable cached npm agent {package_name}: {error:#}");
                         (None, true)
                     }
                 };
-            let executable = if let Some(executable) = cached_executable {
-                executable
+            let (version, executable) = if let Some(cached) = cached_package {
+                cached
             } else {
                 ManagedResourceStore::execute::<node_runtime::Npm, _>(
                     &managed_resources,
@@ -1734,8 +1738,9 @@ impl ExternalAgentServer for LocalRegistryNpxAgent {
                     cx,
                 )
                 .await??;
-                npx_package_executable(fs.as_ref(), &node_modules_dir, package_name).await?
+                installed_npx_package(fs.as_ref(), &node_modules_dir, package_name).await?
             };
+            *last_resolution = Some(NpxResolution { package, version });
 
             let node_binary = ManagedResourceStore::execute::<node_runtime::Npm, _>(
                 &managed_resources,
@@ -1775,11 +1780,17 @@ impl ExternalAgentServer for LocalRegistryNpxAgent {
     }
 }
 
-static NPX_INSTALL_LOCKS: LazyLock<
-    parking_lot::Mutex<HashMap<PathBuf, Arc<async_lock::Mutex<()>>>>,
-> = LazyLock::new(Default::default);
+struct NpxResolution {
+    package: SharedString,
+    version: Version,
+}
 
-fn npx_install_lock(install_dir: &Path) -> Arc<async_lock::Mutex<()>> {
+type NpxInstallLock = async_lock::Mutex<Option<NpxResolution>>;
+
+static NPX_INSTALL_LOCKS: LazyLock<parking_lot::Mutex<HashMap<PathBuf, Arc<NpxInstallLock>>>> =
+    LazyLock::new(Default::default);
+
+fn npx_install_lock(install_dir: &Path) -> Arc<NpxInstallLock> {
     NPX_INSTALL_LOCKS
         .lock()
         .entry(install_dir.to_path_buf())
@@ -1829,35 +1840,36 @@ impl ManagedResourceCommand<node_runtime::Npm> for InstallNpxPackage {
     }
 }
 
-async fn cached_npx_executable(
+fn can_reuse_npx_package(
+    package_spec: &str,
+    installed: &Version,
+    last_resolution: Option<&NpxResolution>,
+) -> bool {
+    let Some((_, version)) = package_spec.rsplit_once('@') else {
+        return false;
+    };
+    let Ok(version) = Version::parse(version) else {
+        return false;
+    };
+
+    // npm may have selected an older release due to min-release-age. Remember that
+    // result across connections, but let npm try again on a registry change or restart.
+    *installed == version
+        || (*installed < version
+            && last_resolution.is_some_and(|resolution| {
+                resolution.package.as_str() == package_spec && resolution.version == *installed
+            }))
+}
+
+async fn installed_npx_package(
     fs: &dyn Fs,
     node_modules_dir: &Path,
-    package_spec: &str,
-) -> Result<Option<PathBuf>> {
-    let (package_name, _) = bounded_npm_package_spec(package_spec);
+    package_name: &str,
+) -> Result<(Version, PathBuf)> {
     let installed =
         node_runtime::read_package_installed_version(node_modules_dir.to_path_buf(), package_name)
             .await?
             .context("npm agent is not installed")?;
-    let executable = npx_package_executable(fs, node_modules_dir, package_name).await?;
-
-    // Registry pins are installed as version ceilings by bounded_npm_package_spec.
-    // Tags and other npm specs cannot be compared using Rust's semver range syntax.
-    let Some((_, version)) = package_spec.rsplit_once('@') else {
-        return Ok(None);
-    };
-    let Ok(version) = Version::parse(version) else {
-        return Ok(None);
-    };
-    let requirement = semver::VersionReq::parse(&format!("<={version}"))?;
-    Ok(requirement.matches(&installed).then_some(executable))
-}
-
-async fn npx_package_executable(
-    fs: &dyn Fs,
-    node_modules_dir: &Path,
-    package_name: &str,
-) -> Result<PathBuf> {
     if let Some(incomplete) = find_incomplete_npm_package(fs, node_modules_dir).await? {
         bail!("npm package at {incomplete:?} is missing its package.json");
     }
@@ -1867,7 +1879,7 @@ async fn npx_package_executable(
         fs.is_file(&executable).await,
         "missing npm executable {executable:?}"
     );
-    Ok(executable)
+    Ok((installed, executable))
 }
 
 /// Returns the first top-level package directory in `node_modules` that has no package.json.
@@ -1918,17 +1930,9 @@ async fn npm_package_dir_entries(fs: &dyn Fs, dir: &Path) -> Result<Vec<PathBuf>
     Ok(package_dirs)
 }
 
-/// People are using min-release-age more frequently. Which means a fresh registry will likely have
-/// new package versions than the user can install.
-/// We set the version to now be a ceiling and not an exact pin instead. This allows npm to resolve
-/// the latest version it can find that satisfies the constraint. This does have a few downsides:
-/// - A healthy cached version that satisfies the constraint is reused without checking for updates.
-/// - The registry args/env may not be valid for the resolved version.
-///
-/// This is a best-effort attempt to install a version that works without overriding the user's
-/// security settings, as the args don't change often. The registry will need to support this better
-/// at some point, but until then, this is a best-effort workaround that hopefully solves the issue
-/// for most users.
+/// A registry release may be too recent for the user's npm min-release-age policy.
+/// Use the advertised version as a ceiling so npm can select the newest allowed
+/// release. The registry's args and environment may differ for an older release.
 ///
 /// We use npm's hyphen-range syntax (`0.0.0 - <version>`, equivalent to `<=<version>`) instead of
 /// the more compact `<=<version>` form because on Windows, `npm` is `npm.cmd` (a batch file run by
@@ -2366,6 +2370,31 @@ mod tests {
         );
     }
 
+    #[test]
+    fn registry_npx_updates_stale_adapters_and_reuses_only_matching_fallbacks() {
+        let package = "@agentclientprotocol/codex-acp@2.17.0";
+        let old = Version::new(2, 5, 0);
+        let current = Version::new(2, 17, 0);
+        assert!(!can_reuse_npx_package(package, &old, None));
+        assert!(can_reuse_npx_package(package, &current, None));
+
+        let fallback = NpxResolution {
+            package: package.into(),
+            version: Version::new(2, 16, 0),
+        };
+        assert!(can_reuse_npx_package(
+            package,
+            &fallback.version,
+            Some(&fallback)
+        ));
+        assert!(!can_reuse_npx_package(package, &old, Some(&fallback)));
+        assert!(!can_reuse_npx_package(
+            "@agentclientprotocol/codex-acp@2.18.0",
+            &fallback.version,
+            Some(&fallback),
+        ));
+    }
+
     #[cfg(unix)]
     #[gpui::test]
     async fn registry_npx_reuses_healthy_installations(cx: &mut TestAppContext) {
@@ -2493,12 +2522,8 @@ printf '%s' 'repaired agent' > node_modules/@scope/agent/bin/agent.js
         std::fs::create_dir_all(executable.parent().expect("bin directory"))
             .expect("package directory");
         std::fs::write(&executable, "cached agent").expect("cached executable");
-        for (version, ceiling) in [
-            ("1.2.3", "1.2.3"),
-            ("1.0.0", "1.2.3"),
-            ("1.2.3-beta.1", "1.2.3-beta.2"),
-        ] {
-            agent.package = format!("@scope/agent@{ceiling}").into();
+        for version in ["1.2.3", "1.2.3-beta.1"] {
+            agent.package = format!("@scope/agent@{version}").into();
             std::fs::write(
                 package_dir.join("package.json"),
                 format!(r#"{{"version":"{version}","bin":{{"agent":"bin/agent.js"}}}}"#),
@@ -2535,7 +2560,7 @@ printf '%s' 'repaired agent' > node_modules/@scope/agent/bin/agent.js
                 "cached agent"
             );
         }
-        assert_eq!(*requested.borrow(), [NpmCommandKind::BinaryPath; 3]);
+        assert_eq!(*requested.borrow(), [NpmCommandKind::BinaryPath; 2]);
         assert!(!npm.with_extension("args").exists());
         binary_allowed.set(false);
         let error = agent
@@ -2551,6 +2576,7 @@ printf '%s' 'repaired agent' > node_modules/@scope/agent/bin/agent.js
 
         for problem in [
             "missing",
+            "older-version",
             "newer-version",
             "prerelease",
             "manifest",
@@ -2565,7 +2591,7 @@ printf '%s' 'repaired agent' > node_modules/@scope/agent/bin/agent.js
             install_allowed.set(false);
             let preserve_tree = matches!(
                 problem,
-                "newer-version" | "prerelease" | "tag" | "range" | "unversioned"
+                "older-version" | "newer-version" | "prerelease" | "tag" | "range" | "unversioned"
             );
             let preserve_marker = install_dir.join("preserve-tree");
             if preserve_tree {
@@ -2580,11 +2606,11 @@ printf '%s' 'repaired agent' > node_modules/@scope/agent/bin/agent.js
             .expect("cached manifest");
             match problem {
                 "missing" => std::fs::remove_dir_all(&package_dir).expect("remove package"),
-                "newer-version" | "prerelease" => {
-                    let version = if problem == "newer-version" {
-                        "1.3.0"
-                    } else {
-                        "1.2.3-beta.1"
+                "older-version" | "newer-version" | "prerelease" => {
+                    let version = match problem {
+                        "older-version" => "1.0.0",
+                        "newer-version" => "1.3.0",
+                        _ => "1.2.3-beta.1",
                     };
                     std::fs::write(
                         package_dir.join("package.json"),
@@ -2660,6 +2686,34 @@ printf '%s' 'repaired agent' > node_modules/@scope/agent/bin/agent.js
             assert_eq!(
                 std::fs::read(npm.with_extension("args")).expect("npm args"),
                 installed_args
+            );
+        }
+
+        // The fixture always installs 1.2.3, as if newer versions were too recent.
+        for target in ["1.2.4", "1.2.5"] {
+            agent.package = format!("@scope/agent@{target}").into();
+            requested.borrow_mut().clear();
+            install_allowed.set(true);
+            agent
+                .get_command(Vec::new(), HashMap::default(), &mut cx.to_async())
+                .await
+                .expect("resolve new registry version");
+            let args = std::fs::read_to_string(npm.with_extension("args")).expect("npm args");
+            let expected_spec = format!("@scope/agent@0.0.0 - {target}");
+            assert!(args.lines().any(|arg| arg == expected_spec));
+
+            install_allowed.set(false);
+            agent
+                .get_command(Vec::new(), HashMap::default(), &mut cx.to_async())
+                .await
+                .expect("reuse npm fallback on reconnect");
+            assert_eq!(
+                *requested.borrow(),
+                [
+                    NpmCommandKind::Install,
+                    NpmCommandKind::BinaryPath,
+                    NpmCommandKind::BinaryPath
+                ]
             );
         }
     }
