@@ -3503,8 +3503,10 @@ impl LocalLspStore {
                 .or_default()
                 .insert(server.server_id());
             if registered {
-                if let Some(LanguageServerState::Running { language_ids, .. }) =
-                    self.language_servers.get_mut(&server.server_id())
+                if let Some(LanguageServerState::Running {
+                    language_ids: Some(language_ids),
+                    ..
+                }) = self.language_servers.get_mut(&server.server_id())
                     && let std::collections::btree_map::Entry::Vacant(entry) =
                         language_ids.entry(language.name())
                 {
@@ -6753,7 +6755,10 @@ impl LspStore {
             .as_local()
             .and_then(|local| local.language_servers.get(&server.server_id()))
         {
-            Some(LanguageServerState::Running { language_ids, .. }) => language_ids.clone(),
+            Some(LanguageServerState::Running {
+                language_ids: Some(language_ids),
+                ..
+            }) => language_ids.clone(),
             _ => BTreeMap::default(),
         };
         SyncedServerCapabilities {
@@ -15811,10 +15816,14 @@ impl LspStore {
         local.language_servers.insert(
             server_id,
             LanguageServerState::Running {
-                language_ids: server_languages
-                    .iter()
-                    .map(|(_, name)| (name.clone(), adapter.language_id(name)))
-                    .collect(),
+                // Guests need their own matching adapter to select the right semantic
+                // token legend for a registered server.
+                language_ids: adapter.adapter.is_project_defined().then(|| {
+                    server_languages
+                        .iter()
+                        .map(|(_, name)| (name.clone(), adapter.language_id(name)))
+                        .collect()
+                }),
                 workspace_diagnostics_refresh_tasks,
                 adapter: adapter.clone(),
                 server: language_server.clone(),
@@ -19149,7 +19158,7 @@ pub enum LanguageServerState {
     Running {
         adapter: Arc<CachedLspAdapter>,
         server: Arc<LanguageServer>,
-        language_ids: BTreeMap<LanguageName, String>,
+        language_ids: Option<BTreeMap<LanguageName, String>>,
         simulate_disk_based_diagnostics_completion: Option<Task<()>>,
         workspace_diagnostics_refresh_tasks: HashMap<Option<String>, WorkspaceRefreshTask>,
     },
@@ -19356,6 +19365,10 @@ pub(crate) fn configured_lsp_adapter(
 
 #[async_trait(?Send)]
 impl LspAdapter for ConfiguredLspAdapter {
+    fn is_project_defined(&self) -> bool {
+        true
+    }
+
     fn name(&self) -> LanguageServerName {
         self.name.clone()
     }

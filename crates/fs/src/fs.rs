@@ -1866,6 +1866,8 @@ struct FakeWatches {
 
 #[cfg(feature = "test-support")]
 fn fake_watch_covers(recursive: bool, watched_path: &Path, event_path: &Path) -> bool {
+    // The native watcher registers sanitized paths, even for verbatim Windows roots.
+    let event_path = util::paths::SanitizedPath::new(event_path).as_path();
     if recursive {
         event_path.starts_with(watched_path)
     } else {

@@ -80,6 +80,7 @@ impl WatchedFileSystem {
         };
         // An edit to a known file only needs a metadata read. Structural
         // changes and unclassified events require listing its parent.
+        let root = util::paths::SanitizedPath::new(root).as_path();
         let mut modified = Vec::new();
         let mut other = Vec::new();
         for event in events {
