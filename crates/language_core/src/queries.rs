@@ -117,7 +117,7 @@ impl QueryFileContents {
 }
 
 /// Tree-sitter language queries for a given language.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct LanguageQueries {
     pub highlights: Option<Cow<'static, str>>,
     pub brackets: Option<Cow<'static, str>>,

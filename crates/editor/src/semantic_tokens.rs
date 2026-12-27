@@ -6,7 +6,7 @@ use gpui::{
     App, Context, FontStyle, FontWeight, HighlightStyle, StrikethroughStyle, Task, UnderlineStyle,
 };
 use itertools::Itertools;
-use language::{LanguageName, LanguageRegistry, language_settings::LanguageSettings};
+use language::{Buffer, LanguageRegistry, language_settings::LanguageSettings};
 use lsp::LanguageServerId;
 use project::{
     LspStore,
@@ -279,11 +279,10 @@ impl Editor {
                             }
                         }
 
-                        let language_name = editor
-                            .buffer()
-                            .read(cx)
-                            .buffer(buffer_id)
-                            .and_then(|buf| buf.read(cx).language().map(|l| l.name()));
+                        let buffer = editor.buffer().read(cx).buffer(buffer_id);
+                        let buffer = buffer.as_ref().map(|buffer| buffer.read(cx));
+                        let language_name = buffer
+                            .and_then(|buffer| buffer.language().map(|language| language.name()));
 
                         let Some(project) = project.upgrade() else {
                             return;
@@ -293,8 +292,9 @@ impl Editor {
                             server_precedences(
                                 project.lsp_store().read(cx),
                                 project.languages(),
-                                language_name.as_ref(),
+                                buffer,
                                 &tokens,
+                                cx,
                             )
                         };
                         editor.display_map.update(cx, |display_map, cx| {
@@ -345,11 +345,21 @@ impl Editor {
 fn server_precedences(
     lsp_store: &LspStore,
     languages: &LanguageRegistry,
-    language_name: Option<&LanguageName>,
+    buffer: Option<&Buffer>,
     tokens: &HashMap<LanguageServerId, Arc<[BufferSemanticToken]>>,
+    cx: &App,
 ) -> HashMap<LanguageServerId, u32> {
-    let ordered_adapters = language_name
-        .map(|language_name| languages.lsp_adapters(language_name))
+    let ordered_names = buffer
+        .and_then(|buffer| {
+            let language = buffer.language()?.name();
+            let available = languages
+                .lsp_adapters(&language)
+                .into_iter()
+                .filter(|adapter| !adapter.is_opt_in_for(&language))
+                .map(|adapter| adapter.name.clone())
+                .collect::<Vec<_>>();
+            Some(LanguageSettings::for_buffer(buffer, cx).customized_language_servers(&available))
+        })
         .unwrap_or_default();
 
     // We base this on the ids that are present rather than the adapter count,
@@ -361,12 +371,9 @@ fn server_precedences(
         .keys()
         .map(|&server_id| {
             let configured_precedence = lsp_store
-                .language_server_adapter_for_id(server_id)
-                .and_then(|adapter| {
-                    ordered_adapters
-                        .iter()
-                        .position(|ordered_adapter| ordered_adapter.name == adapter.name)
-                });
+                .language_server_statuses
+                .get(&server_id)
+                .and_then(|status| ordered_names.iter().position(|name| *name == status.name));
             let precedence = match configured_precedence {
                 Some(index) => configured_base + index,
                 None => server_id.0,
@@ -1117,6 +1124,15 @@ mod tests {
 
     #[gpui::test]
     async fn lsp_semantic_tokens_multiserver_precedence(cx: &mut TestAppContext) {
+        check_multiserver_precedence(cx, false).await;
+    }
+
+    #[gpui::test]
+    async fn lsp_semantic_tokens_custom_server_precedence(cx: &mut TestAppContext) {
+        check_multiserver_precedence(cx, true).await;
+    }
+
+    async fn check_multiserver_precedence(cx: &mut TestAppContext, custom: bool) {
         use gpui::Rgba;
 
         init_test(cx, |_| {});
@@ -1154,6 +1170,13 @@ mod tests {
         cx.update(|cx| {
             SettingsStore::update_global(cx, |store, cx| {
                 store.update_user_settings(cx, |settings| {
+                    if custom {
+                        settings.project.lsp.0.insert(
+                            "toml2".into(),
+                            serde_json::from_value(json!({"binary": {"path": "toml2"}}))
+                                .expect("custom server settings"),
+                        );
+                    }
                     settings.global_lsp_settings = Some(GlobalLspSettingsContent {
                         semantic_token_rules: Some(SemanticTokenRules {
                             rules: Vec::from([
@@ -1241,47 +1264,52 @@ mod tests {
                 ..FakeLspAdapter::default()
             },
         );
-        let mut toml_server_2 = language_registry.register_fake_lsp(
-            toml_language.name(),
-            FakeLspAdapter {
-                name: "toml2",
-                capabilities: lsp::ServerCapabilities {
-                    semantic_tokens_provider: Some(
-                        lsp::SemanticTokensServerCapabilities::SemanticTokensOptions(
-                            lsp::SemanticTokensOptions {
-                                legend: lsp::SemanticTokensLegend {
-                                    token_types: vec!["number".into()],
-                                    token_modifiers: Vec::new(),
-                                },
-                                full: Some(lsp::SemanticTokensFullOptions::Delta { delta: None }),
-                                ..lsp::SemanticTokensOptions::default()
+        let second = FakeLspAdapter {
+            name: "toml2",
+            capabilities: lsp::ServerCapabilities {
+                semantic_tokens_provider: Some(
+                    lsp::SemanticTokensServerCapabilities::SemanticTokensOptions(
+                        lsp::SemanticTokensOptions {
+                            legend: lsp::SemanticTokensLegend {
+                                token_types: vec!["number".into()],
+                                token_modifiers: Vec::new(),
                             },
-                        ),
+                            full: Some(lsp::SemanticTokensFullOptions::Delta { delta: None }),
+                            ..lsp::SemanticTokensOptions::default()
+                        },
                     ),
-                    ..lsp::ServerCapabilities::default()
-                },
-                initializer: Some(Box::new(move |fake_server| {
-                    fake_server
-                        .set_request_handler::<lsp::request::SemanticTokensFullRequest, _, _>(
-                            move |_, _| async move {
-                                Ok(Some(lsp::SemanticTokensResult::Tokens(
-                                    lsp::SemanticTokens {
-                                        data: vec![
-                                            0, // delta_line
-                                            2, // delta_start
-                                            1, // length
-                                            0, // token_type
-                                            0, // token_modifiers_bitset
-                                        ],
-                                        result_id: Some("a".into()),
-                                    },
-                                )))
-                            },
-                        );
-                })),
-                ..FakeLspAdapter::default()
+                ),
+                ..lsp::ServerCapabilities::default()
             },
-        );
+            initializer: Some(Box::new(move |fake_server| {
+                fake_server.set_request_handler::<lsp::request::SemanticTokensFullRequest, _, _>(
+                    move |_, _| async move {
+                        Ok(Some(lsp::SemanticTokensResult::Tokens(
+                            lsp::SemanticTokens {
+                                data: vec![
+                                    0, // delta_line
+                                    2, // delta_start
+                                    1, // length
+                                    0, // token_type
+                                    0, // token_modifiers_bitset
+                                ],
+                                result_id: Some("a".into()),
+                            },
+                        )))
+                    },
+                );
+            })),
+            ..FakeLspAdapter::default()
+        };
+        let mut toml_server_2 = if custom {
+            language_registry.register_fake_lsp_server(
+                lsp::LanguageServerName::new_static("toml2"),
+                second.capabilities,
+                second.initializer,
+            )
+        } else {
+            language_registry.register_fake_lsp(toml_language.name(), second)
+        };
         language_registry.add(toml_language.clone());
 
         app_state

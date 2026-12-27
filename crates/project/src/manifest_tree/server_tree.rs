@@ -32,6 +32,8 @@ use super::ManifestTree;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ServersForWorktree {
+    // An empty server selection is still a manifest boundary for this language.
+    pub(crate) manifests: BTreeMap<LanguageName, BTreeSet<Arc<RelPath>>>,
     pub(crate) roots: BTreeMap<
         Arc<RelPath>,
         BTreeMap<LanguageServerName, (Arc<InnerTreeNode>, BTreeSet<LanguageName>)>,
@@ -54,7 +56,7 @@ pub struct LanguageServerTreeNode(Weak<InnerTreeNode>);
 /// Describes a request to launch a language server.
 #[derive(Clone, Debug)]
 pub(crate) struct LaunchDisposition {
-    pub(crate) server_name: LanguageServerName,
+    pub(crate) adapter: Arc<CachedLspAdapter>,
     /// Path to the root directory of a subproject.
     pub(crate) path: ProjectPath,
     pub(crate) settings: Arc<LspSettings>,
@@ -82,7 +84,7 @@ impl LanguageServerTreeNode {
     pub fn name(&self) -> Option<LanguageServerName> {
         self.0
             .upgrade()
-            .map(|node| node.disposition.server_name.clone())
+            .map(|node| node.disposition.adapter.name.clone())
     }
 }
 
@@ -100,7 +102,7 @@ pub struct InnerTreeNode {
 
 impl InnerTreeNode {
     fn new(
-        server_name: LanguageServerName,
+        adapter: Arc<CachedLspAdapter>,
         path: ProjectPath,
         settings: LspSettings,
         toolchain: Option<Toolchain>,
@@ -108,12 +110,21 @@ impl InnerTreeNode {
         InnerTreeNode {
             id: Default::default(),
             disposition: Arc::new(LaunchDisposition {
-                server_name,
+                adapter,
                 path,
                 settings: settings.into(),
                 toolchain,
             }),
         }
+    }
+
+    fn matches_adapter(&self, adapter: &CachedLspAdapter) -> bool {
+        self.disposition.adapter.adapter.is_project_defined()
+            == adapter.adapter.is_project_defined()
+    }
+
+    pub(crate) fn is_reused_in(&self, worktree_id: WorktreeId) -> bool {
+        self.disposition.path.worktree_id != worktree_id
     }
 
     pub(crate) fn id(&self) -> Option<LanguageServerId> {
@@ -133,6 +144,17 @@ impl LanguageServerTree {
             languages,
             toolchains,
         }
+    }
+
+    pub(crate) fn has_superseded_adapter(&self) -> bool {
+        self.instances.values().any(|servers| {
+            servers.roots.values().any(|nodes| {
+                nodes.iter().any(|(name, (node, _))| {
+                    node.disposition.adapter.adapter.is_project_defined()
+                        && self.languages.adapter_for_name(name).is_some()
+                })
+            })
+        })
     }
 
     /// Get all initialized language server IDs for a given path.
@@ -170,6 +192,13 @@ impl LanguageServerTree {
         adapters: IndexMap<LanguageServerName, (LspSettings, Arc<CachedLspAdapter>)>,
         cx: &'a App,
     ) -> impl Iterator<Item = LanguageServerTreeNode> + 'a {
+        self.instances
+            .entry(root_path.worktree_id)
+            .or_default()
+            .manifests
+            .entry(language_name.clone())
+            .or_default()
+            .insert(root_path.path.clone());
         adapters.into_iter().map(move |(_, (settings, adapter))| {
             let root_path = root_path.clone();
             let inner_node = self
@@ -180,7 +209,7 @@ impl LanguageServerTree {
                 .entry(root_path.path.clone())
                 .or_default()
                 .entry(adapter.name());
-            let (node, languages) = inner_node.or_insert_with(|| {
+            let new_node = || {
                 let toolchain = self.toolchains.read(cx).active_toolchain(
                     root_path.worktree_id,
                     &root_path.path,
@@ -189,14 +218,18 @@ impl LanguageServerTree {
 
                 (
                     Arc::new(InnerTreeNode::new(
-                        adapter.name(),
+                        adapter.clone(),
                         root_path.clone(),
                         settings.clone(),
                         toolchain,
                     )),
-                    Default::default(),
+                    BTreeSet::new(),
                 )
-            });
+            };
+            let (node, languages) = inner_node.or_insert_with(new_node);
+            if !node.matches_adapter(&adapter) {
+                *node = new_node().0;
+            }
             languages.insert(language_name.clone());
             Arc::downgrade(node).into()
         })
@@ -215,6 +248,9 @@ impl LanguageServerTree {
                 .roots
                 .get(&root_path.path)?
                 .get(&adapter.name())?;
+            if !inner_node.0.matches_adapter(&adapter) {
+                return None;
+            }
             inner_node.0.id.get().copied()
         })
     }
@@ -260,33 +296,46 @@ impl LanguageServerTree {
 
         let desired_language_servers =
             settings.customized_language_servers(&available_language_servers);
-        let global_env = &ProjectSettings::get(Some(settings_location), cx)
-            .global_lsp_settings
-            .env;
+        let project_settings = ProjectSettings::get(Some(settings_location), cx);
+        let global_env = &project_settings.global_lsp_settings.env;
+        let mut registered_adapters = IndexMap::default();
         let adapters_with_settings = desired_language_servers
             .into_iter()
             .filter_map(|desired_adapter| {
-                let adapter = if let Some(adapter) = available_lsp_adapters
+                let mut adapter_settings = project_settings
+                    .lsp
+                    .get(&desired_adapter)
+                    .cloned()
+                    .unwrap_or_default();
+                let registered = available_lsp_adapters
                     .iter()
                     .find(|adapter| adapter.name == desired_adapter)
+                    .cloned()
+                    .or_else(|| {
+                        let adapter = self
+                            .languages
+                            .load_available_lsp_adapter(&desired_adapter)?;
+                        self.languages
+                            .register_lsp_adapter(language_name.clone(), adapter.adapter.clone());
+                        Some(adapter)
+                    });
+                let adapter = if let Some(adapter) = registered {
+                    registered_adapters.insert(adapter.name(), adapter.clone());
+                    adapter
+                } else if crate::lsp_store::has_configured_binary(&adapter_settings)
+                    && let Some(adapter) = self.languages.adapter_for_name(&desired_adapter)
                 {
-                    Some(adapter.clone())
-                } else if let Some(adapter) =
-                    self.languages.load_available_lsp_adapter(&desired_adapter)
-                {
-                    self.languages
-                        .register_lsp_adapter(language_name.clone(), adapter.adapter.clone());
-                    Some(adapter)
+                    // The same server can already be registered for another language.
+                    // This explicit selection must not make it a global default here.
+                    adapter
                 } else {
-                    None
-                }?;
-                let mut adapter_settings = crate::lsp_store::language_server_settings_for(
-                    settings_location,
-                    &adapter.name,
-                    cx,
-                )
-                .cloned()
-                .unwrap_or_default();
+                    // A command from one project must never become a default in another.
+                    crate::lsp_store::configured_lsp_adapter(
+                        desired_adapter,
+                        &adapter_settings,
+                        manifest_location.path.clone(),
+                    )?
+                };
                 if !global_env.is_empty() {
                     let binary = adapter_settings.binary.get_or_insert_default();
                     let mut env = global_env.clone();
@@ -302,13 +351,8 @@ impl LanguageServerTree {
         // This is done, in part, to ensure that language servers loaded at different points
         // (e.g., native vs extension) still end up in the right order at the end, rather than
         // it being based on which language server happened to be loaded in first.
-        self.languages.reorder_language_servers(
-            language_name,
-            adapters_with_settings
-                .values()
-                .map(|(_, adapter)| adapter.clone())
-                .collect(),
-        );
+        self.languages
+            .reorder_language_servers(language_name, registered_adapters.into_values().collect());
 
         adapters_with_settings
     }
@@ -351,7 +395,7 @@ impl LanguageServerTree {
             .roots
             .entry(RelPath::empty_arc())
             .or_default()
-            .entry(node.disposition.server_name.clone())
+            .entry(node.disposition.adapter.name.clone())
             .or_insert_with(|| (node, BTreeSet::new()))
             .1
             .insert(language_name);
@@ -383,7 +427,7 @@ impl ServerTreeRebase {
                             .id
                             .get()
                             .copied()
-                            .map(|id| (id, server.0.disposition.server_name.clone()))
+                            .map(|id| (id, server.0.disposition.adapter.name.clone()))
                     })
                 })
             })
@@ -437,7 +481,7 @@ impl ServerTreeRebase {
                     .old_contents
                     .get(&disposition.path.worktree_id)
                     .and_then(|worktree_nodes| worktree_nodes.roots.get(&disposition.path.path))
-                    .and_then(|roots| roots.get(&disposition.server_name))
+                    .and_then(|roots| roots.get(&disposition.adapter.name))
                 else {
                     return Some(node);
                 };
@@ -447,7 +491,8 @@ impl ServerTreeRebase {
                 // Only compare settings that require server restart.
                 // Dynamic settings (settings.settings) can be updated via DidChangeConfiguration
                 // without restarting the server.
-                if disposition.toolchain == existing_node.disposition.toolchain
+                if existing_node.matches_adapter(&disposition.adapter)
+                    && disposition.toolchain == existing_node.disposition.toolchain
                     && disposition.settings.binary == existing_node.disposition.settings.binary
                     && disposition.settings.initialization_options
                         == existing_node.disposition.settings.initialization_options

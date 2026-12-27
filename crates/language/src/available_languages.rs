@@ -21,9 +21,10 @@ pub struct AvailableLanguage {
     pub(super) origin: LanguageOrigin,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum LanguageOrigin {
     Native,
+    User(LanguageName),
     Extension(Arc<str>),
 }
 
@@ -73,7 +74,7 @@ impl AvailableLanguages {
             .find(|existing_language| existing_language.name == name)
         {
             if matches!(origin, LanguageOrigin::Extension(_))
-                && existing_language.origin == LanguageOrigin::Native
+                && !matches!(existing_language.origin, LanguageOrigin::Extension(_))
             {
                 return None;
             }
@@ -177,6 +178,12 @@ impl AvailableLanguages {
         for language in &mut self.0 {
             language.loaded = false;
         }
+    }
+
+    pub(super) fn remove_user_language(&mut self, name: &LanguageName) {
+        self.0.retain(
+            |language| !matches!(&language.origin, LanguageOrigin::User(user) if user == name),
+        );
     }
 
     pub(super) fn remove_extension_languages(

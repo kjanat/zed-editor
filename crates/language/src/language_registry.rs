@@ -33,13 +33,16 @@ use std::{
 use text::Rope;
 use theme::Theme;
 
-use util::{maybe, post_inc};
+use util::post_inc;
+
+mod user_languages;
 
 pub struct LanguageRegistry {
     state: RwLock<LanguageRegistryState>,
     language_server_download_dir: Option<Arc<Path>>,
     executor: BackgroundExecutor,
     lsp_binary_status_tx: ServerStatusSender,
+    user_language_watch: Mutex<Option<oneshot::Sender<()>>>,
 }
 
 /// A language to register with [`LanguageRegistry::update_extension_languages`].
@@ -129,7 +132,7 @@ pub struct FakeLanguageServerEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct GrammarKey {
     name: Arc<str>,
-    extension_id: Option<Arc<str>>,
+    origin: LanguageOrigin,
 }
 
 enum AvailableGrammar {
@@ -200,6 +203,7 @@ impl LanguageRegistry {
             }),
             language_server_download_dir: None,
             lsp_binary_status_tx: Default::default(),
+            user_language_watch: Mutex::default(),
             executor,
         };
         this.add(PLAIN_TEXT.clone());
@@ -532,9 +536,7 @@ impl LanguageRegistry {
             .retain(|id, _| state.available_languages.get_language(*id).is_some());
         let previous_grammar_count = state.grammars.len();
         state.grammars.retain(|key, _| {
-            key.extension_id
-                .as_ref()
-                .is_none_or(|id| !extensions_to_remove.contains(id))
+            !matches!(&key.origin, LanguageOrigin::Extension(id) if extensions_to_remove.contains(id))
         });
 
         let changed = !removed.is_empty()
@@ -564,7 +566,7 @@ impl LanguageRegistry {
                 (
                     GrammarKey {
                         name: name.into(),
-                        extension_id: None,
+                        origin: LanguageOrigin::Native,
                     },
                     AvailableGrammar::Native(grammar.into()),
                 )
@@ -575,7 +577,7 @@ impl LanguageRegistry {
         matches!(
             self.state.read().grammars.get(&GrammarKey {
                 name: name.into(),
-                extension_id: None,
+                origin: LanguageOrigin::Native,
             }),
             Some(AvailableGrammar::Native(_))
         )
@@ -604,7 +606,7 @@ impl LanguageRegistry {
             let previous = state.grammars.insert(
                 GrammarKey {
                     name: name.clone(),
-                    extension_id: Some(extension_id.clone()),
+                    origin: LanguageOrigin::Extension(extension_id.clone()),
                 },
                 AvailableGrammar::Unloaded(path),
             );
@@ -1022,11 +1024,7 @@ impl LanguageRegistry {
                     &LanguageOrigin::Native,
                     Some(&extension_id),
                 )?;
-                let origin = key
-                    .extension_id
-                    .map(LanguageOrigin::Extension)
-                    .unwrap_or(LanguageOrigin::Native);
-                let grammar = this.get_or_load_grammar(name, &origin).await?;
+                let grammar = this.get_or_load_grammar(name, &key.origin).await?;
                 Language::new(config, Some(grammar)).with_queries(queries)?;
             }
             Ok(())
@@ -1066,20 +1064,7 @@ impl LanguageRegistry {
                     *grammar = AvailableGrammar::Loading(load_id.clone(), vec![tx]);
                     self.executor
                         .spawn(async move {
-                            let grammar_result = maybe!({
-                                let wasm_bytes = std::fs::read(&wasm_path)?;
-                                let grammar_name = wasm_path
-                                    .file_stem()
-                                    .and_then(OsStr::to_str)
-                                    .context("invalid grammar filename")?;
-                                anyhow::Ok(with_parser(|parser| {
-                                    let mut store = parser.take_wasm_store().unwrap();
-                                    let grammar = store.load_language(grammar_name, &wasm_bytes);
-                                    parser.set_wasm_store(store).unwrap();
-                                    grammar
-                                })?)
-                            })
-                            .map_err(Arc::new);
+                            let grammar_result = load_wasm_grammar(&wasm_path).map_err(Arc::new);
 
                             let value = match &grammar_result {
                                 Ok(grammar) => AvailableGrammar::Loaded(wasm_path, grammar.clone()),
@@ -1221,6 +1206,23 @@ impl LanguageRegistry {
     }
 }
 
+fn load_wasm_grammar(path: &Path) -> Result<tree_sitter::Language> {
+    load_wasm_grammar_bytes(path, &std::fs::read(path)?)
+}
+
+fn load_wasm_grammar_bytes(path: &Path, bytes: &[u8]) -> Result<tree_sitter::Language> {
+    let name = path
+        .file_stem()
+        .and_then(OsStr::to_str)
+        .context("invalid grammar filename")?;
+    with_parser(|parser| {
+        let mut store = parser.take_wasm_store().context("missing WASM store")?;
+        let grammar = store.load_language(name, bytes);
+        parser.set_wasm_store(store)?;
+        Ok(grammar?)
+    })
+}
+
 impl LanguageRegistryState {
     fn grammar_key(
         &self,
@@ -1228,27 +1230,25 @@ impl LanguageRegistryState {
         origin: &LanguageOrigin,
         excluded_extension: Option<&str>,
     ) -> Result<GrammarKey> {
-        if let LanguageOrigin::Extension(extension_id) = origin {
-            let key = GrammarKey {
-                name: name.clone(),
-                extension_id: Some(extension_id.clone()),
-            };
-            if key.extension_id.as_deref() != excluded_extension && self.grammars.contains_key(&key)
-            {
-                return Ok(key);
-            }
+        let own_key = GrammarKey {
+            name: name.clone(),
+            origin: origin.clone(),
+        };
+        if self.grammars.contains_key(&own_key)
+            && !matches!(origin, LanguageOrigin::Extension(id) if Some(id.as_ref()) == excluded_extension)
+        {
+            return Ok(own_key);
         }
         let native_key = GrammarKey {
             name: name.clone(),
-            extension_id: None,
+            origin: LanguageOrigin::Native,
         };
         if self.grammars.contains_key(&native_key) {
             return Ok(native_key);
         }
         let mut candidates = self.grammars.keys().filter(|key| {
             key.name == name
-                && (excluded_extension.is_none()
-                    || key.extension_id.as_deref() != excluded_extension)
+                && matches!(&key.origin, LanguageOrigin::Extension(id) if Some(id.as_ref()) != excluded_extension)
         });
         match (candidates.next(), candidates.next()) {
             (Some(key), None) => Ok(key.clone()),
@@ -1358,6 +1358,414 @@ mod tests {
     use super::*;
     use gpui::TestAppContext;
     use util::test::TempTree;
+
+    #[gpui::test]
+    async fn user_language_highlights_with_its_own_wasm_grammar(cx: &mut TestAppContext) {
+        let tree = TempTree::new(serde_json::json!({
+            "records": {
+                "config.toml": "name = 'Records'\ngrammar = 'json'\npath_suffixes = ['rec']",
+                "highlights.scm": "(number) @number",
+            },
+            "native": {
+                "config.toml": "name = 'Native JSON'\ngrammar = 'json'\npath_suffixes = ['native']",
+                "highlights.scm": "(string) @string",
+            },
+            "malformed": {"config.toml": "name = ["},
+            "duplicate": {"config.toml": "name = 'plain text'\npath_suffixes = ['bad']"},
+            "missing": {"config.toml": "name = 'Missing'\ngrammar = 'missing'"},
+            "invalid": {"config.toml": "name = 'Invalid'\ngrammar = '../records/json'"},
+        }));
+        std::fs::write(
+            tree.path().join("records/json.wasm"),
+            include_bytes!("../test_data/json.wasm"),
+        )
+        .expect("write WASM grammar");
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        registry.register_native_grammars([("json", tree_sitter_json::LANGUAGE)]);
+        let fs = fs::FakeFs::new(cx.executor());
+        registry.watch_user_languages(fs.clone(), tree.path().to_owned(), true);
+        cx.run_until_parked();
+        let records = registry
+            .load_language_for_file_path(Path::new("test.rec"))
+            .await
+            .expect("load Records");
+        assert_eq!(records.name().as_ref(), "Records");
+        assert!(
+            records
+                .grammar()
+                .expect("local grammar")
+                .ts_language
+                .is_wasm()
+        );
+        let theme = theme::SyntaxTheme::new([("number".to_owned(), gpui::rgba(0xff0000ff).into())]);
+        records.set_theme(&theme);
+        let text = Rope::from("[42]");
+        let captures = records
+            .highlight_text(&text, 0..4)
+            .map(|(range, id)| (range, theme.get_capture_name(id)))
+            .collect::<Vec<_>>();
+        assert_eq!(captures, vec![(1..3, Some("number"))]);
+        let native = registry
+            .language_for_name("Native JSON")
+            .await
+            .expect("reuse built-in parser");
+        assert!(
+            !native
+                .grammar()
+                .expect("native grammar")
+                .ts_language
+                .is_wasm()
+        );
+        assert!(
+            registry
+                .language_for_file_path(Path::new("test.bad"))
+                .is_none()
+        );
+        assert!(registry.language_for_name("Invalid").await.is_err());
+        assert!(registry.language_for_name("Missing").await.is_err());
+        let headless = Arc::new(LanguageRegistry::test(cx.executor()));
+        headless.watch_user_languages(fs, tree.path().to_owned(), false);
+        cx.run_until_parked();
+        let language = headless
+            .load_language_for_file_path(Path::new("test.rec"))
+            .await
+            .expect("match without a parser");
+        assert_eq!(language.name(), records.name());
+        assert!(language.grammar().is_none());
+    }
+
+    #[gpui::test]
+    async fn user_language_retries_without_a_metadata_change(cx: &mut TestAppContext) {
+        let tree = TempTree::new(serde_json::json!({"retry": {"config.toml": "name = 'Retry'"}}));
+        let path = tree.path().join("retry/config.toml");
+        let fs = fs::FakeFs::new(cx.executor());
+        fs.insert_tree_from_real_fs(tree.path(), tree.path()).await;
+        std::fs::write(&path, "name = 'Retry!").expect("write invalid definition");
+        let modified = path
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .expect("read original modification time");
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        registry.watch_user_languages(fs, tree.path().to_owned(), true);
+        cx.run_until_parked();
+        assert!(registry.language_for_name("Retry").await.is_err());
+        std::fs::write(&path, "name = 'Retry'").expect("repair definition");
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.set_modified(modified))
+            .expect("restore modification time");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(35));
+        cx.run_until_parked();
+        registry
+            .language_for_name("Retry")
+            .await
+            .expect("load repaired definition on retry");
+    }
+
+    #[gpui::test]
+    async fn user_language_reloads_wasm_with_unchanged_metadata(cx: &mut TestAppContext) {
+        let tree = TempTree::new(serde_json::json!({
+            "records": {"config.toml": "name = 'Records'\ngrammar = 'json'"}
+        }));
+        let folder = tree.path().join("records");
+        let wasm = folder.join("json.wasm");
+        let mut parser = include_bytes!("../test_data/json.wasm").to_vec();
+        // Rename an empty custom section to produce two valid, equal-size modules.
+        parser.extend_from_slice(&[0, 2, 1, b'x']);
+        std::fs::write(&wasm, &parser).expect("write parser");
+        let modified = wasm
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .expect("mtime");
+        let replace = |bytes: &[u8]| {
+            std::fs::write(&wasm, bytes).expect("rewrite parser");
+            std::fs::File::options()
+                .write(true)
+                .open(&wasm)
+                .and_then(|file| file.set_modified(modified))
+                .expect("restore mtime");
+        };
+        let fs = fs::FakeFs::new(cx.executor());
+        fs.insert_tree_from_real_fs(tree.path(), tree.path()).await;
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        registry.watch_user_languages(fs, tree.path().to_owned(), true);
+        cx.run_until_parked();
+        let reconcile = || {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_secs(35));
+            cx.run_until_parked();
+        };
+        let original = registry
+            .language_for_name("Records")
+            .await
+            .expect("initial parser");
+        *parser.last_mut().expect("custom section name") = b'y';
+        replace(&parser);
+        reconcile();
+        let updated = registry
+            .language_for_name("Records")
+            .await
+            .expect("new parser");
+        assert_ne!(original.id(), updated.id());
+        reconcile();
+        assert_eq!(
+            registry
+                .language_for_name("Records")
+                .await
+                .expect("unchanged parser")
+                .id(),
+            updated.id()
+        );
+
+        // A config edit must not publish the old parser under a new definition.
+        replace(&vec![0; parser.len()]);
+        std::fs::write(
+            folder.join("config.toml"),
+            "name = 'Records'\ngrammar = 'json'\npath_suffixes = ['rec']",
+        )
+        .expect("edit config");
+        reconcile();
+        assert_eq!(
+            registry
+                .language_for_name("Records")
+                .await
+                .expect("last good parser")
+                .id(),
+            updated.id()
+        );
+        replace(&parser);
+        reconcile();
+        registry
+            .load_language_for_file_path(Path::new("test.rec"))
+            .await
+            .expect("repaired parser with updated config");
+    }
+
+    #[cfg(unix)]
+    #[gpui::test]
+    async fn user_language_reconciles_linked_config_and_parser(cx: &mut TestAppContext) {
+        let tree = TempTree::new(serde_json::json!({"records": {}}));
+        let folder = tree.path().join("records");
+        let config = tree.path().join("definition.toml");
+        let wasm = tree.path().join("parser.wasm");
+        let parser = include_bytes!("../test_data/json.wasm");
+        std::fs::write(&config, "name = 'Records'\ngrammar = 'json'").expect("write config");
+        std::fs::write(&wasm, parser).expect("write parser");
+        let fs = fs::FakeFs::new(cx.executor());
+        fs.insert_tree_from_real_fs(tree.path(), tree.path()).await;
+        std::os::unix::fs::symlink(&config, folder.join("config.toml")).expect("link config");
+        std::os::unix::fs::symlink(&wasm, folder.join("json.wasm")).expect("link parser");
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        registry.watch_user_languages(fs, tree.path().to_owned(), true);
+        cx.run_until_parked();
+        let reconcile = || {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_secs(35));
+            cx.run_until_parked();
+        };
+        registry
+            .language_for_name("Records")
+            .await
+            .expect("initial definition");
+        std::fs::write(&config, "name = 'Entries'\ngrammar = 'json'").expect("edit config");
+        reconcile();
+        let original = registry
+            .language_for_name("Entries")
+            .await
+            .expect("renamed definition")
+            .id();
+        std::fs::write(&wasm, "broken").expect("break parser");
+        reconcile();
+        assert_eq!(
+            registry
+                .language_for_name("Entries")
+                .await
+                .expect("last valid parser")
+                .id(),
+            original
+        );
+        let mut replacement = parser.to_vec();
+        // An empty custom section changes the module without changing its grammar.
+        replacement.extend_from_slice(&[0, 2, 1, b'x']);
+        std::fs::write(&wasm, replacement).expect("replace parser");
+        reconcile();
+        assert_ne!(
+            registry
+                .language_for_name("Entries")
+                .await
+                .expect("new parser")
+                .id(),
+            original
+        );
+    }
+
+    #[cfg(unix)]
+    #[gpui::test]
+    async fn user_language_reconciles_linked_queries(cx: &mut TestAppContext) {
+        let tree = TempTree::new(serde_json::json!({"records": {
+            "config.toml": "name = 'Records'\ngrammar = 'json'",
+            "queries.scm": "(number) @number",
+        }}));
+        let folder = tree.path().join("records");
+        std::fs::write(
+            folder.join("json.wasm"),
+            include_bytes!("../test_data/json.wasm"),
+        )
+        .expect("write JSON parser");
+        let fs = fs::FakeFs::new(cx.executor());
+        fs.insert_tree_from_real_fs(tree.path(), tree.path()).await;
+        std::os::unix::fs::symlink("queries.scm", folder.join("highlights.scm"))
+            .expect("link highlights query");
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        registry.watch_user_languages(fs.clone(), tree.path().to_owned(), true);
+        cx.run_until_parked();
+        let original = registry
+            .language_for_name("Records")
+            .await
+            .expect("load Records")
+            .id();
+        let target = folder.join("queries.scm");
+        std::fs::write(&target, "(number) @constant").expect("edit linked query");
+        fs.emit_fs_event(&target, Some(fs::PathEventKind::Changed));
+        cx.run_until_parked();
+        let changed = registry
+            .language_for_name("Records")
+            .await
+            .expect("load Records")
+            .id();
+        assert_ne!(changed, original);
+        std::fs::write(&target, "(number) @number")
+            .expect("restore linked query without a watch event");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(35));
+        cx.run_until_parked();
+        let recovered = registry
+            .language_for_name("Records")
+            .await
+            .expect("load Records")
+            .id();
+        assert_ne!(recovered, changed);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(35));
+        cx.run_until_parked();
+        assert_eq!(
+            registry
+                .language_for_name("Records")
+                .await
+                .expect("load Records")
+                .id(),
+            recovered
+        );
+    }
+
+    #[gpui::test]
+    async fn user_language_reloads_edits_and_recovers_missed_events(cx: &mut TestAppContext) {
+        let tree = TempTree::new(serde_json::json!({
+            "records": {
+                "config.toml": "name = 'Records'\ngrammar = 'json'\npath_suffixes = ['rec']",
+                "highlights.scm": "(number) @number",
+            },
+            "other": { "config.toml": "name = 'Other'\npath_suffixes = ['other']" }
+        }));
+        let folder = tree.path().join("records");
+        let config = folder.join("config.toml");
+        let query = folder.join("highlights.scm");
+        let wasm = folder.join("json.wasm");
+        std::fs::write(&wasm, include_bytes!("../test_data/json.wasm")).expect("write parser");
+        let fs = fs::FakeFs::new(cx.executor());
+        fs.insert_tree_from_real_fs(tree.path(), tree.path()).await;
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        registry.watch_user_languages(fs.clone(), tree.path().to_owned(), true);
+        cx.run_until_parked();
+        let current = || {
+            registry
+                .language_for_file_path(Path::new("sample.rec"))
+                .expect("Records")
+        };
+        let original = current();
+        let other = registry.language_for_name("Other").await.expect("Other");
+        let edit = |path: &Path, contents: &str| {
+            std::fs::write(path, contents).expect("edit definition");
+            fs.emit_fs_event(path, Some(fs::PathEventKind::Changed));
+            cx.run_until_parked();
+        };
+        edit(&query, "(invalid_node) @number");
+        assert_eq!(current(), original);
+        edit(&query, "(number) @constant");
+        let updated = current();
+        assert_ne!(updated, original);
+        let language = registry
+            .language_for_name("Records")
+            .await
+            .expect("edited Records");
+        let theme =
+            theme::SyntaxTheme::new([("constant".to_owned(), gpui::rgba(0xff0000ff).into())]);
+        language.set_theme(&theme);
+        let text = Rope::from("[42]");
+        assert_eq!(
+            language
+                .highlight_text(&text, 0..4)
+                .next()
+                .map(|(_, id)| theme.get_capture_name(id)),
+            Some(Some("constant"))
+        );
+        edit(&folder.join("README.md"), "unrelated");
+        edit(&config, "name = [");
+        assert_eq!(current(), updated);
+        edit(
+            &config,
+            "name = 'Records'\ngrammar = 'json'\npath_suffixes = ['rec', 'record']",
+        );
+        let working = current();
+        assert_ne!(working, updated);
+        edit(&wasm, "invalid wasm");
+        assert_eq!(current(), working);
+        std::fs::write(&wasm, include_bytes!("../test_data/json.wasm")).expect("repair parser");
+        fs.emit_fs_event(&wasm, Some(fs::PathEventKind::Changed));
+        cx.run_until_parked();
+        assert_ne!(current(), working);
+        assert_eq!(
+            registry
+                .language_for_name("Other")
+                .await
+                .expect("other language")
+                .id(),
+            other.id()
+        );
+
+        // No event for this write. Direct reconciliation must still discover it.
+        std::fs::write(&config, "name = 'Entries'\npath_suffixes = ['entry']")
+            .expect("rename language");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(35));
+        cx.run_until_parked();
+        assert!(registry.language_for_name("Records").await.is_err());
+        assert!(
+            registry
+                .language_for_file_path(Path::new("sample.entry"))
+                .is_some()
+        );
+
+        std::fs::remove_file(&config).expect("remove definition");
+        fs.emit_fs_event(&config, Some(fs::PathEventKind::Removed));
+        cx.run_until_parked();
+        assert!(registry.language_for_name("Entries").await.is_err());
+        edit(&config, "name = 'Records'\npath_suffixes = ['rec']");
+        assert_ne!(current(), original);
+        std::fs::remove_dir_all(&folder).expect("remove folder");
+        fs.emit_fs_event(&folder, Some(fs::PathEventKind::Removed));
+        cx.run_until_parked();
+        assert!(registry.language_for_name("Records").await.is_err());
+
+        std::fs::create_dir(&folder).expect("recreate folder");
+        std::fs::write(&config, "name = 'Restored'\npath_suffixes = ['rec']")
+            .expect("add definition");
+        fs.emit_fs_event(&folder, Some(fs::PathEventKind::Created));
+        cx.run_until_parked();
+        assert!(registry.language_for_name("Restored").await.is_ok());
+    }
 
     fn grammar_fixtures() -> Result<TempTree> {
         let tree = TempTree::new(serde_json::json!({"html": {}, "html-jinja": {}}));

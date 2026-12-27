@@ -36,6 +36,7 @@ lsp.workspace                = true
 managed_resources.workspace  = true
 node_runtime.workspace       = true
 parking_lot.workspace        = true
+paths.workspace              = true
 pet.workspace                = true
 pet-conda.workspace          = true
 pet-core.workspace           = true
@@ -66,7 +67,6 @@ fs                               = { workspace = true, features = ["test-support
 http_client.workspace            = true
 indoc.workspace                  = true
 language                         = { workspace = true, features = ["test-support"] }
-paths.workspace                  = true
 pretty_assertions.workspace      = true
 project                          = { workspace = true, features = ["test-support"] }
 settings                         = { workspace = true, features = ["test-support"] }
