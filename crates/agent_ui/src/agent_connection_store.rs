@@ -25,6 +25,7 @@ pub enum AgentConnectionEntry {
 
 #[derive(Clone)]
 pub struct AgentConnectedState {
+    pub npm_fallback: Option<(String, String)>,
     pub connection: Rc<dyn AgentConnection>,
 }
 
@@ -189,12 +190,33 @@ impl AgentConnectionStore {
         server: Rc<dyn AgentServer>,
         cx: &mut Context<Self>,
     ) -> Entity<AgentConnectionEntry> {
-        if let Some(entry) = self.entries.get(&key) {
+        self.connect(key, server, false, cx)
+    }
+
+    pub(crate) fn update_connection(
+        &mut self,
+        key: Agent,
+        server: Rc<dyn AgentServer>,
+        cx: &mut Context<Self>,
+    ) -> Entity<AgentConnectionEntry> {
+        self.connect(key, server, true, cx)
+    }
+
+    fn connect(
+        &mut self,
+        key: Agent,
+        server: Rc<dyn AgentServer>,
+        retry_update: bool,
+        cx: &mut Context<Self>,
+    ) -> Entity<AgentConnectionEntry> {
+        if let Some(entry) = self.entries.get(&key)
+            && (!retry_update || matches!(entry.read(cx), AgentConnectionEntry::Connecting { .. }))
+        {
             return entry.clone();
         }
-
+        let previous = self.entries.get(&key).cloned();
         let (mut new_version_rx, mut loading_status_rx, connect_task) =
-            self.start_connection(server, cx);
+            self.start_connection(server, retry_update, cx);
         let connect_task = connect_task.shared();
 
         let entry = cx.new(|_cx| AgentConnectionEntry::Connecting {
@@ -240,7 +262,11 @@ impl AgentConnectionStore {
                                 }
                             })
                             .ok();
-                        this.entries.remove(&key);
+                        if let Some(previous) = previous {
+                            this.entries.insert(key, previous);
+                        } else {
+                            this.entries.remove(&key);
+                        }
                         cx.notify();
                     })
                     .ok();
@@ -327,6 +353,7 @@ impl AgentConnectionStore {
     fn start_connection(
         &self,
         server: Rc<dyn AgentServer>,
+        retry_update: bool,
         cx: &mut Context<Self>,
     ) -> (
         Receiver<Option<String>>,
@@ -337,12 +364,14 @@ impl AgentConnectionStore {
         let (loading_status_tx, loading_status_rx) = watch::channel::<Option<String>>(None);
 
         let agent_server_store = self.project.read(cx).agent_server_store().clone();
-        let delegate = AgentServerDelegate::new(
+        let mut delegate = AgentServerDelegate::new(
             agent_server_store,
             Some(new_version_tx),
             Some(loading_status_tx),
         );
 
+        delegate.retry_update = retry_update;
+        let npm_fallback = delegate.npm_fallback.clone();
         let shutdown = self.shutdown.as_ref().map(watch::Sender::receiver);
         let connect_task =
             shutdown.map(|shutdown| (server.connect(delegate, self.project.clone(), cx), shutdown));
@@ -376,7 +405,10 @@ impl AgentConnectionStore {
                 connection.shutdown();
                 return Err(owner_released());
             }
-            Ok(AgentConnectedState { connection })
+            Ok(AgentConnectedState {
+                connection,
+                npm_fallback: npm_fallback.get().cloned(),
+            })
         });
         (new_version_rx, loading_status_rx, connect_task)
     }

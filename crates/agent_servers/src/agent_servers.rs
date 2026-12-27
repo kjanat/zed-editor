@@ -29,6 +29,8 @@ pub use acp::{
 };
 
 pub struct AgentServerDelegate {
+    pub retry_update: bool,
+    pub npm_fallback: Arc<std::sync::OnceLock<(String, String)>>,
     store: Entity<AgentServerStore>,
     new_version_available: Option<watch::Sender<Option<String>>>,
     loading_status: Option<watch::Sender<Option<String>>>,
@@ -41,6 +43,8 @@ impl AgentServerDelegate {
         loading_status_tx: Option<watch::Sender<Option<String>>>,
     ) -> Self {
         Self {
+            retry_update: false,
+            npm_fallback: Default::default(),
             store,
             new_version_available: new_version_tx,
             loading_status: loading_status_tx,

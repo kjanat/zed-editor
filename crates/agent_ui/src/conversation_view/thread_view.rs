@@ -807,6 +807,8 @@ pub struct ThreadView {
     pub discarded_partial_edits: HashSet<acp_v2::ToolCallId>,
     pub is_loading_contents: bool,
     pub new_server_version_available: Option<SharedString>,
+    pub(super) installed_npm_version: Option<SharedString>,
+    updating_agent: bool,
     pub resumed_without_history: bool,
     elicitation_form_states: HashMap<ElicitationEntryId, ElicitationFormState>,
     pub _cancel_task: Option<Task<()>>,
@@ -1393,6 +1395,8 @@ impl ThreadView {
             discarded_partial_edits: HashSet::default(),
             is_loading_contents: false,
             new_server_version_available: None,
+            installed_npm_version: None,
+            updating_agent: false,
             elicitation_form_states: HashMap::default(),
             _cancel_task: None,
             _save_task: None,
@@ -3515,7 +3519,10 @@ impl ThreadView {
                         self.root_thread_id,
                         self.session_id.clone(),
                         title,
-                        std::future::ready(Ok(AgentConnectedState { connection })),
+                        std::future::ready(Ok(AgentConnectedState {
+                            connection,
+                            npm_fallback: None,
+                        })),
                         cx,
                     )
                 })
@@ -13896,15 +13903,60 @@ impl ThreadView {
         )
     }
 
-    fn render_new_version_callout(&self, version: &SharedString, cx: &mut Context<Self>) -> Div {
-        let server_view = self.server_view.clone();
-        let has_version = !version.is_empty();
-        let title = if has_version {
-            "New Version Available"
-        } else {
-            "Agent Update Available"
+    pub(super) fn update_agent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.updating_agent {
+            return;
+        }
+        let Some(view) = self.server_view.upgrade() else {
+            return;
         };
-        let button_label = if has_version {
+        let pending = view.update(cx, |view, cx| {
+            let entry = view.connection_store.update(cx, |store, cx| {
+                store.update_connection(view.connection_key.clone(), view.agent.clone(), cx)
+            });
+            entry.read(cx).wait_for_connection()
+        });
+        self.updating_agent = true;
+        cx.notify();
+        // Leave the active conversation intact through permission prompts,
+        // installation and the new adapter's ACP handshake.
+        cx.spawn_in(window, async move |this, cx| {
+            let result = pending.await;
+            let server = this.update(cx, |thread, cx| {
+                thread.updating_agent = false;
+                cx.notify();
+                thread.server_view.clone()
+            })?;
+            result.map_err(|error| anyhow::anyhow!("Agent update failed: {error}"))?;
+            server.update_in(cx, |view, window, cx| {
+                if view
+                    .root_thread_view()
+                    .as_ref()
+                    .map(|root| root.downgrade())
+                    == Some(this)
+                {
+                    view.reset(window, cx);
+                }
+            })?;
+            anyhow::Ok(())
+        })
+        .detach_and_notify_err(self.workspace.clone(), window, cx);
+    }
+
+    fn render_new_version_callout(&self, version: &SharedString, cx: &mut Context<Self>) -> Div {
+        let has_version = !version.is_empty();
+        let title: SharedString = if let Some(installed) = &self.installed_npm_version {
+            format!("Running v{installed} · v{version} available").into()
+        } else if has_version {
+            "New Version Available".into()
+        } else {
+            "Agent Update Available".into()
+        };
+        let button_label = if self.updating_agent {
+            "Updating…".to_string()
+        } else if self.installed_npm_version.is_some() {
+            "Retry update".to_string()
+        } else if has_version {
             format!("Update to v{}", version)
         } else {
             "Reconnect".to_string()
@@ -13934,11 +13986,8 @@ impl ThreadView {
                     Button::new("update-button", button_label)
                         .label_size(LabelSize::Small)
                         .style(ButtonStyle::Tinted(TintColor::Accent))
-                        .on_click(move |_, window, cx| {
-                            server_view
-                                .update(cx, |view, cx| view.reset(window, cx))
-                                .ok();
-                        }),
+                        .disabled(self.updating_agent)
+                        .on_click(cx.listener(|this, _, window, cx| this.update_agent(window, cx))),
                 ),
         )
     }
@@ -14661,9 +14710,10 @@ impl Render for ThreadView {
             .children(self.render_thread_retry_status_callout(cx))
             .children(self.render_thread_error(window, cx))
             .when_some(
-                match has_messages {
-                    true => None,
-                    false => self.new_server_version_available.clone(),
+                if has_messages && self.installed_npm_version.is_none() {
+                    None
+                } else {
+                    self.new_server_version_available.clone()
                 },
                 |this, version| this.child(self.render_new_version_callout(&version, cx)),
             )
