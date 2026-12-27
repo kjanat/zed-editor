@@ -387,7 +387,7 @@ encoding_rs                    = "0.8"
 env_logger                     = "0.11"
 etagere                        = "0.3"
 exec                           = "0.3.1"
-fancy-regex                    = "0.21"
+fancy-regex                    = "0.22"
 find-msvc-tools                = "0.1.11"
 flatbuffers                    = "26.0"
 flume                          = { version = "0.12", default-features = false, features = ["async"] }
@@ -451,7 +451,7 @@ itertools                      = "0.16.0"
 jiff                           = "1.0"
 js-sys                         = "0.3"
 json-schema-sort               = { version = "0.1", default-features = false }
-jsonschema                     = { version = "0.66", default-features = false }
+jsonschema                     = { version = "0.67", default-features = false }
 jsonwebtoken                   = { version = "12.0", default-features = false }
 jupyter-protocol               = "2.0.3"
 jupyter-websocket-client       = "3.0.0"
@@ -460,7 +460,7 @@ libc                           = "0.2"
 libsqlite3-sys                 = { version = "0.41.0", features = ["bundled"] }
 libwebrtc                      = "0.5.0"
 linkify                        = "0.12.0"
-livekit                        = { version = "0.14.0", features = ["rustls-tls-native-roots", "tokio"] }
+livekit                        = { version = "0.15.0", features = ["rustls-tls-native-roots", "tokio"] }
 log                            = { version = "0.4", default-features = false, features = ["std"] }
 lru                            = "0.19"
 lsp-types                      = { git = "https://github.com/zed-industries/lsp-types", rev = "82d7fc66ebdfabcfeb26ba16bbed9f3d26211fc3" }
@@ -469,7 +469,7 @@ markup5ever_rcdom              = "0.40"
 mdbook-html                    = { version = "=0.5.4", features = ["search"] }
 mdbook-preprocessor            = "=0.5.4"
 mdbook-renderer                = "=0.5.4"
-merman                         = { version = "=0.12.4", default-features = false }
+merman                         = { version = "=0.14.0", default-features = false }
 mime                           = "0.3.17"
 minidump-writer                = "0.15"
 minidumper                     = "0.11"
@@ -673,7 +673,7 @@ prost-types                    = "0.14"
 protox                         = "0.10"
 proxyvars                      = "0.2"
 pulldown-cmark                 = { version = "0.13.0", default-features = false }
-quick-xml                      = "0.42"
+quick-xml                      = "0.43"
 quote                          = "1.0.9"
 rand                           = { version = "0.10", default-features = false, features = ["std", "std_rng", "sys_rng"] }
 raw-window-handle              = "0.6"
@@ -736,7 +736,7 @@ shlex                          = "2.0"
 similar                        = "3.0"
 simplelog                      = { version = "0.12", default-features = false }
 slotmap                        = "1.0.6"
-smallvec                       = { version = "1.6", features = ["const_new", "union"] }
+smallvec                       = { version = "2.0", features = ["const_new", "union"] }
 smol                           = "2.0"
 spin                           = { version = "0.12", default-features = false, features = ["lock_api", "mutex", "spin_mutex"] }
 sqlformat                      = "0.5"
@@ -849,7 +849,7 @@ wasm_thread                    = {
 }
 wasmparser                     = "0.264"
 wasmtime                       = {
-  version          = "51.0.0",
+  version          = "52.0.0",
   default-features = false,
   features         = [
     "anyhow",
@@ -862,7 +862,7 @@ wasmtime                       = {
     "runtime",
   ]
 }
-wasmtime-wasi                  = { version = "51.0.0", default-features = false, features = ["p2"] }
+wasmtime-wasi                  = { version = "52.0.0", default-features = false, features = ["p2"] }
 wax                            = { version = "0.7", default-features = false }
 web-sys                        = "0.3"
 web-time                       = "1.1.0"
