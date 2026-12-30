@@ -47,7 +47,7 @@ pub fn app_identifier() -> &'static str {
         ReleaseChannel::Dev => "Zed-Editor-Dev",
         ReleaseChannel::Nightly => "Zed-Editor-Nightly",
         ReleaseChannel::Preview => "Zed-Editor-Preview",
-        ReleaseChannel::Stable => "Zed-Editor-Stable",
+        ReleaseChannel::Stable => "Zed-Kjanat-Stable",
     }
 }
 
@@ -230,7 +230,7 @@ impl ReleaseChannel {
                 ReleaseChannel::Dev => "ZedIndustries.Zed.Dev",
                 ReleaseChannel::Nightly => "ZedIndustries.Zed.Nightly",
                 ReleaseChannel::Preview => "ZedIndustries.Zed.Preview",
-                ReleaseChannel::Stable => "ZedIndustries.Zed",
+                ReleaseChannel::Stable => "kjanat.Zed",
             }
         } else {
             // Used as the Wayland application ID and X11 WM_CLASS.

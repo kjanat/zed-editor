@@ -2,10 +2,10 @@
 AppId={#AppId}
 AppName={#AppName}
 AppVerName={#AppDisplayName}
-AppPublisher=Zed Industries
-AppPublisherURL=https://www.zed.dev/
-AppSupportURL=https://www.zed.dev/
-AppUpdatesURL=https://www.zed.dev/
+AppPublisher=kjanat
+AppPublisherURL=https://github.com/kjanat/zed-editor
+AppSupportURL=https://github.com/kjanat/zed-editor/issues
+AppUpdatesURL=https://github.com/kjanat/zed-editor/releases
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 DisableReadyPage=yes

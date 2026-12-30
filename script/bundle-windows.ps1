@@ -269,18 +269,18 @@ function BuildInstaller {
 	$issFilePath = "$innoDir\zed.iss"
 	switch ($channel) {
 		"stable" {
-			$appId = "{{2DB0DA96-CA55-49BB-AF4F-64AF36A86712}"
+			$appId = "{{1CAAD2D9-7DAF-4E71-A67B-8DB74B14B7F5}"
 			$appIconName = "app-icon"
-			$appName = "Zed"
-			$appDisplayName = "Zed"
+			$appName = "Zed Kjanat"
+			$appDisplayName = "Zed Kjanat"
 			$appSetupName = "Zed-$Architecture"
 			# The mutex name here should match the mutex name in crates\zed\src\zed\windows_only_instance.rs
-			$appMutex = "Zed-Stable-Instance-Mutex"
+			$appMutex = "Zed-Kjanat-Stable-Instance-Mutex"
 			$appExeName = "Zed"
-			$regValueName = "Zed"
-			$appUserId = "ZedIndustries.Zed"
-			$appShellNameShort = "Z&ed"
-			$appAppxFullName = "ZedIndustries.Zed_1.0.0.0_neutral__japxn1gcva8rg"
+			$regValueName = "ZedKjanat"
+			$appUserId = "kjanat.Zed"
+			$appShellNameShort = "Z&ed Kjanat"
+			$appAppxFullName = "kjanat.Zed_1.0.0.0_neutral__h3ttbegn54818"
 		}
 		"preview" {
 			$appId = "{{F70E4811-D0E2-4D88-AC99-D63752799F95}"
