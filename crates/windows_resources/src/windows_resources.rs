@@ -44,10 +44,10 @@ const MANIFEST_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/resources/mani
 pub fn compile(manifest: bool) -> Result<(), Box<dyn std::error::Error>> {
     let channel = option_env!("RELEASE_CHANNEL").unwrap_or("dev");
     let (icon_filename, product_name) = match channel {
-        "stable" => ("app-icon.ico", "Zed Kjanat"),
-        "preview" => ("app-icon-preview.ico", "Zed Kjanat Preview"),
-        "nightly" => ("app-icon-nightly.ico", "Zed Kjanat Nightly"),
-        _ => ("app-icon-dev.ico", "Zed Kjanat Dev"),
+        "stable" => ("app-icon.ico", "Zed kjanat"),
+        "preview" => ("app-icon-preview.ico", "Zed kjanat Preview"),
+        "nightly" => ("app-icon-nightly.ico", "Zed kjanat Nightly"),
+        _ => ("app-icon-dev.ico", "Zed kjanat Dev"),
     };
     let icon = std::path::PathBuf::from(ICON_DIR).join(icon_filename);
     let icon_escaped = icon.to_string_lossy().replace('\\', "\\\\");

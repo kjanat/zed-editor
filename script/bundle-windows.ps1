@@ -302,57 +302,57 @@ function BuildInstaller {
 		"stable" {
 			$appId = "{{1CAAD2D9-7DAF-4E71-A67B-8DB74B14B7F5}"
 			$legacyAppId = "{2DB0DA96-CA55-49BB-AF4F-64AF36A86712}"
-			$appName = "Zed Kjanat"
-			$appDisplayName = "Zed Kjanat"
+			$appName = "Zed kjanat"
+			$appDisplayName = "Zed kjanat"
 			$appSetupName = "Zed-$Architecture"
 			# The mutex name here should match the mutex name in crates\zed\src\zed\windows_only_instance.rs
-			$appMutex = "Zed-Kjanat-Stable-Instance-Mutex"
+			$appMutex = "Zed-kjanat-Stable-Instance-Mutex"
 			$appExeName = "Zed"
-			$regValueName = "ZedKjanat"
+			$regValueName = "Zedkjanat"
 			$appUserId = "kjanat.Zed"
-			$appShellNameShort = "Z&ed Kjanat"
+			$appShellNameShort = "Z&ed kjanat"
 			$appAppxFullName = "kjanat.Zed_1.0.0.0_neutral__h3ttbegn54818"
 		}
 		"preview" {
 			$appId = "{{D6510E8D-4CC5-4032-BD04-1002C2BD8FD6}"
 			$legacyAppId = "{F70E4811-D0E2-4D88-AC99-D63752799F95}"
-			$appName = "Zed Kjanat Preview"
-			$appDisplayName = "Zed Kjanat Preview"
+			$appName = "Zed kjanat Preview"
+			$appDisplayName = "Zed kjanat Preview"
 			$appSetupName = "Zed-$Architecture"
 			# The mutex name here should match the mutex name in crates\zed\src\zed\windows_only_instance.rs
-			$appMutex = "Zed-Kjanat-Preview-Instance-Mutex"
+			$appMutex = "Zed-kjanat-Preview-Instance-Mutex"
 			$appExeName = "Zed"
-			$regValueName = "ZedKjanatPreview"
+			$regValueName = "ZedkjanatPreview"
 			$appUserId = "kjanat.Zed.Preview"
-			$appShellNameShort = "Z&ed Kjanat Preview"
+			$appShellNameShort = "Z&ed kjanat Preview"
 			$appAppxFullName = "kjanat.Zed.Preview_1.0.0.0_neutral__h3ttbegn54818"
 		}
 		"nightly" {
 			$appId = "{{E2BAA4FB-11A4-4B49-9C40-7ECD00E9BF44}"
 			$legacyAppId = "{1BDB21D3-14E7-433C-843C-9C97382B2FE0}"
-			$appName = "Zed Kjanat Nightly"
-			$appDisplayName = "Zed Kjanat Nightly"
+			$appName = "Zed kjanat Nightly"
+			$appDisplayName = "Zed kjanat Nightly"
 			$appSetupName = "Zed-$Architecture"
 			# The mutex name here should match the mutex name in crates\zed\src\zed\windows_only_instance.rs
-			$appMutex = "Zed-Kjanat-Nightly-Instance-Mutex"
+			$appMutex = "Zed-kjanat-Nightly-Instance-Mutex"
 			$appExeName = "Zed"
-			$regValueName = "ZedKjanatNightly"
+			$regValueName = "ZedkjanatNightly"
 			$appUserId = "kjanat.Zed.Nightly"
-			$appShellNameShort = "Z&ed Kjanat Nightly"
+			$appShellNameShort = "Z&ed kjanat Nightly"
 			$appAppxFullName = "kjanat.Zed.Nightly_1.0.0.0_neutral__h3ttbegn54818"
 		}
 		"dev" {
 			$appId = "{{2D4DF07E-068B-4B1A-90E6-E70315E697FF}"
 			$legacyAppId = "{8357632E-24A4-4F32-BA97-E575B4D1FE5D}"
-			$appName = "Zed Kjanat Dev"
-			$appDisplayName = "Zed Kjanat Dev"
+			$appName = "Zed kjanat Dev"
+			$appDisplayName = "Zed kjanat Dev"
 			$appSetupName = "Zed-$Architecture"
 			# The mutex name here should match the mutex name in crates\zed\src\zed\windows_only_instance.rs
-			$appMutex = "Zed-Kjanat-Dev-Instance-Mutex"
+			$appMutex = "Zed-kjanat-Dev-Instance-Mutex"
 			$appExeName = "Zed"
-			$regValueName = "ZedKjanatDev"
+			$regValueName = "ZedkjanatDev"
 			$appUserId = "kjanat.Zed.Dev"
-			$appShellNameShort = "Z&ed Kjanat Dev"
+			$appShellNameShort = "Z&ed kjanat Dev"
 			$appAppxFullName = "kjanat.Zed.Dev_1.0.0.0_neutral__h3ttbegn54818"
 		}
 		default {
@@ -434,7 +434,7 @@ if ($env:CI -and -not $SkipSentryUpload) {
 if ($buildSuccess) {
 	Write-Output "Build successful"
 	if ($Install) {
-		Write-Output "Installing Zed Kjanat..."
+		Write-Output "Installing Zed kjanat..."
 		Start-Process -FilePath "$env:ZED_WORKSPACE/target/Zed-$Architecture.exe"
 	}
 	exit 0

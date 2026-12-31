@@ -19,7 +19,7 @@
 		Version="1.0.0.0"
 	/>
 	<Properties>
-		<DisplayName>Zed Kjanat Preview</DisplayName>
+		<DisplayName>Zed kjanat Preview</DisplayName>
 
 		<PublisherDisplayName>kjanat</PublisherDisplayName>
 		<Logo>resources\logo_50x50.png</Logo>
@@ -44,15 +44,15 @@
 	</Capabilities>
 	<Applications>
 		<Application
-			Id="ZedKjanatPreview"
+			Id="ZedkjanatPreview"
 			Executable="Zed.exe"
 			uap10:TrustLevel="mediumIL"
 			uap10:RuntimeBehavior="win32App"
 		>
 			<uap:VisualElements
 				AppListEntry="none"
-				DisplayName="Zed Kjanat Preview"
-				Description="Zed Kjanat Preview explorer command injector"
+				DisplayName="Zed kjanat Preview"
+				Description="Zed kjanat Preview explorer command injector"
 				BackgroundColor="transparent"
 				Square150x150Logo="resources\logo_150x150.png"
 				Square44x44Logo="resources\logo_44x44.png"
@@ -63,19 +63,19 @@
 					<desktop4:FileExplorerContextMenus>
 						<desktop5:ItemType Type="Directory">
 							<desktop5:Verb
-								Id="OpenWithZedKjanatPreview"
+								Id="OpenWithZedkjanatPreview"
 								Clsid="992c2870-111b-46ed-a5a4-904ec4d91e77"
 							/>
 						</desktop5:ItemType>
 						<desktop5:ItemType Type="Directory\Background">
 							<desktop5:Verb
-								Id="OpenWithZedKjanatPreview"
+								Id="OpenWithZedkjanatPreview"
 								Clsid="992c2870-111b-46ed-a5a4-904ec4d91e77"
 							/>
 						</desktop5:ItemType>
 						<desktop5:ItemType Type="*">
 							<desktop5:Verb
-								Id="OpenWithZedKjanatPreview"
+								Id="OpenWithZedkjanatPreview"
 								Clsid="992c2870-111b-46ed-a5a4-904ec4d91e77"
 							/>
 						</desktop5:ItemType>
@@ -83,7 +83,7 @@
 				</desktop4:Extension>
 				<com:Extension Category="windows.comServer">
 					<com:ComServer>
-						<com:SurrogateServer DisplayName="Zed Kjanat Preview">
+						<com:SurrogateServer DisplayName="Zed kjanat Preview">
 							<com:Class
 								Id="992c2870-111b-46ed-a5a4-904ec4d91e77"
 								Path="zed_explorer_command_injector.dll"

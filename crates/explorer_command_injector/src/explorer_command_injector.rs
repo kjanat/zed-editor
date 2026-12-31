@@ -44,7 +44,7 @@ struct ExplorerCommandInjector;
 impl IExplorerCommand_Impl for ExplorerCommandInjector_Impl {
     fn GetTitle(&self, _: Ref<IShellItemArray>) -> Result<windows_core::PWSTR> {
         let command_description =
-            retrieve_command_description().unwrap_or(HSTRING::from("Open with Zed Kjanat"));
+            retrieve_command_description().unwrap_or(HSTRING::from("Open with Zed kjanat"));
         unsafe { SHStrDupW(&command_description) }
     }
 
@@ -180,10 +180,10 @@ fn get_zed_exe_path() -> Option<String> {
 #[inline]
 fn retrieve_command_description() -> Result<HSTRING> {
     const REG_PATH: &str = cfg_select! {
-        feature = "stable" => { r#"Software\Classes\ZedKjanatContextMenu"# },
-        feature = "preview" => { r#"Software\Classes\ZedKjanatPreviewContextMenu"# },
-        feature = "nightly" => { r#"Software\Classes\ZedKjanatNightlyContextMenu"# },
-        _ => { r#"Software\Classes\ZedKjanatDevContextMenu"# },
+        feature = "stable" => { r#"Software\Classes\ZedkjanatContextMenu"# },
+        feature = "preview" => { r#"Software\Classes\ZedkjanatPreviewContextMenu"# },
+        feature = "nightly" => { r#"Software\Classes\ZedkjanatNightlyContextMenu"# },
+        _ => { r#"Software\Classes\ZedkjanatDevContextMenu"# },
     };
 
     let key = windows_registry::CURRENT_USER.open(REG_PATH)?;

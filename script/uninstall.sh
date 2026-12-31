@@ -38,7 +38,7 @@ main() {
 
 	"$platform"
 
-	echo "Zed Kjanat has been uninstalled"
+	echo "Zed kjanat has been uninstalled"
 }
 
 linux() {
@@ -102,25 +102,25 @@ linux() {
 }
 
 macos() {
-	app="Zed Kjanat.app"
+	app="Zed kjanat.app"
 	app_id="io.github.kjanat.Zed"
 	case "$channel" in
 		nightly)
-			app="Zed Kjanat Nightly.app"
+			app="Zed kjanat Nightly.app"
 			app_id="io.github.kjanat.ZedNightly"
 			;;
 		preview)
-			app="Zed Kjanat Preview.app"
+			app="Zed kjanat Preview.app"
 			app_id="io.github.kjanat.ZedPreview"
 			;;
 		dev)
-			app="Zed Kjanat Dev.app"
+			app="Zed kjanat Dev.app"
 			app_id="io.github.kjanat.ZedDev"
 			;;
 	esac
 
 	# The original bundle name is shared with upstream. Check its installed ID.
-	legacy="/Applications/Zed${app#Zed Kjanat}"
+	legacy="/Applications/Zed${app#Zed kjanat}"
 	if [ ! -L "$legacy" ] && [ -f "$legacy/Contents/Info.plist" ] \
 		&& [ "$(plutil -extract CFBundleIdentifier raw -o - "$legacy/Contents/Info.plist")" = "$app_id" ]; then
 		unlink_cli "$legacy/Contents/MacOS/cli"

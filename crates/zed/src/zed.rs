@@ -1750,7 +1750,7 @@ fn open_about_window(cx: &mut App) {
         WindowOptions {
             use_display_p3: WorkspaceSettings::get_global(cx).use_display_p3,
             titlebar: Some(TitlebarOptions {
-                title: Some("About Zed Kjanat".into()),
+                title: Some("About Zed kjanat".into()),
                 appears_transparent: true,
                 traffic_light_position: Some(point(px(12.), px(12.))),
             }),

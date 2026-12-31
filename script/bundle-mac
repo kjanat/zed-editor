@@ -351,7 +351,7 @@ function sign_app_binaries() {
         mkdir -p ${dmg_source_directory}
         mv "${app_path}" "${dmg_source_directory}"
         # Older updaters rsync from the running bundle's name on the mounted DMG.
-        legacy_name="${bundle_name/Zed Kjanat/Zed}"
+        legacy_name="${bundle_name/Zed kjanat/Zed}"
         if [[ "$legacy_name" != "$bundle_name" ]]; then
             ln -s "$bundle_name" "$dmg_source_directory/$legacy_name"
             chflags -h hidden "$dmg_source_directory/$legacy_name"

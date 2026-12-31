@@ -1,5 +1,5 @@
 name: zed-kjanat
-title: Zed Kjanat
+title: Zed kjanat
 base: core26
 version: "$RELEASE_VERSION"
 summary: The editor for what's next

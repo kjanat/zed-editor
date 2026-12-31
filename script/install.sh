@@ -56,9 +56,9 @@ main() {
 
 	zed_command="$(command -v zed-kjanat || true)"
 	if [ "${zed_command}" = "${HOME}/.local/bin/zed-kjanat" ]; then
-		echo "Zed Kjanat has been installed. Run with 'zed-kjanat'"
+		echo "Zed kjanat has been installed. Run with 'zed-kjanat'"
 	else
-		echo "To run Zed Kjanat from your terminal, add ~/.local/bin to your PATH"
+		echo "To run Zed kjanat from your terminal, add ~/.local/bin to your PATH"
 		echo "Run:"
 
 		case "${SHELL}" in
@@ -91,7 +91,7 @@ linux() {
 	if [ -n "${ZED_BUNDLE_PATH:-}" ]; then
 		cp "${ZED_BUNDLE_PATH}" "${temp}/zed-linux-${arch}.tar.gz"
 	else
-		echo "Downloading Zed Kjanat version: ${ZED_VERSION}"
+		echo "Downloading Zed kjanat version: ${ZED_VERSION}"
 		if [ "${ZED_VERSION}" = "latest" ]; then
 			url="https://github.com/kjanat/zed-editor/releases/latest/download/zed-linux-${arch}.tar.gz"
 		else
@@ -173,7 +173,7 @@ linux() {
 }
 
 macos() {
-	echo "Downloading Zed Kjanat version: ${ZED_VERSION}"
+	echo "Downloading Zed kjanat version: ${ZED_VERSION}"
 	if [ "${ZED_VERSION}" = "latest" ]; then
 		url="https://github.com/kjanat/zed-editor/releases/latest/download/Zed-${arch}.dmg"
 	else

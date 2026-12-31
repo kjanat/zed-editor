@@ -40,10 +40,10 @@ class ForkIdentityTests(unittest.TestCase):
             with self.subTest(channel=channel):
                 variant = channel.title()
                 suffix = "" if channel == "stable" else variant
-                name = ("Zed Kjanat " + suffix).strip()
+                name = ("Zed kjanat " + suffix).strip()
                 app_id = "io.github.kjanat.Zed" + suffix
                 windows_id = "kjanat.Zed" + ("." + suffix if suffix else "")
-                mutex = "Zed-Kjanat-" + variant
+                mutex = "Zed-kjanat-" + variant
                 for value in (name, app_id, windows_id, mutex):
                     self.assertIn(f'ReleaseChannel::{variant} => "{value}"', runtime)
                 bundle = metadata["bundle-" + channel]
@@ -72,7 +72,7 @@ class ForkIdentityTests(unittest.TestCase):
                 self.assertIn(f'"{name}"', resources)
                 self.assertEqual(values["appMutex"], mutex + "-Instance-Mutex")
                 self.assertEqual(values["appUserId"], windows_id)
-                self.assertEqual(values["regValueName"], "ZedKjanat" + suffix)
+                self.assertEqual(values["regValueName"], "Zedkjanat" + suffix)
 
                 manifest = "AppxManifest" + ("-" + suffix if suffix else "") + ".xml"
                 self.assertIn(manifest, script)

@@ -44,10 +44,10 @@ pub static RELEASE_CHANNEL: LazyLock<ReleaseChannel> =
 #[cfg(target_os = "windows")]
 pub fn app_identifier() -> &'static str {
     match *RELEASE_CHANNEL {
-        ReleaseChannel::Dev => "Zed-Kjanat-Dev",
-        ReleaseChannel::Nightly => "Zed-Kjanat-Nightly",
-        ReleaseChannel::Preview => "Zed-Kjanat-Preview",
-        ReleaseChannel::Stable => "Zed-Kjanat-Stable",
+        ReleaseChannel::Dev => "Zed-kjanat-Dev",
+        ReleaseChannel::Nightly => "Zed-kjanat-Nightly",
+        ReleaseChannel::Preview => "Zed-kjanat-Preview",
+        ReleaseChannel::Stable => "Zed-kjanat-Stable",
     }
 }
 
@@ -205,10 +205,10 @@ impl ReleaseChannel {
     /// Returns the display name for this [`ReleaseChannel`].
     pub fn display_name(&self) -> &'static str {
         match self {
-            ReleaseChannel::Dev => "Zed Kjanat Dev",
-            ReleaseChannel::Nightly => "Zed Kjanat Nightly",
-            ReleaseChannel::Preview => "Zed Kjanat Preview",
-            ReleaseChannel::Stable => "Zed Kjanat",
+            ReleaseChannel::Dev => "Zed kjanat Dev",
+            ReleaseChannel::Nightly => "Zed kjanat Nightly",
+            ReleaseChannel::Preview => "Zed kjanat Preview",
+            ReleaseChannel::Stable => "Zed kjanat",
         }
     }
 

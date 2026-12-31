@@ -46,10 +46,10 @@ fn address() -> SocketAddr {
 
 fn instance_handshake() -> &'static str {
     match *release_channel::RELEASE_CHANNEL {
-        ReleaseChannel::Dev => "Zed Kjanat Dev Instance Running",
-        ReleaseChannel::Nightly => "Zed Kjanat Nightly Instance Running",
-        ReleaseChannel::Preview => "Zed Kjanat Preview Instance Running",
-        ReleaseChannel::Stable => "Zed Kjanat Stable Instance Running",
+        ReleaseChannel::Dev => "Zed kjanat Dev Instance Running",
+        ReleaseChannel::Nightly => "Zed kjanat Nightly Instance Running",
+        ReleaseChannel::Preview => "Zed kjanat Preview Instance Running",
+        ReleaseChannel::Stable => "Zed kjanat Stable Instance Running",
     }
 }
 

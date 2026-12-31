@@ -235,7 +235,7 @@ fn start_etw_recording(cx: &mut App, heap_pid: Option<u32>) {
     .detach();
 }
 
-const INSTANCE_NAME: &str = "Zed Kjanat";
+const INSTANCE_NAME: &str = "Zed kjanat";
 
 const BUILTIN_PROFILES: &[&str] = &[
     "CPU.Verbose.Memory",

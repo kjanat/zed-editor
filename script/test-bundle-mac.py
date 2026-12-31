@@ -46,7 +46,7 @@ elif command == "cargo":
             with (root / "commands").open("a") as log:
                 log.write("unexpected rebuild\n")
             (output / "zed").write_text("rebuilt zed")
-        bundle = output / "bundle" / "osx" / "Zed Kjanat.app"
+        bundle = output / "bundle" / "osx" / "Zed kjanat.app"
         (bundle / "Contents" / "MacOS").mkdir(parents=True)
         shutil.copyfile(output / "zed", bundle / "Contents" / "MacOS" / "zed")
         print(bundle)
@@ -81,7 +81,7 @@ class BundleMacTests(unittest.TestCase):
         licenses.chmod(0o755)
         (root / "crates" / "zed" / "RELEASE_CHANNEL").write_text("stable\n")
         (root / "crates" / "zed" / "Cargo.toml").write_text(
-            '[package.metadata.bundle-stable]\nname = "Zed Kjanat"\n'
+            '[package.metadata.bundle-stable]\nname = "Zed kjanat"\n'
         )
 
         tools = root / "tools"
@@ -149,7 +149,7 @@ class BundleMacTests(unittest.TestCase):
             self.assertLess(max(indices), bundle_index)
         output = root / "target" / target / "release"
         self.assertEqual(
-            (output / "bundle/osx/Zed Kjanat.app/Contents/MacOS/zed").read_text(),
+            (output / "bundle/osx/Zed kjanat.app/Contents/MacOS/zed").read_text(),
             "stripped zed",
         )
         for name in ["zed", "remote_server"]:
@@ -209,7 +209,7 @@ class BundleMacTests(unittest.TestCase):
                     root
                     / "target/aarch64-apple-darwin"
                     / profile
-                    / "bundle/osx/Zed Kjanat.app/Contents/MacOS/zed"
+                    / "bundle/osx/Zed kjanat.app/Contents/MacOS/zed"
                 )
                 self.assertEqual(binary.read_text(), "unstripped zed")
 

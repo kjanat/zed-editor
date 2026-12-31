@@ -12,7 +12,7 @@ use workspace::{Toast, Workspace};
 actions!(
     cli,
     [
-        /// Installs the Zed Kjanat CLI tool to the system PATH.
+        /// Installs the Zed kjanat CLI tool to the system PATH.
         InstallCliBinary,
     ]
 );
@@ -111,7 +111,7 @@ pub fn install_cli_binary(window: &mut Window, cx: &mut Context<Workspace>) {
                                     "You can add `zed-kjanat` to your PATH manually.",
                                     cx,
                                 )
-                                .with_title("Couldn't install the Zed Kjanat CLI")
+                                .with_title("Couldn't install the Zed kjanat CLI")
                                 .more_info_message("Show me how")
                                 .more_info_url(CANT_INSTALL_DOCS_URL)
                             })
@@ -141,7 +141,7 @@ pub fn install_cli_binary(window: &mut Window, cx: &mut Context<Workspace>) {
         Ok(())
     })
     .detach_and_prompt_err(
-        "Cannot install the Zed Kjanat CLI",
+        "Cannot install the Zed kjanat CLI",
         window,
         cx,
         |_, _, _| None,

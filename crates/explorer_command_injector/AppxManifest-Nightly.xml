@@ -19,7 +19,7 @@
 		Version="1.0.0.0"
 	/>
 	<Properties>
-		<DisplayName>Zed Kjanat Nightly</DisplayName>
+		<DisplayName>Zed kjanat Nightly</DisplayName>
 
 		<PublisherDisplayName>kjanat</PublisherDisplayName>
 		<Logo>resources\logo_50x50.png</Logo>
@@ -44,15 +44,15 @@
 	</Capabilities>
 	<Applications>
 		<Application
-			Id="ZedKjanatNightly"
+			Id="ZedkjanatNightly"
 			Executable="Zed.exe"
 			uap10:TrustLevel="mediumIL"
 			uap10:RuntimeBehavior="win32App"
 		>
 			<uap:VisualElements
 				AppListEntry="none"
-				DisplayName="Zed Kjanat Nightly"
-				Description="Zed Kjanat Nightly explorer command injector"
+				DisplayName="Zed kjanat Nightly"
+				Description="Zed kjanat Nightly explorer command injector"
 				BackgroundColor="transparent"
 				Square150x150Logo="resources\logo_150x150.png"
 				Square44x44Logo="resources\logo_44x44.png"
@@ -63,19 +63,19 @@
 					<desktop4:FileExplorerContextMenus>
 						<desktop5:ItemType Type="Directory">
 							<desktop5:Verb
-								Id="OpenWithZedKjanatNightly"
+								Id="OpenWithZedkjanatNightly"
 								Clsid="0e49d0b6-efed-490f-a796-2124f3be9c47"
 							/>
 						</desktop5:ItemType>
 						<desktop5:ItemType Type="Directory\Background">
 							<desktop5:Verb
-								Id="OpenWithZedKjanatNightly"
+								Id="OpenWithZedkjanatNightly"
 								Clsid="0e49d0b6-efed-490f-a796-2124f3be9c47"
 							/>
 						</desktop5:ItemType>
 						<desktop5:ItemType Type="*">
 							<desktop5:Verb
-								Id="OpenWithZedKjanatNightly"
+								Id="OpenWithZedkjanatNightly"
 								Clsid="0e49d0b6-efed-490f-a796-2124f3be9c47"
 							/>
 						</desktop5:ItemType>
@@ -83,7 +83,7 @@
 				</desktop4:Extension>
 				<com:Extension Category="windows.comServer">
 					<com:ComServer>
-						<com:SurrogateServer DisplayName="Zed Kjanat Nightly">
+						<com:SurrogateServer DisplayName="Zed kjanat Nightly">
 							<com:Class
 								Id="0e49d0b6-efed-490f-a796-2124f3be9c47"
 								Path="zed_explorer_command_injector.dll"
