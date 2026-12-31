@@ -226,17 +226,17 @@ export APP_CLI="zed"
 export APP_ICON="zed"
 export APP_ARGS="%U"
 if [[ "$channel" == "preview" ]]; then
-  export APP_NAME="Zed Preview"
-  APP_ID="dev.zed.Zed-Preview"
+  export APP_NAME="Zed kjanat Preview"
+  APP_ID="io.github.kjanat.ZedPreview"
 elif [[ "$channel" == "nightly" ]]; then
-  export APP_NAME="Zed Nightly"
-  APP_ID="dev.zed.Zed-Nightly"
+  export APP_NAME="Zed kjanat Nightly"
+  APP_ID="io.github.kjanat.ZedNightly"
 elif [[ "$channel" == "dev" ]]; then
-  export APP_NAME="Zed Devel"
-  APP_ID="dev.zed.Zed-Dev"
+  export APP_NAME="Zed kjanat Dev"
+  APP_ID="io.github.kjanat.ZedDev"
 else
-  export APP_NAME="Zed"
-  APP_ID="dev.zed.Zed"
+  export APP_NAME="Zed kjanat"
+  APP_ID="io.github.kjanat.Zed"
 fi
 
 mkdir -p "${zed_dir}/share/applications"

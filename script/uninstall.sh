@@ -3,35 +3,22 @@ set -eu
 
 # Uninstalls Zed that was installed using the install.sh script
 
-check_remaining_installations() {
-	platform="$(uname -s)"
-	if [ "$platform" = "Darwin" ]; then
-		# Check for any Zed variants in /Applications
-		set -- /Applications/Zed*.app
-	else
-		# Check for any Zed variants in ~/.local
-		set -- "$HOME/.local/zed"*.app
+unlink_cli() {
+	if [ "$(readlink "$HOME/.local/bin/zed" || true)" = "$1" ]; then
+		rm -f "$HOME/.local/bin/zed"
 	fi
-	[ ! -e "$1" ]
-}
-
-prompt_remove_preferences() {
-	printf "Do you want to keep your Zed preferences? [Y/n] "
-	read -r response
-	case "$response" in
-		[nN] | [nN][oO])
-			rm -rf "$HOME/.config/zed"
-			echo "Preferences removed."
-			;;
-		*)
-			echo "Preferences kept."
-			;;
-	esac
 }
 
 main() {
 	platform="$(uname -s)"
 	channel="${ZED_CHANNEL:-stable}"
+	case "$channel" in
+		stable | nightly | preview | dev) ;;
+		*)
+			echo "Unknown release channel: $channel" >&2
+			exit 1
+			;;
+	esac
 
 	if [ "$platform" = "Darwin" ]; then
 		platform="macos"
@@ -44,7 +31,7 @@ main() {
 
 	"$platform"
 
-	echo "Zed has been uninstalled"
+	echo "Zed kjanat has been uninstalled"
 }
 
 linux() {
@@ -57,84 +44,88 @@ linux() {
 	db_suffix="stable"
 	case "$channel" in
 		stable)
-			appid="dev.zed.Zed"
+			appid="io.github.kjanat.Zed"
 			db_suffix="stable"
 			;;
 		nightly)
-			appid="dev.zed.Zed-Nightly"
+			appid="io.github.kjanat.ZedNightly"
 			db_suffix="nightly"
 			;;
 		preview)
-			appid="dev.zed.Zed-Preview"
+			appid="io.github.kjanat.ZedPreview"
 			db_suffix="preview"
 			;;
 		dev)
-			appid="dev.zed.Zed-Dev"
+			appid="io.github.kjanat.ZedDev"
 			db_suffix="dev"
-			;;
-		*)
-			echo "Unknown release channel: ${channel}. Using stable app ID."
-			appid="dev.zed.Zed"
-			db_suffix="stable"
 			;;
 	esac
 
+	# In-place updates keep the previous directory but replace its desktop entry.
+	legacy="$HOME/.local/zed$suffix.app"
+	legacy_id="dev.zed.Zed"
+	if [ "$channel" != stable ]; then
+		legacy_id="dev.zed.Zed-${appid#io.github.kjanat.Zed}"
+	fi
+	if [ ! -L "$legacy" ] && [ -f "$legacy/share/applications/$appid.desktop" ] \
+		&& [ ! -e "$legacy/share/applications/$legacy_id.desktop" ]; then
+		launcher="$HOME/.local/share/applications/$legacy_id.desktop"
+		if [ -f "$launcher" ] && grep -Fxq "Exec=$legacy/bin/zed %U" "$launcher"; then
+			rm -f "$launcher"
+		fi
+		unlink_cli "$legacy/bin/zed"
+		unlink_cli "$legacy/bin/cli"
+		rm -rf "$legacy"
+	fi
+
 	# Remove the app directory
-	rm -rf "$HOME/.local/zed$suffix.app"
+	rm -rf "$HOME/.local/zed-kjanat$suffix.app"
 
 	# Remove the binary symlink
-	rm -f "$HOME/.local/bin/zed"
+	unlink_cli "$HOME/.local/zed-kjanat$suffix.app/bin/zed"
+	unlink_cli "$HOME/.local/zed-kjanat$suffix.app/bin/cli"
 
 	# Remove the .desktop file
 	rm -f "$HOME/.local/share/applications/${appid}.desktop"
 
-	# Remove the database directory for this channel
-	rm -rf "$HOME/.local/share/zed/db/0-$db_suffix"
-
 	# Remove socket file
-	rm -f "$HOME/.local/share/zed/zed-$db_suffix.sock"
+	rm -f "$HOME/.local/share/zed/kzd-$db_suffix.sock"
 
-	# Remove the entire Zed directory if no installations remain
-	if check_remaining_installations; then
-		rm -rf "$HOME/.local/share/zed"
-		prompt_remove_preferences
-	fi
-
-	rm -rf "$HOME/.zed_server"
+	# Preferences, workspaces and remote servers are shared with upstream.
 }
 
 macos() {
-	app="Zed.app"
-	db_suffix="stable"
-	app_id="dev.zed.Zed"
+	app="Zed kjanat.app"
+	app_id="io.github.kjanat.Zed"
 	case "$channel" in
 		nightly)
-			app="Zed Nightly.app"
-			db_suffix="nightly"
-			app_id="dev.zed.Zed-Nightly"
+			app="Zed kjanat Nightly.app"
+			app_id="io.github.kjanat.ZedNightly"
 			;;
 		preview)
-			app="Zed Preview.app"
-			db_suffix="preview"
-			app_id="dev.zed.Zed-Preview"
+			app="Zed kjanat Preview.app"
+			app_id="io.github.kjanat.ZedPreview"
 			;;
 		dev)
-			app="Zed Dev.app"
-			db_suffix="dev"
-			app_id="dev.zed.Zed-Dev"
+			app="Zed kjanat Dev.app"
+			app_id="io.github.kjanat.ZedDev"
 			;;
 	esac
+
+	# The original bundle name is shared with upstream. Check its installed ID.
+	legacy="/Applications/Zed${app#Zed kjanat}"
+	if [ ! -L "$legacy" ] && [ -f "$legacy/Contents/Info.plist" ] \
+		&& [ "$(plutil -extract CFBundleIdentifier raw -o - "$legacy/Contents/Info.plist")" = "$app_id" ]; then
+		unlink_cli "$legacy/Contents/MacOS/cli"
+		rm -rf "$legacy"
+	fi
 
 	# Remove the app bundle
 	if [ -d "/Applications/$app" ]; then
 		rm -rf "/Applications/$app"
 	fi
 
-	# Remove the binary symlink
-	rm -f "$HOME/.local/bin/zed"
-
-	# Remove the database directory for this channel
-	rm -rf "$HOME/Library/Application Support/Zed/db/0-$db_suffix"
+	unlink_cli "/Applications/$app/Contents/MacOS/cli"
 
 	# Remove app-specific files and directories
 	rm -rf "$HOME/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/$app_id.sfl"*
@@ -142,16 +133,6 @@ macos() {
 	rm -rf "$HOME/Library/HTTPStorages/$app_id"
 	rm -rf "$HOME/Library/Preferences/$app_id.plist"
 	rm -rf "$HOME/Library/Saved Application State/$app_id.savedState"
-
-	# Remove the entire Zed directory if no installations remain
-	if check_remaining_installations; then
-		rm -rf "$HOME/Library/Application Support/Zed"
-		rm -rf "$HOME/Library/Logs/Zed"
-
-		prompt_remove_preferences
-	fi
-
-	rm -rf "$HOME/.zed_server"
 }
 
 main "$@"

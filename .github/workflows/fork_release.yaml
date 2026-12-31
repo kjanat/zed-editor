@@ -216,8 +216,8 @@ jobs:
           tag: *TAG
           arch: ${{ matrix.arch }}
         run: gh release upload "${tag}" --clobber="${CLOBBER}"
-          "target/release/zed-linux-${arch}.tar.gz#Zed for Linux (${arch}, tar.gz)"
-          "target/zed-remote-server-linux-${arch}.gz#Zed remote server for Linux (${arch})"
+          "target/release/zed-linux-${arch}.tar.gz#Zed kjanat for Linux (${arch}, tar.gz)"
+          "target/zed-remote-server-linux-${arch}.gz#Zed kjanat remote server for Linux (${arch})"
           "target/zed.symbols-linux-${arch}.dbg.tar.gz#Debug symbols for Linux (${arch}, DWARF)"
 
   bundle_mac:
@@ -274,8 +274,8 @@ jobs:
         if: *PushOrUpload
         env: { CLOBBER: *clobber, GH_TOKEN: *TOKEN, tag: *TAG, target: "${{ matrix.arch }}-apple-darwin", arch: "${{ matrix.arch }}" }
         run: gh release upload "${tag}" --clobber="${CLOBBER}"
-          "target/${target}/release/Zed-${arch}.dmg#Zed for macOS (${arch}, DMG)"
-          "target/zed-remote-server-macos-${arch}.gz#Zed remote server for macOS (${arch})"
+          "target/${target}/release/Zed-${arch}.dmg#Zed kjanat for macOS (${arch}, DMG)"
+          "target/zed-remote-server-macos-${arch}.gz#Zed kjanat remote server for macOS (${arch})"
           "target/zed.symbols-macos-${arch}.dwarf.tar.gz#Debug symbols for macOS (${arch}, DWARF)"
 
   bundle_windows:
@@ -339,8 +339,8 @@ jobs:
         if: *PushOrUpload
         env: { CLOBBER: *clobber, GH_TOKEN: *TOKEN, arch: "${{ matrix.arch }}", tag: *TAG }
         run: gh release upload "${tag}" --clobber="${CLOBBER}"
-          "target/Zed-${arch}.exe#Zed for Windows (${arch}, installer)"
-          "target/zed-remote-server-windows-${arch}.zip#Zed remote server for Windows (${arch})"
+          "target/Zed-${arch}.exe#Zed kjanat for Windows (${arch}, installer)"
+          "target/zed-remote-server-windows-${arch}.zip#Zed kjanat remote server for Windows (${arch})"
           "target/zed.symbols-windows-${arch}.dbg.zip#Debug symbols for Windows (${arch}, PDB)"
 
   remote_server_freebsd:
@@ -392,7 +392,7 @@ jobs:
       - name: Upload to the draft release
         if: *PushOrUpload
         env: { CLOBBER: *clobber, GH_TOKEN: *TOKEN, tag: *TAG }
-        run: gh release upload "${tag}" --clobber="${CLOBBER}" "zed-remote-server-freebsd-x86_64.gz#Zed remote server for FreeBSD (x86_64)"
+        run: gh release upload "${tag}" --clobber="${CLOBBER}" "zed-remote-server-freebsd-x86_64.gz#Zed kjanat remote server for FreeBSD (x86_64)"
 
   bwrap_linux:
     name: Build static bubblewrap for Linux

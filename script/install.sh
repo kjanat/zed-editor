@@ -54,11 +54,12 @@ main() {
 
 	"${platform}" "$@"
 
+	[ -L "$HOME/.local/bin/zed" ] || return 0
 	zed_command="$(command -v zed || true)"
 	if [ "${zed_command}" = "${HOME}/.local/bin/zed" ]; then
-		echo "Zed has been installed. Run with 'zed'"
+		echo "Zed kjanat has been installed. Run with 'zed'"
 	else
-		echo "To run Zed from your terminal, you must add ~/.local/bin to your PATH"
+		echo "To run Zed kjanat from your terminal, add ~/.local/bin to your PATH"
 		echo "Run:"
 
 		case "${SHELL}" in
@@ -79,11 +80,20 @@ main() {
 	fi
 }
 
+link_cli() {
+	mkdir -p "$HOME/.local/bin"
+	if [ -e "$HOME/.local/bin/zed" ] && [ ! -L "$HOME/.local/bin/zed" ]; then
+		echo "Keeping existing ~/.local/bin/zed. Run this installation with $1." >&2
+		return 0
+	fi
+	ln -sfn "$1" "$HOME/.local/bin/zed"
+}
+
 linux() {
 	if [ -n "${ZED_BUNDLE_PATH:-}" ]; then
 		cp "${ZED_BUNDLE_PATH}" "${temp}/zed-linux-${arch}.tar.gz"
 	else
-		echo "Downloading Zed version: ${ZED_VERSION}"
+		echo "Downloading Zed kjanat version: ${ZED_VERSION}"
 		if [ "${ZED_VERSION}" = "latest" ]; then
 			url="https://github.com/kjanat/zed-editor/releases/latest/download/zed-linux-${arch}.tar.gz"
 		else
@@ -100,29 +110,29 @@ linux() {
 	appid=""
 	case "${channel}" in
 		stable)
-			appid="dev.zed.Zed"
+			appid="io.github.kjanat.Zed"
 			;;
 		nightly)
-			appid="dev.zed.Zed-Nightly"
+			appid="io.github.kjanat.ZedNightly"
 			;;
 		preview)
-			appid="dev.zed.Zed-Preview"
+			appid="io.github.kjanat.ZedPreview"
 			;;
 		dev)
-			appid="dev.zed.Zed-Dev"
+			appid="io.github.kjanat.ZedDev"
 			;;
 		*)
 			echo "Unknown release channel: ${channel}. Using stable app ID."
-			appid="dev.zed.Zed"
+			appid="io.github.kjanat.Zed"
 			;;
 	esac
 
 	# Unpack
-	rm -rf "${HOME}/.local/zed${suffix}.app"
-	mkdir -p "${HOME}/.local/zed${suffix}.app"
-	tar -xzf "${temp}/zed-linux-${arch}.tar.gz" -C "${HOME}/.local/"
+	rm -rf "${HOME}/.local/zed-kjanat${suffix}.app"
+	mkdir -p "${HOME}/.local/zed-kjanat${suffix}.app"
+	tar -xzf "${temp}/zed-linux-${arch}.tar.gz" --strip-components=1 -C "${HOME}/.local/zed-kjanat${suffix}.app" "zed${suffix}.app"
 
-	zed_editor="${HOME}/.local/zed${suffix}.app/libexec/zed-editor"
+	zed_editor="${HOME}/.local/zed-kjanat${suffix}.app/libexec/zed-editor"
 	if [ -f "${zed_editor}" ] && command -v ldd >/dev/null 2>&1; then
 		missing="$(ldd "${zed_editor}" 2>/dev/null | sed -n 's/^[[:space:]]*\(.*\) => not found$/\1/p')"
 		if [ -n "${missing}" ]; then
@@ -136,28 +146,36 @@ linux() {
 	mkdir -p "${HOME}/.local/bin" "${HOME}/.local/share/applications"
 
 	# Link the binary
-	if [ -f "${HOME}/.local/zed${suffix}.app/bin/zed" ]; then
-		ln -sf "${HOME}/.local/zed${suffix}.app/bin/zed" "${HOME}/.local/bin/zed"
+	if [ -f "${HOME}/.local/zed-kjanat${suffix}.app/bin/zed" ]; then
+		link_cli "${HOME}/.local/zed-kjanat${suffix}.app/bin/zed"
 	else
 		# support for versions before 0.139.x.
-		ln -sf "${HOME}/.local/zed${suffix}.app/bin/cli" "${HOME}/.local/bin/zed"
+		link_cli "${HOME}/.local/zed-kjanat${suffix}.app/bin/cli"
 	fi
 
 	# Copy .desktop file
 	desktop_file_path="${HOME}/.local/share/applications/${appid}.desktop"
-	src_dir="${HOME}/.local/zed${suffix}.app/share/applications"
+	src_dir="${HOME}/.local/zed-kjanat${suffix}.app/share/applications"
 	if [ -f "${src_dir}/${appid}.desktop" ]; then
 		cp "${src_dir}/${appid}.desktop" "${desktop_file_path}"
 	else
-		# Fallback for older tarballs
-		cp "${src_dir}/zed${suffix}.desktop" "${desktop_file_path}"
+		# Earlier fork builds used upstream's desktop ID.
+		legacy_id="dev.zed.Zed"
+		if [ "$channel" != stable ]; then
+			legacy_id="dev.zed.Zed-${appid#io.github.kjanat.Zed}"
+		fi
+		if [ -f "${src_dir}/${legacy_id}.desktop" ]; then
+			cp "${src_dir}/${legacy_id}.desktop" "${desktop_file_path}"
+		else
+			cp "${src_dir}/zed${suffix}.desktop" "${desktop_file_path}"
+		fi
 	fi
-	sed -i "s|Icon=zed|Icon=${HOME}/.local/zed${suffix}.app/share/icons/hicolor/512x512/apps/zed.png|g" "${desktop_file_path}"
-	sed -i "s|Exec=zed|Exec=${HOME}/.local/zed${suffix}.app/bin/zed|g" "${desktop_file_path}"
+	sed -i "s|Icon=zed|Icon=${HOME}/.local/zed-kjanat${suffix}.app/share/icons/hicolor/512x512/apps/zed.png|g" "${desktop_file_path}"
+	sed -i "s|Exec=zed|Exec=${HOME}/.local/zed-kjanat${suffix}.app/bin/zed|g" "${desktop_file_path}"
 }
 
 macos() {
-	echo "Downloading Zed version: ${ZED_VERSION}"
+	echo "Downloading Zed kjanat version: ${ZED_VERSION}"
 	if [ "${ZED_VERSION}" = "latest" ]; then
 		url="https://github.com/kjanat/zed-editor/releases/latest/download/Zed-${arch}.dmg"
 	else
@@ -167,7 +185,13 @@ macos() {
 	hdiutil attach -quiet "${temp}/Zed-${arch}.dmg" -mountpoint "${temp}/mount"
 	app="$(
 		cd "${temp}/mount/"
-		echo *.app
+		for bundle in *.app; do
+			if [ -d "$bundle" ] && [ ! -L "$bundle" ]; then
+				printf '%s\n' "$bundle"
+				exit 0
+			fi
+		done
+		exit 1
 	)"
 	echo "Installing ${app}"
 	if [ -d "/Applications/${app}" ]; then
@@ -179,7 +203,7 @@ macos() {
 
 	mkdir -p "${HOME}/.local/bin"
 	# Link the binary
-	ln -sf "/Applications/${app}/Contents/MacOS/cli" "${HOME}/.local/bin/zed"
+	link_cli "/Applications/${app}/Contents/MacOS/cli"
 }
 
 main "$@"

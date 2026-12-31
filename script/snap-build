@@ -50,17 +50,17 @@ export SNAP_GRADE="stable"
 store_channel=""
 case "$channel" in
   stable)
-    export APP_ID="dev.zed.Zed"
+    export APP_ID="io.github.kjanat.Zed"
     export RELEASE_VERSION="$version"
     store_channel="latest/stable"
     ;;
   preview)
-    export APP_ID="dev.zed.Zed-Preview"
+    export APP_ID="io.github.kjanat.ZedPreview"
     export RELEASE_VERSION="$version-pre"
     store_channel="latest/beta"
     ;;
   nightly)
-    export APP_ID="dev.zed.Zed-Nightly"
+    export APP_ID="io.github.kjanat.ZedNightly"
     # Snap versions are limited to 32 characters, so this uses a short sha
     # rather than the full one in the version script/upload-nightly publishes.
     export RELEASE_VERSION="$version+nightly.$(git rev-parse --short=7 HEAD)"
@@ -69,7 +69,7 @@ case "$channel" in
     store_channel="latest/edge"
     ;;
   dev)
-    export APP_ID="dev.zed.Zed-Dev"
+    export APP_ID="io.github.kjanat.ZedDev"
     export RELEASE_VERSION="$version+dev.$(git rev-parse --short=7 HEAD)"
     export SNAP_GRADE="devel"
     ;;

@@ -1300,22 +1300,24 @@ async fn install_release_linux(
     } else {
         String::default()
     };
-    let app_folder_name = format!("zed{}.app", suffix);
-
-    let from = extracted.join(&app_folder_name);
-    let mut to = home_dir.join(".local");
-
-    let expected_suffix = format!("{}/libexec/zed-editor", app_folder_name);
-
-    if let Some(prefix) = running_app_path
-        .to_str()
-        .and_then(|str| str.strip_suffix(&expected_suffix))
-    {
-        to = PathBuf::from(prefix);
-    }
+    // Keep the archive layout readable by pre-rename clients. Update both
+    // legacy and new installations in place, including custom prefixes.
+    let archive_name = format!("zed{suffix}.app");
+    let install_name = format!("zed-kjanat{suffix}.app");
+    let executable = Path::new("libexec/zed-editor");
+    let to = running_app_path
+        .parent()
+        .and_then(Path::parent)
+        .filter(|root| {
+            (root.ends_with(&install_name) || root.ends_with(&archive_name))
+                && root.join(executable) == running_app_path
+        })
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| home_dir.join(".local").join(install_name));
+    let from = extracted.join(archive_name);
 
     let mut cmd = new_command("rsync");
-    cmd.args(["-av", "--delete"]).arg(&from).arg(&to);
+    cmd.args(["-av", "--delete"]).arg(from.join("")).arg(&to);
     let output = cmd
         .output()
         .await
@@ -1329,7 +1331,7 @@ async fn install_release_linux(
         String::from_utf8_lossy(&output.stderr)
     );
 
-    Ok(Some(to.join(expected_suffix)))
+    Ok(Some(to.join(executable)))
 }
 
 async fn install_release_macos(

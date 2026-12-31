@@ -2,12 +2,11 @@
 """Exercise macOS build and bundle preparation with simulated platform tools."""
 
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 MOCK_TOOL = r"""
 import os
@@ -39,7 +38,7 @@ elif command == "cargo":
         assert arguments[:2] == ["--config", ".cargo/bundle-config.toml"]
         packages = [arguments[i + 1] for i, value in enumerate(arguments) if value == "--package"]
         for package in packages:
-            (output / package).write_text("unstripped " + package)
+            (output / package.replace("_", "-")).write_text("unstripped " + package)
     elif "bundle" in arguments:
         if os.environ.get("BUNDLE_TEST_FAILURE") == "bundle":
             sys.exit(1)
@@ -47,23 +46,24 @@ elif command == "cargo":
             with (root / "commands").open("a") as log:
                 log.write("unexpected rebuild\n")
             (output / "zed").write_text("rebuilt zed")
-        bundle = output / "bundle" / "osx" / "Zed.app"
+        bundle = output / "bundle" / "osx" / "Zed kjanat.app"
         (bundle / "Contents" / "MacOS").mkdir(parents=True)
         shutil.copyfile(output / "zed", bundle / "Contents" / "MacOS" / "zed")
         print(bundle)
 elif command == "dsymutil":
     binary = Path(arguments[-1])
     assert binary.read_text().startswith("unstripped ")
-    Path(str(binary) + ".dwarf").write_text("symbols " + binary.name)
+    symbols = Path(arguments[arguments.index("-o") + 1]) if "-o" in arguments else Path(str(binary) + ".dwarf")
+    symbols.write_text("symbols " + binary.name.replace("-", "_"))
 elif command == "strip":
     binary = Path(arguments[-1])
     if binary.name != "cli":
-        assert Path(str(binary) + ".dwarf").exists()
+        assert binary.with_name(binary.name.replace("-", "_") + ".dwarf").exists()
     binary.write_text("stripped " + binary.name)
 elif command == "sentry-cli":
     for name in ["zed", "remote_server"]:
         directory = root / "target" / "aarch64-apple-darwin" / "release"
-        assert (directory / name).read_text() == "unstripped " + name
+        assert (directory / name.replace("_", "-")).read_text() == "unstripped " + name
         assert (directory / (name + ".dwarf")).exists()
 """
 
@@ -81,7 +81,7 @@ class BundleMacTests(unittest.TestCase):
         licenses.chmod(0o755)
         (root / "crates" / "zed" / "RELEASE_CHANNEL").write_text("stable\n")
         (root / "crates" / "zed" / "Cargo.toml").write_text(
-            '[package.metadata.bundle-stable]\nname = "Zed"\n'
+            '[package.metadata.bundle-stable]\nname = "Zed kjanat"\n'
         )
 
         tools = root / "tools"
@@ -95,7 +95,15 @@ class BundleMacTests(unittest.TestCase):
         # section so its ordering and error propagation are checked on Linux too.
         source = Path(__file__).with_name("bundle-mac").read_text()
         preparation = source.split("# DocumentTypes.plist references", 1)[0]
+        (root / "SDKSettings.plist").touch()
+        plist_buddy = tools / "PlistBuddy"
+        plist_buddy.write_text(
+            '#!/bin/sh\ncase "$2" in *CanonicalName) echo macosx26.0;; *) echo 26.0;; esac\n'
+        )
+        plist_buddy.chmod(0o755)
+        preparation = preparation.replace("/usr/libexec/PlistBuddy", "PlistBuddy")
         environment = {
+            "SDKROOT": str(root),
             "PATH": str(tools) + os.pathsep + os.environ["PATH"],
             "BUNDLE_TEST_ROOT": str(root),
         }
@@ -108,6 +116,7 @@ class BundleMacTests(unittest.TestCase):
             environment["BUNDLE_TEST_FAILURE"] = failure
         result = subprocess.run(
             ["bash", "-c", preparation, "bundle-mac", *options],
+            check=False,
             cwd=root,
             env=environment,
             capture_output=True,
@@ -140,7 +149,7 @@ class BundleMacTests(unittest.TestCase):
             self.assertLess(max(indices), bundle_index)
         output = root / "target" / target / "release"
         self.assertEqual(
-            (output / "bundle/osx/Zed.app/Contents/MacOS/zed").read_text(),
+            (output / "bundle/osx/Zed kjanat.app/Contents/MacOS/zed").read_text(),
             "stripped zed",
         )
         for name in ["zed", "remote_server"]:
@@ -200,7 +209,7 @@ class BundleMacTests(unittest.TestCase):
                     root
                     / "target/aarch64-apple-darwin"
                     / profile
-                    / "bundle/osx/Zed.app/Contents/MacOS/zed"
+                    / "bundle/osx/Zed kjanat.app/Contents/MacOS/zed"
                 )
                 self.assertEqual(binary.read_text(), "unstripped zed")
 

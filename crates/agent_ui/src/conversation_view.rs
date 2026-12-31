@@ -12471,7 +12471,7 @@ pub(crate) mod tests {
             editor::init(cx);
             agent_panel::init(cx);
             release_channel::init(semver::Version::new(0, 0, 0), cx);
-            cx.set_app_identity("dev.zed.Zed", "Zed");
+            cx.set_app_identity("io.github.kjanat.Zed", "Zed kjanat");
         });
     }
 
