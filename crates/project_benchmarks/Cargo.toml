@@ -26,7 +26,7 @@ managed_resources.workspace = true
 project.workspace           = true
 release_channel.workspace   = true
 remote                      = { workspace = true, features = ["build-remote-server-binary"] }
-rpassword                   = "7.4"
+rpassword                   = "8.0"
 semver.workspace            = true
 settings.workspace          = true
 
