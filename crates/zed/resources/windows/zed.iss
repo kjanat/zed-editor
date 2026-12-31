@@ -1647,6 +1647,9 @@ Root: HKCU; Subkey: "Software\{#RegValueName}\Capabilities\FileAssociations"; Va
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#AppName}"; ValueData: "Software\{#RegValueName}\Capabilities"; Flags: uninsdeletevalue
 
 [Code]
+var
+  UpdateAppDir: string;
+
 function WizardNotSilent(): Boolean;
 begin
   Result := not WizardSilent();
@@ -1776,6 +1779,31 @@ end;
 function IsUpdating(): Boolean;
 begin
   Result := SwitchHasValue('update', 'true') and WizardSilent();
+end;
+
+function InitializeSetup(): Boolean;
+var
+  SourceDir: string;
+begin
+  Result := True;
+  if not IsUpdating() then
+    Exit;
+
+  // Existing clients run <app>\updates\Zed.exe without /DIR. A new AppId
+  // cannot recover their install path, and the helper stages relative to it.
+  SourceDir := RemoveBackslashUnlessRoot(ExpandConstant('{src}'));
+  UpdateAppDir := ExtractFileDir(SourceDir);
+  Result := (CompareText(ExtractFileName(SourceDir), 'updates') = 0) and
+    FileExists(AddBackslash(UpdateAppDir) + '{#AppExeName}.exe') and
+    FileExists(AddBackslash(UpdateAppDir) + 'tools\auto_update_helper.exe');
+  if not Result then
+    Log('Cannot identify the installation to update from ' + SourceDir);
+end;
+
+procedure InitializeWizard();
+begin
+  if UpdateAppDir <> '' then
+    WizardForm.DirEdit.Text := UpdateAppDir;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
