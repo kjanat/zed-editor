@@ -77,6 +77,17 @@ class ForkIdentityTests(unittest.TestCase):
                 manifest = "AppxManifest" + ("-" + suffix if suffix else "") + ".xml"
                 self.assertIn(manifest, script)
                 xml = ET.parse(EXPLORER / manifest)
+                icon = "app-icon" if channel == "stable" else f"app-icon-{channel}"
+                self.assertTrue((ROOT / f"crates/zed/resources/{icon}.png").is_file())
+                self.assertEqual(
+                    xml.findtext(".//{*}Logo"), r"resources\logo_50x50.png"
+                )
+                visual = xml.find(".//{*}VisualElements")
+                for size in (44, 150):
+                    self.assertEqual(
+                        visual.get(f"Square{size}x{size}Logo"),
+                        rf"resources\logo_{size}x{size}.png",
+                    )
                 identity = xml.find("{*}Identity").attrib
                 self.assertEqual(identity["Name"], windows_id)
                 self.assertEqual(identity["Publisher"], "CN=kjanat")

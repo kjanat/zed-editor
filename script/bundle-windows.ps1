@@ -66,6 +66,8 @@ $env:ZED_RELEASE_CHANNEL = $channel
 $env:RELEASE_CHANNEL = $channel
 Pop-Location
 
+$appIconName = if ($channel -eq "stable") { "app-icon" } else { "app-icon-$channel" }
+
 function CheckEnvironmentVariables {
 	if (-not $env:CI) {
 		return
@@ -204,6 +206,36 @@ function UploadToSentry {
 	}
 }
 
+function New-AppxLogos {
+	param([string]$SourcePath, [string]$Destination)
+
+	Add-Type -AssemblyName System.Drawing
+	New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+	$source = [System.Drawing.Image]::FromFile($SourcePath)
+	try {
+		foreach ($size in 44, 50, 150) {
+			$bitmap = [System.Drawing.Bitmap]::new($size, $size)
+			try {
+				$graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+				try {
+					$graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+					$graphics.DrawImage($source, 0, 0, $size, $size)
+				}
+				finally {
+					$graphics.Dispose()
+				}
+				$bitmap.Save((Join-Path $Destination "logo_${size}x${size}.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+			}
+			finally {
+				$bitmap.Dispose()
+			}
+		}
+	}
+	finally {
+		$source.Dispose()
+	}
+}
+
 function MakeAppx {
 	switch ($channel) {
 		"stable" {
@@ -220,6 +252,8 @@ function MakeAppx {
 		}
 	}
 	Copy-Item -Path "$manifestFile" -Destination "$innoDir\make_appx\AppxManifest.xml"
+	$iconPath = Join-Path $env:ZED_WORKSPACE "crates/zed/resources/$appIconName.png"
+	New-AppxLogos -SourcePath $iconPath -Destination (Join-Path $innoDir "make_appx/resources")
 	# Add makeAppx.exe to Path
 	$sdk = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64"
 	$env:Path += ';' + $sdk
@@ -268,7 +302,6 @@ function BuildInstaller {
 		"stable" {
 			$appId = "{{1CAAD2D9-7DAF-4E71-A67B-8DB74B14B7F5}"
 			$legacyAppId = "{2DB0DA96-CA55-49BB-AF4F-64AF36A86712}"
-			$appIconName = "app-icon"
 			$appName = "Zed Kjanat"
 			$appDisplayName = "Zed Kjanat"
 			$appSetupName = "Zed-$Architecture"
@@ -283,7 +316,6 @@ function BuildInstaller {
 		"preview" {
 			$appId = "{{D6510E8D-4CC5-4032-BD04-1002C2BD8FD6}"
 			$legacyAppId = "{F70E4811-D0E2-4D88-AC99-D63752799F95}"
-			$appIconName = "app-icon-preview"
 			$appName = "Zed Kjanat Preview"
 			$appDisplayName = "Zed Kjanat Preview"
 			$appSetupName = "Zed-$Architecture"
@@ -298,7 +330,6 @@ function BuildInstaller {
 		"nightly" {
 			$appId = "{{E2BAA4FB-11A4-4B49-9C40-7ECD00E9BF44}"
 			$legacyAppId = "{1BDB21D3-14E7-433C-843C-9C97382B2FE0}"
-			$appIconName = "app-icon-nightly"
 			$appName = "Zed Kjanat Nightly"
 			$appDisplayName = "Zed Kjanat Nightly"
 			$appSetupName = "Zed-$Architecture"
@@ -313,7 +344,6 @@ function BuildInstaller {
 		"dev" {
 			$appId = "{{2D4DF07E-068B-4B1A-90E6-E70315E697FF}"
 			$legacyAppId = "{8357632E-24A4-4F32-BA97-E575B4D1FE5D}"
-			$appIconName = "app-icon-dev"
 			$appName = "Zed Kjanat Dev"
 			$appDisplayName = "Zed Kjanat Dev"
 			$appSetupName = "Zed-$Architecture"
