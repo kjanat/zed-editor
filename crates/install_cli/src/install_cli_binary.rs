@@ -140,5 +140,10 @@ pub fn install_cli_binary(window: &mut Window, cx: &mut Context<Workspace>) {
         register_zed_scheme(cx).await.log_err();
         Ok(())
     })
-    .detach_and_prompt_err("Cannot install the Zed Kjanat CLI", window, cx, |_, _, _| None);
+    .detach_and_prompt_err(
+        "Cannot install the Zed Kjanat CLI",
+        window,
+        cx,
+        |_, _, _| None,
+    );
 }
