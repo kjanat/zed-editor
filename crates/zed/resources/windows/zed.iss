@@ -26,6 +26,8 @@ MinVersion=10.0.16299
 SourceDir={#SourceDir}
 AppVersion={#Version}
 VersionInfoVersion={#Version}
+VersionInfoCompany=kjanat
+VersionInfoProductName={#AppName}
 ShowLanguageDialog=auto
 WizardStyle=modern
 
@@ -1230,11 +1232,6 @@ Root: HKCU; Subkey: "Software\Classes\{#RegValueName}SourceFile\DefaultIcon"; Va
 Root: HKCU; Subkey: "Software\Classes\{#RegValueName}SourceFile\shell\open"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}.exe"""
 Root: HKCU; Subkey: "Software\Classes\{#RegValueName}SourceFile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}.exe"" ""%1"""
 
-Root: HKCU; Subkey: "Software\Classes\Applications\{#AppExeName}.exe"; ValueType: none; ValueName: ""; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Applications\{#AppExeName}.exe\DefaultIcon"; ValueType: none; Flags: deletekey
-Root: HKCU; Subkey: "Software\Classes\Applications\{#AppExeName}.exe\shell\open"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExeName}.exe"""
-Root: HKCU; Subkey: "Software\Classes\Applications\{#AppExeName}.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}.exe"" ""%1"""
-
 Root: HKCU; Subkey: "Software\Classes\{#RegValueName}ContextMenu"; ValueType: expandsz; ValueName: "Title"; ValueData: "{cm:OpenWithContextMenu,{#ShellNameShort}}"; Tasks: addcontextmenufiles; Flags: uninsdeletekey; Check: IsWindows11OrLater
 Root: HKCU; Subkey: "Software\Classes\*\shell\{#RegValueName}"; ValueType: expandsz; ValueName: ""; ValueData: "{cm:OpenWithContextMenu,{#ShellNameShort}}"; Tasks: addcontextmenufiles; Flags: uninsdeletekey; Check: not IsWindows11OrLater
 Root: HKCU; Subkey: "Software\Classes\*\shell\{#RegValueName}"; ValueType: expandsz; ValueName: "Icon"; ValueData: "{app}\{#AppExeName}.exe"; Tasks: addcontextmenufiles; Check: not IsWindows11OrLater
@@ -1462,18 +1459,19 @@ Root: HKCU; Subkey: "Software\Classes\{#RegValueName}.cts\shell\open\command"; V
 ; Environment
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:AddToPath|{app}\bin}"; Tasks: addtopath; Check: NeedsAddToPath(ExpandConstant('{app}\bin'))
 
-; URI Scheme
-Root: HKCU; Subkey: "Software\Classes\zed"; ValueType: "string"; ValueData: "URL:zed Protocol"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\zed"; ValueType: "string"; ValueName: "URL Protocol"; ValueData: ""
-Root: HKCU; Subkey: "Software\Classes\zed\DefaultIcon"; ValueType: "string"; ValueData: "{app}\Zed.exe,1"
-Root: HKCU; Subkey: "Software\Classes\zed\shell\open\command"; ValueType: "string"; ValueData: """{app}\Zed.exe"" ""%1"""
+; Advertise zed:// without overriding another installation's handler.
+Root: HKCU; Subkey: "Software\Classes\zed"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Flags: createvalueifdoesntexist
+Root: HKCU; Subkey: "Software\Classes\{#RegValueName}.URL"; ValueType: "string"; ValueData: "URL:zed Protocol"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#RegValueName}.URL"; ValueType: "string"; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\{#RegValueName}.URL\DefaultIcon"; ValueType: "string"; ValueData: "{app}\Zed.exe,1"
+Root: HKCU; Subkey: "Software\Classes\{#RegValueName}.URL\shell\open\command"; ValueType: "string"; ValueData: """{app}\Zed.exe"" ""%1"""
 
 ; ------------------------------------------------------------
 ; Default Programs registration (Settings > Default apps / link types)
 Root: HKCU; Subkey: "Software\{#RegValueName}\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#AppDisplayName}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\{#RegValueName}\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "A high-performance, multiplayer code editor"
 Root: HKCU; Subkey: "Software\{#RegValueName}\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\{#AppExeName}.exe,0"
-Root: HKCU; Subkey: "Software\{#RegValueName}\Capabilities\URLAssociations"; ValueType: string; ValueName: "zed"; ValueData: "zed"
+Root: HKCU; Subkey: "Software\{#RegValueName}\Capabilities\URLAssociations"; ValueType: string; ValueName: "zed"; ValueData: "{#RegValueName}.URL"
 Root: HKCU; Subkey: "Software\{#RegValueName}\Capabilities\FileAssociations"; ValueType: string; ValueName: ".ascx"; ValueData: "{#RegValueName}.ascx"; Tasks: associatewithfiles
 Root: HKCU; Subkey: "Software\{#RegValueName}\Capabilities\FileAssociations"; ValueType: string; ValueName: ".asp"; ValueData: "{#RegValueName}.asp"; Tasks: associatewithfiles
 Root: HKCU; Subkey: "Software\{#RegValueName}\Capabilities\FileAssociations"; ValueType: string; ValueName: ".aspx"; ValueData: "{#RegValueName}.aspx"; Tasks: associatewithfiles
@@ -1806,13 +1804,28 @@ begin
     WizardForm.DirEdit.Text := UpdateAppDir;
 end;
 
+procedure RetireLegacyRegistration();
+var
+  LegacyKey, InstallLocation: string;
+begin
+  // The old product code also identifies upstream. Only retire an entry
+  // for the exact directory that launched this in-place update.
+  LegacyKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + '{#LegacyAppId}_is1';
+  if (CompareText(AddBackslash(ExpandConstant('{app}')), AddBackslash(UpdateAppDir)) = 0) and
+     RegQueryStringValue(HKCU, LegacyKey, 'InstallLocation', InstallLocation) and
+     (CompareText(AddBackslash(InstallLocation), AddBackslash(UpdateAppDir)) = 0) then
+    if not RegDeleteKeyIncludingSubkeys(HKCU, LegacyKey) then
+      Log('Could not retire the previous uninstall entry: ' + LegacyKey);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
     if IsUpdating() then
     begin
-      SaveStringToFile(ExpandConstant('{app}\updates\versions.txt'), '{#Version}' + #13#10, True);
+      if SaveStringToFile(ExpandConstant('{app}\updates\versions.txt'), '{#Version}' + #13#10, True) then
+        RetireLegacyRegistration();
     end
   end;
 end;

@@ -135,17 +135,11 @@ function BuildZedAndItsFriends {
 	Copy-Item -Path ".\$CargoOutDir\cli.exe" -Destination "$innoDir\cli.exe" -Force
 	Copy-Item -Path ".\$CargoOutDir\auto-update-helper.exe" -Destination "$innoDir\auto_update_helper.exe" -Force
 	# Build explorer_command_injector.dll
-	switch ($channel) {
-		"stable" {
-			cargo --config .cargo/bundle-config.toml build --release --features stable --no-default-features --package explorer_command_injector --target $target
-		}
-		"preview" {
-			cargo --config .cargo/bundle-config.toml build --release --features preview --no-default-features --package explorer_command_injector --target $target
-		}
-		default {
-			cargo --config .cargo/bundle-config.toml build --release --package explorer_command_injector --target $target
-		}
+	$features = @("--no-default-features")
+	if ($channel -ne "dev") {
+		$features += @("--features", $channel)
 	}
+	cargo --config .cargo/bundle-config.toml build --release @features --package explorer_command_injector --target $target
 	Copy-Item -Path ".\$CargoOutDir\explorer_command_injector.dll" -Destination "$innoDir\zed_explorer_command_injector.dll" -Force
 }
 
@@ -218,7 +212,10 @@ function MakeAppx {
 		"preview" {
 			$manifestFile = "$env:ZED_WORKSPACE\crates\explorer_command_injector\AppxManifest-Preview.xml"
 		}
-		default {
+		"dev" {
+			$manifestFile = "$env:ZED_WORKSPACE\crates\explorer_command_injector\AppxManifest-Dev.xml"
+		}
+		"nightly" {
 			$manifestFile = "$env:ZED_WORKSPACE\crates\explorer_command_injector\AppxManifest-Nightly.xml"
 		}
 	}
@@ -270,6 +267,7 @@ function BuildInstaller {
 	switch ($channel) {
 		"stable" {
 			$appId = "{{1CAAD2D9-7DAF-4E71-A67B-8DB74B14B7F5}"
+			$legacyAppId = "{2DB0DA96-CA55-49BB-AF4F-64AF36A86712}"
 			$appIconName = "app-icon"
 			$appName = "Zed Kjanat"
 			$appDisplayName = "Zed Kjanat"
@@ -283,46 +281,49 @@ function BuildInstaller {
 			$appAppxFullName = "kjanat.Zed_1.0.0.0_neutral__h3ttbegn54818"
 		}
 		"preview" {
-			$appId = "{{F70E4811-D0E2-4D88-AC99-D63752799F95}"
+			$appId = "{{D6510E8D-4CC5-4032-BD04-1002C2BD8FD6}"
+			$legacyAppId = "{F70E4811-D0E2-4D88-AC99-D63752799F95}"
 			$appIconName = "app-icon-preview"
-			$appName = "Zed Preview"
-			$appDisplayName = "Zed Preview"
+			$appName = "Zed Kjanat Preview"
+			$appDisplayName = "Zed Kjanat Preview"
 			$appSetupName = "Zed-$Architecture"
 			# The mutex name here should match the mutex name in crates\zed\src\zed\windows_only_instance.rs
-			$appMutex = "Zed-Preview-Instance-Mutex"
+			$appMutex = "Zed-Kjanat-Preview-Instance-Mutex"
 			$appExeName = "Zed"
-			$regValueName = "ZedPreview"
-			$appUserId = "ZedIndustries.Zed.Preview"
-			$appShellNameShort = "Z&ed Preview"
-			$appAppxFullName = "ZedIndustries.Zed.Preview_1.0.0.0_neutral__japxn1gcva8rg"
+			$regValueName = "ZedKjanatPreview"
+			$appUserId = "kjanat.Zed.Preview"
+			$appShellNameShort = "Z&ed Kjanat Preview"
+			$appAppxFullName = "kjanat.Zed.Preview_1.0.0.0_neutral__h3ttbegn54818"
 		}
 		"nightly" {
-			$appId = "{{1BDB21D3-14E7-433C-843C-9C97382B2FE0}"
+			$appId = "{{E2BAA4FB-11A4-4B49-9C40-7ECD00E9BF44}"
+			$legacyAppId = "{1BDB21D3-14E7-433C-843C-9C97382B2FE0}"
 			$appIconName = "app-icon-nightly"
-			$appName = "Zed Nightly"
-			$appDisplayName = "Zed Nightly"
+			$appName = "Zed Kjanat Nightly"
+			$appDisplayName = "Zed Kjanat Nightly"
 			$appSetupName = "Zed-$Architecture"
 			# The mutex name here should match the mutex name in crates\zed\src\zed\windows_only_instance.rs
-			$appMutex = "Zed-Nightly-Instance-Mutex"
+			$appMutex = "Zed-Kjanat-Nightly-Instance-Mutex"
 			$appExeName = "Zed"
-			$regValueName = "ZedNightly"
-			$appUserId = "ZedIndustries.Zed.Nightly"
-			$appShellNameShort = "Z&ed Editor Nightly"
-			$appAppxFullName = "ZedIndustries.Zed.Nightly_1.0.0.0_neutral__japxn1gcva8rg"
+			$regValueName = "ZedKjanatNightly"
+			$appUserId = "kjanat.Zed.Nightly"
+			$appShellNameShort = "Z&ed Kjanat Nightly"
+			$appAppxFullName = "kjanat.Zed.Nightly_1.0.0.0_neutral__h3ttbegn54818"
 		}
 		"dev" {
-			$appId = "{{8357632E-24A4-4F32-BA97-E575B4D1FE5D}"
+			$appId = "{{2D4DF07E-068B-4B1A-90E6-E70315E697FF}"
+			$legacyAppId = "{8357632E-24A4-4F32-BA97-E575B4D1FE5D}"
 			$appIconName = "app-icon-dev"
-			$appName = "Zed Dev"
-			$appDisplayName = "Zed Dev"
+			$appName = "Zed Kjanat Dev"
+			$appDisplayName = "Zed Kjanat Dev"
 			$appSetupName = "Zed-$Architecture"
 			# The mutex name here should match the mutex name in crates\zed\src\zed\windows_only_instance.rs
-			$appMutex = "Zed-Dev-Instance-Mutex"
+			$appMutex = "Zed-Kjanat-Dev-Instance-Mutex"
 			$appExeName = "Zed"
-			$regValueName = "ZedDev"
-			$appUserId = "ZedIndustries.Zed.Dev"
-			$appShellNameShort = "Z&ed Dev"
-			$appAppxFullName = "ZedIndustries.Zed.Dev_1.0.0.0_neutral__japxn1gcva8rg"
+			$regValueName = "ZedKjanatDev"
+			$appUserId = "kjanat.Zed.Dev"
+			$appShellNameShort = "Z&ed Kjanat Dev"
+			$appAppxFullName = "kjanat.Zed.Dev_1.0.0.0_neutral__h3ttbegn54818"
 		}
 		default {
 			Write-Error "can't bundle installer for $channel."
@@ -334,6 +335,7 @@ function BuildInstaller {
 
 	$definitions = @{
 		"AppId"          = $appId
+		"LegacyAppId"    = $legacyAppId
 		"AppIconName"    = $appIconName
 		"OutputDir"      = "$env:ZED_WORKSPACE\target"
 		"AppSetupName"   = $appSetupName
@@ -402,8 +404,8 @@ if ($env:CI -and -not $SkipSentryUpload) {
 if ($buildSuccess) {
 	Write-Output "Build successful"
 	if ($Install) {
-		Write-Output "Installing Zed..."
-		Start-Process -FilePath "$env:ZED_WORKSPACE/target/ZedEditorUserSetup-x64-$env:RELEASE_VERSION.exe"
+		Write-Output "Installing Zed Kjanat..."
+		Start-Process -FilePath "$env:ZED_WORKSPACE/target/Zed-$Architecture.exe"
 	}
 	exit 0
 }

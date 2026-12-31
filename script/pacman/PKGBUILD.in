@@ -20,9 +20,10 @@ package() {
     install -dm755 "$pkgdir/usr/lib"
     cp -a zed.app "$pkgdir/usr/lib/$pkgname"
     install -Dm755 zed.sh "$pkgdir/usr/bin/zed"
+    ln -s zed "$pkgdir/usr/bin/zed-kjanat"
     install -dm755 "$pkgdir/usr/share/applications"
-    ln -s "/usr/lib/$pkgname/share/applications/dev.zed.Zed.desktop" \
-        "$pkgdir/usr/share/applications/dev.zed.Zed.desktop"
+    ln -s "/usr/lib/$pkgname/share/applications/io.github.kjanat.Zed.desktop" \
+        "$pkgdir/usr/share/applications/io.github.kjanat.Zed.desktop"
     for size in 512x512 1024x1024; do
         install -dm755 "$pkgdir/usr/share/icons/hicolor/$size/apps"
         ln -s "/usr/lib/$pkgname/share/icons/hicolor/$size/apps/zed.png" \

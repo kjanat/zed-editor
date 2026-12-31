@@ -44,7 +44,7 @@ struct ExplorerCommandInjector;
 impl IExplorerCommand_Impl for ExplorerCommandInjector_Impl {
     fn GetTitle(&self, _: Ref<IShellItemArray>) -> Result<windows_core::PWSTR> {
         let command_description =
-            retrieve_command_description().unwrap_or(HSTRING::from("Open with Zed"));
+            retrieve_command_description().unwrap_or(HSTRING::from("Open with Zed Kjanat"));
         unsafe { SHStrDupW(&command_description) }
     }
 
@@ -129,9 +129,9 @@ impl IClassFactory_Impl for ExplorerCommandInjectorFactory_Impl {
 
 const MODULE_ID: GUID = cfg_select! {
     feature = "stable" => { GUID::from_u128(0x297ecd78_1e4c_4a37_81b4_750e1d703cad) },
-    feature = "preview" => { GUID::from_u128(0xaf8e85ea_fb20_4db2_93cf_56513c1ec697) },
-    feature = "nightly" => { GUID::from_u128(0x266f2cfe_1653_42af_b55c_fe3590c83871) },
-    _ => { GUID::from_u128(0x685f4d49_6718_4c55_b271_ebb5c6a48d6f) },
+    feature = "preview" => { GUID::from_u128(0x992c2870_111b_46ed_a5a4_904ec4d91e77) },
+    feature = "nightly" => { GUID::from_u128(0x0e49d0b6_efed_490f_a796_2124f3be9c47) },
+    _ => { GUID::from_u128(0xd2b7a9c9_3cb4_40da_8e91_6d41e7dd8706) },
 };
 
 #[unsafe(no_mangle)]
@@ -181,9 +181,9 @@ fn get_zed_exe_path() -> Option<String> {
 fn retrieve_command_description() -> Result<HSTRING> {
     const REG_PATH: &str = cfg_select! {
         feature = "stable" => { r#"Software\Classes\ZedKjanatContextMenu"# },
-        feature = "preview" => { r#"Software\Classes\ZedPreviewContextMenu"# },
-        feature = "nightly" => { r#"Software\Classes\ZedNightlyContextMenu"# },
-        _ => { r#"Software\Classes\ZedDevContextMenu"# },
+        feature = "preview" => { r#"Software\Classes\ZedKjanatPreviewContextMenu"# },
+        feature = "nightly" => { r#"Software\Classes\ZedKjanatNightlyContextMenu"# },
+        _ => { r#"Software\Classes\ZedKjanatDevContextMenu"# },
     };
 
     let key = windows_registry::CURRENT_USER.open(REG_PATH)?;

@@ -1,5 +1,5 @@
-name: zed
-title: Zed
+name: zed-kjanat
+title: Zed Kjanat
 base: core26
 version: "$RELEASE_VERSION"
 summary: The editor for what's next
@@ -9,10 +9,10 @@ description: |
 grade: "$SNAP_GRADE"
 confinement: classic
 compression: lzo
-website: https://zed.dev/
-source-code: https://github.com/zed-industries/zed
-issues: https://github.com/zed-industries/zed/issues
-contact: https://zed.dev/community-links#support-and-feedback
+website: https://github.com/kjanat/zed-editor
+source-code: https://github.com/kjanat/zed-editor
+issues: https://github.com/kjanat/zed-editor/issues
+contact: https://github.com/kjanat/zed-editor/issues
 
 parts:
   zed:
@@ -65,9 +65,9 @@ parts:
       - -usr/share/man
 
 apps:
-  zed:
+  zed-kjanat:
     command: usr/bin/zed
-    common-id: dev.zed.Zed
+    common-id: $APP_ID
     # Menu integration: snapcraft copies this into meta/gui, rewrites Exec to
     # the snap command and resolves the bare Icon=zed against the primed
     # hicolor icons; snapd then exports it to /var/lib/snapd/desktop/

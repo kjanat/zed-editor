@@ -45,7 +45,7 @@
 	</Capabilities>
 	<Applications>
 		<Application
-			Id="Zed"
+			Id="ZedKjanat"
 			Executable="Zed.exe"
 			uap10:TrustLevel="mediumIL"
 			uap10:RuntimeBehavior="win32App"
@@ -65,19 +65,19 @@
 					<desktop4:FileExplorerContextMenus>
 						<desktop5:ItemType Type="Directory">
 							<desktop5:Verb
-								Id="OpenWithZed"
+								Id="OpenWithZedKjanat"
 								Clsid="297ecd78-1e4c-4a37-81b4-750e1d703cad"
 							/>
 						</desktop5:ItemType>
 						<desktop5:ItemType Type="Directory\Background">
 							<desktop5:Verb
-								Id="OpenWithZed"
+								Id="OpenWithZedKjanat"
 								Clsid="297ecd78-1e4c-4a37-81b4-750e1d703cad"
 							/>
 						</desktop5:ItemType>
 						<desktop5:ItemType Type="*">
 							<desktop5:Verb
-								Id="OpenWithZed"
+								Id="OpenWithZedKjanat"
 								Clsid="297ecd78-1e4c-4a37-81b4-750e1d703cad"
 							/>
 						</desktop5:ItemType>
