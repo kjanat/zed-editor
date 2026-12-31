@@ -89,7 +89,7 @@ linux() {
 	rm -f "$HOME/.local/share/applications/${appid}.desktop"
 
 	# Remove socket file
-	rm -f "$HOME/.local/share/zed/zed-kjanat-$db_suffix.sock"
+	rm -f "$HOME/.local/share/zed/kzd-$db_suffix.sock"
 
 	# Preferences, workspaces and remote servers are shared with upstream.
 }
