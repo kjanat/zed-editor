@@ -20,8 +20,11 @@ main() {
 	platform="$(uname -s)"
 	channel="${ZED_CHANNEL:-stable}"
 	case "$channel" in
-		stable|nightly|preview|dev) ;;
-		*) echo "Unknown release channel: $channel" >&2; exit 1 ;;
+		stable | nightly | preview | dev) ;;
+		*)
+			echo "Unknown release channel: $channel" >&2
+			exit 1
+			;;
 	esac
 
 	if [ "$platform" = "Darwin" ]; then
@@ -71,8 +74,8 @@ linux() {
 	if [ "$channel" != stable ]; then
 		legacy_id="dev.zed.Zed-${appid#io.github.kjanat.Zed}"
 	fi
-	if [ ! -L "$legacy" ] && [ -f "$legacy/share/applications/$appid.desktop" ] &&
-		[ ! -e "$legacy/share/applications/$legacy_id.desktop" ]; then
+	if [ ! -L "$legacy" ] && [ -f "$legacy/share/applications/$appid.desktop" ] \
+		&& [ ! -e "$legacy/share/applications/$legacy_id.desktop" ]; then
 		launcher="$HOME/.local/share/applications/$legacy_id.desktop"
 		if [ -f "$launcher" ] && grep -Fxq "Exec=$legacy/bin/zed %U" "$launcher"; then
 			rm -f "$launcher"
@@ -118,8 +121,8 @@ macos() {
 
 	# The original bundle name is shared with upstream. Check its installed ID.
 	legacy="/Applications/Zed${app#Zed Kjanat}"
-	if [ ! -L "$legacy" ] && [ -f "$legacy/Contents/Info.plist" ] &&
-		[ "$(plutil -extract CFBundleIdentifier raw -o - "$legacy/Contents/Info.plist")" = "$app_id" ]; then
+	if [ ! -L "$legacy" ] && [ -f "$legacy/Contents/Info.plist" ] \
+		&& [ "$(plutil -extract CFBundleIdentifier raw -o - "$legacy/Contents/Info.plist")" = "$app_id" ]; then
 		unlink_cli "$legacy/Contents/MacOS/cli"
 		rm -rf "$legacy"
 	fi
