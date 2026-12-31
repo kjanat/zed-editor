@@ -54,9 +54,10 @@ main() {
 
 	"${platform}" "$@"
 
-	zed_command="$(command -v zed-kjanat || true)"
-	if [ "${zed_command}" = "${HOME}/.local/bin/zed-kjanat" ]; then
-		echo "Zed kjanat has been installed. Run with 'zed-kjanat'"
+	[ -L "$HOME/.local/bin/zed" ] || return 0
+	zed_command="$(command -v zed || true)"
+	if [ "${zed_command}" = "${HOME}/.local/bin/zed" ]; then
+		echo "Zed kjanat has been installed. Run with 'zed'"
 	else
 		echo "To run Zed kjanat from your terminal, add ~/.local/bin to your PATH"
 		echo "Run:"
@@ -75,16 +76,17 @@ main() {
 				;;
 		esac
 
-		echo "To run Zed now, '~/.local/bin/zed-kjanat'"
+		echo "To run Zed now, '~/.local/bin/zed'"
 	fi
 }
 
 link_cli() {
 	mkdir -p "$HOME/.local/bin"
-	ln -sf "$1" "$HOME/.local/bin/zed-kjanat"
-	if [ ! -e "$HOME/.local/bin/zed" ] && [ ! -L "$HOME/.local/bin/zed" ]; then
-		ln -s zed-kjanat "$HOME/.local/bin/zed"
+	if [ -e "$HOME/.local/bin/zed" ] && [ ! -L "$HOME/.local/bin/zed" ]; then
+		echo "Keeping existing ~/.local/bin/zed. Run this installation with $1." >&2
+		return 0
 	fi
+	ln -sfn "$1" "$HOME/.local/bin/zed"
 }
 
 linux() {

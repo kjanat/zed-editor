@@ -20,7 +20,6 @@ package() {
     install -dm755 "$pkgdir/usr/lib"
     cp -a zed.app "$pkgdir/usr/lib/$pkgname"
     install -Dm755 zed.sh "$pkgdir/usr/bin/zed"
-    ln -s zed "$pkgdir/usr/bin/zed-kjanat"
     install -dm755 "$pkgdir/usr/share/applications"
     ln -s "/usr/lib/$pkgname/share/applications/io.github.kjanat.Zed.desktop" \
         "$pkgdir/usr/share/applications/io.github.kjanat.Zed.desktop"

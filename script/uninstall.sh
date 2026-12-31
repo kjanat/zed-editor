@@ -4,15 +4,8 @@ set -eu
 # Uninstalls Zed that was installed using the install.sh script
 
 unlink_cli() {
-	# Older installs linked zed directly to the bundled executable.
 	if [ "$(readlink "$HOME/.local/bin/zed" || true)" = "$1" ]; then
 		rm -f "$HOME/.local/bin/zed"
-	fi
-	if [ "$(readlink "$HOME/.local/bin/zed-kjanat" || true)" = "$1" ]; then
-		rm -f "$HOME/.local/bin/zed-kjanat"
-		if [ "$(readlink "$HOME/.local/bin/zed" || true)" = zed-kjanat ]; then
-			rm -f "$HOME/.local/bin/zed"
-		fi
 	fi
 }
 
